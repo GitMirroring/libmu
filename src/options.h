@@ -33,12 +33,14 @@
 #define MU_OPT_ERR_MAX 256
 
 #define MU_OPT_PERMUTE		0b00000001
-#define MU_OPT_STOP_AFTER_ARG	0b00000010
-#define MU_OPT_BUNDLE		0b00000100
+#define MU_OPT_BUNDLE		0b00000010
 
 #define MU_HELP_SHORT	0b00000001
 #define MU_HELP_LONG	0b00000010
 #define MU_HELP_BOTH	(MU_HELP_SHORT | MU_HELP_LONG)
+
+/* A convenience macro to be called from main(). */
+#define MU_SHIFT_ARGS(amount) mu_shift_args(&argc, &argv, amount)
 
 enum MU_OPT_HAS_ARG {
   MU_OPT_NONE = 0,
@@ -93,7 +95,8 @@ typedef struct _mu_opt {
   const char *help;	     /* Description of the option */
 } MU_OPT;
 
-int mu_parse_opts(int *, char **, const MU_OPT *, int);
+void mu_shift_args(int *, char ***, int);
+int mu_parse_opts(int, char **, const MU_OPT *, int);
 void mu_create_help_option(MU_OPT *, const char *, const char *,
 			   const char *, const char *, int);
 int mu_format_help(FILE *, const char *, const char *,

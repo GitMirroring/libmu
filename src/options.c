@@ -74,6 +74,9 @@ struct help_callback_data {
 /*
  * Static helper functions
  */
+static void switch_args(char **, int, int);
+static int parse_opt(const char *, const char *,
+		     const char *, const MU_OPT *, int);
 static int parse_short_opt(const char *, const char *,
 			   const char *, const MU_OPT *, int);
 static int parse_long_opt(const char *, const char *,
@@ -88,22 +91,27 @@ static int free_opt(const char *, const MU_OPT *);
 static int free_opts(const char *, const MU_OPT *);
 static int format_help_callback(void *, char *);
 
-/*
- * Parse options. Returns zero on success or nonzero on error, in
- * which case an error message will be printed to `stderr'. The last
- * element of `options' must have a `short_opt' of '\0' and a
- * `long_opt' of NULL.
- */
-int mu_parse_opts(int *p_argc, char **argv,
-		  const MU_OPT *options, int flags) {
-  int argc = *p_argc;
-  int ret = 0;
+/* Shift arguments while keeping argv[0] in place. */
+void mu_shift_args(int *argc, char ***argv, int amount) {
+  *argc -= amount;
+  *argv += amount;
+  (*argv)[0] = (*argv)[-amount];
+}
 
-  if (flags & MU_OPT_PERMUTE) {
-    /* This will be set to the number of positional arguments (plus
-       'argv[0]') when we're done. */
-    *p_argc = 1;
-  }
+/*
+ * Parse options. If MU_OPT_PERMUTE is passed in `flags', '*argv' +
+ * the return value will contain only non-option positional arguments
+ * (plus 'argv[0]') when we're done parsing. Otherwise, if
+ * MU_OPT_PERMUTE is not passed in `flags', we will stop parsing at
+ * the first non-option argument and '*argv' will be left
+ * alone. Returns the number of arguments parsed (options and
+ * arguments to those options). on success. You should pass this value
+ * to mu_shift_args(). On error, -1 is returned and an error message
+ * will be printed to `stderr'. The last element of `options' must
+ * have a `short_opt' of '\0' and a `long_opt' of NULL.
+ */
+int mu_parse_opts(int argc, char **argv, const MU_OPT *options, int flags) {
+  int ret = 0, nonopt_index = 1, args_parsed = 0;
 
   /* Validate the options and initalize all the `found_opt',
      `found_arg', `arg', and `argstr' values to zero. */
@@ -168,58 +176,45 @@ int mu_parse_opts(int *p_argc, char **argv,
   }
 
   for (int i = 1; i < argc; i++) {
-    char *optstr = argv[i];
-    const char *arg = (i + 1 < argc) ? argv[i+1] : NULL;
+    const char *optstr = argv[i];
+    const char *arg = (i + 1 < argc) ? argv[i + 1] : NULL;
 
     /* Stop if we see "--". */
     if (!strcmp(optstr, "--")) {
-      if (flags & MU_OPT_PERMUTE) {
-	/* Move all the options over. */
-	for (int j = i + 1; j < argc; j++) {
-	  argv[j - 1] = argv[j];
-	  (*p_argc)++;
-	}
-      }
+      switch_args(argv, nonopt_index++, i);
+      args_parsed++;
       break;
     }
 
-    /* Try to parse it as a short option. */
-    ret = parse_short_opt(argv[0], optstr, arg, options, flags);
-    if (ret == 0 || ret == 1) {
-      if (ret)
-	i++;
-      continue;
+    /* Parse the option. */
+    ret = parse_opt(argv[0], optstr, arg, options, flags);
+
+    if (ret == 2) {
+      /* It's not an option. */
+      if (!(flags & MU_OPT_PERMUTE))
+	break;
     }
+    else
+      args_parsed++;
+
     if (ret == -1) {
+      /* Error! */
       free_opts(argv[0], options);
+      args_parsed = -1;
       break;
     }
 
-    /* Didn't work? Try to parse it as a long option. */
-    ret = parse_long_opt(argv[0], optstr, arg, options, flags);
-    if (ret == 0 || ret == 1) {
-      if (ret)
-	i++;
-      continue;
-    }
-    if (ret == -1) {
-      free_opts(argv[0], options);
-      break;
-    }
+    if (ret != 2 && flags & MU_OPT_PERMUTE)
+      switch_args(argv, nonopt_index++, i);
 
-    /* Still didn't work? It must not be an option. */
-    if (flags & MU_OPT_PERMUTE) {
-      assert(!(flags & MU_OPT_STOP_AFTER_ARG));
-      argv[(*p_argc)++] = optstr;
-    }
-    else if (flags & MU_OPT_STOP_AFTER_ARG) {
-      break;
+    if (ret == 1) {
+      /* For the argument to the option. */
+      i++;
+      args_parsed++;
+      if (flags & MU_OPT_PERMUTE)
+	switch_args(argv, nonopt_index++, i);
     }
   }
-
-  /* Make sure `argv' ends in NULL. */
-  if (*p_argc < argc)
-    argv[*p_argc] = NULL;
 
   /* Free the `data' field of all options that we need to. */
   for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
@@ -227,16 +222,16 @@ int mu_parse_opts(int *p_argc, char **argv,
       free(opt->data);
   }
 
-  return ret == -1;
+  return args_parsed;
 }
 
 /*
- * Add a help option to `options'. If HELP_SHORT is passed in `flags',
- * the '-h' option will be added and if HELP_LONG is passed in
- * `flags', the '--help' option will be added. HELP_BOTH is a synonym
- * for 'HELP_SHORT | HELP_LONG'. The help option will be added to the
- * first option that has a `short_opt' of '\0' and a `long_opt' of
- * NULL).
+ * Add a help option to `options'. If MU_HELP_SHORT is passed in
+ * `flags', the '-h' option will be added and if MU_HELP_LONG is
+ * passed in `flags', the '--help' option will be added. MU_HELP_BOTH
+ * is a synonym for 'MU_HELP_SHORT | MU_HELP_LONG'. The help option
+ * will be added to the first option that has a `short_opt' of '\0'
+ * and a `long_opt' of NULL).
  */
 void mu_create_help_option(MU_OPT *options, const char *prog_name,
 			   const char *usage, const char *desc,
@@ -468,6 +463,52 @@ int mu_format_help(FILE *file, const char *prog_name, const char *usage,
 /***************************\
 |* Static helper functions *|
 \***************************/
+
+/*
+ * Set 'argv[a]' to 'argv[b]' and then shift the arguments over.
+ */
+static void switch_args(char **argv, int a, int b) {
+  char *old_arg;
+
+  assert(a >= 0);
+  assert(b >= 0);
+
+  if (a > b) {
+    int c;
+    c = a;
+    a = b;
+    b = c;
+  }
+
+  old_arg   = argv[a];
+  argv[a++] = argv[b];
+  while (a <= b) {
+    char *tmp = old_arg;
+    old_arg = argv[a];
+    argv[a++] = tmp;
+  }
+}
+
+/*
+ * Try to parse an option as a short option, and if that doesn't work,
+ * try parsing it as a long option instead. Returns 0 on sucess if
+ * `argument' wasn't used, 1 on success if `argument' was used, 2 if
+ * it's not an option, and -1 if a fatal error occured (in which case
+ * an error message will be printed to `stderr').
+ */
+static int parse_opt(const char *prog_name, const char *optstr,
+		     const char *argument, const MU_OPT *options,
+		     int flags) {
+  int ret;
+
+  /* Try to parse it as a short option. */
+  ret = parse_short_opt(prog_name, optstr, argument, options, flags);
+  if (ret == 2)
+    /* Didn't work? Try to parse it as a long option. */
+    ret = parse_long_opt(prog_name, optstr, argument, options, flags);
+
+  return ret;
+}
 
 /*
  * Parse a short option, returning 0 on sucess if `argument' wasn't
