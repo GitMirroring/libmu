@@ -87,8 +87,8 @@ static unsigned find_unambiguously(unsigned **, const MU_OPT *, const char *);
 static int index_sort(const void *, const void *);
 static const char *get_arg_help(const MU_OPT *);
 static size_t get_min_indent(const MU_OPT *, int);
-static int free_opt(const char *, const MU_OPT *);
-static int free_opts(const char *, const MU_OPT *);
+static int free_opt_arg(const char *, const MU_OPT *);
+static int free_opt_args(const char *, const MU_OPT *);
 static int format_help_callback(void *, char *);
 
 /* Shift arguments while keeping argv[0] in place. */
@@ -199,7 +199,7 @@ int mu_parse_opts(int argc, char **argv, const MU_OPT *options, int flags) {
 
     if (ret == -1) {
       /* Error! */
-      free_opts(argv[0], options);
+      free_opt_args(argv[0], options);
       args_parsed = -1;
       break;
     }
@@ -216,13 +216,22 @@ int mu_parse_opts(int argc, char **argv, const MU_OPT *options, int flags) {
     }
   }
 
-  /* Free the `data' field of all options that we need to. */
+  /* Free the `data' field of all options that we need to but only if
+     we're not going to be run again. */
+  if (!(flags & MU_OPT_CONTINUE))
+    mu_free_opts(options);
+
+  return args_parsed;
+}
+
+/*
+ * Free all callback data that needs to be freed.
+ */
+void mu_free_opts(const MU_OPT *options) {
   for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
     if (opt->free_data)
       free(opt->data);
   }
-
-  return args_parsed;
 }
 
 /*
@@ -685,7 +694,7 @@ static int handle_option(const char *prog_name, int is_short,
     }
 
     /* We are going to overwrite the previous argument. */
-    if (free_opt(prog_name, opt))
+    if (free_opt_arg(prog_name, opt))
       return 1;
 
     switch (opt->type) {
@@ -1001,10 +1010,10 @@ static size_t get_min_indent(const MU_OPT *opt, int short_opts) {
 
 /*
  * Release resources (currently just opened files/directories)
- * associated with `opt'. Returns zero on success or 1 on error, in
- * which case an error message will be printed to `stderr'.
+ * associated with 'opt->arg'. Returns zero on success or 1 on error,
+ * in which case an error message will be printed to `stderr'.
  */
-static int free_opt(const char *prog_name, const MU_OPT *opt) {
+static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
   OPT_ARG *arg = opt->arg;
 
   if (!arg)
@@ -1059,14 +1068,14 @@ static int free_opt(const char *prog_name, const MU_OPT *opt) {
 }
 
 /*
- * Call free_opt() for each option in `options'. Returns the number of
- * failures.
+ * Call free_opt_arg() for each option in `options'. Returns the
+ * number of failures.
  */
-static int free_opts(const char *prog_name, const MU_OPT *options) {
+static int free_opt_args(const char *prog_name, const MU_OPT *options) {
   int ret = 0;
 
   for (const MU_OPT *opt = options; !OPT_END(opt); opt++)
-    ret += free_opt(prog_name, opt);
+    ret += free_opt_arg(prog_name, opt);
 
   return ret;
 }

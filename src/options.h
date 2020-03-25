@@ -32,8 +32,9 @@
 /* The maximum length of an error message. */
 #define MU_OPT_ERR_MAX 256
 
-#define MU_OPT_PERMUTE		0b00000001
-#define MU_OPT_BUNDLE		0b00000010
+#define MU_OPT_PERMUTE	0b00000001
+#define MU_OPT_BUNDLE	0b00000010
+#define MU_OPT_CONTINUE	0b00000100
 
 #define MU_HELP_SHORT	0b00000001
 #define MU_HELP_LONG	0b00000010
@@ -97,6 +98,7 @@ typedef struct _mu_opt {
 
 void mu_shift_args(int *, char ***, int);
 int mu_parse_opts(int, char **, const MU_OPT *, int);
+void mu_free_opts(const MU_OPT *);
 void mu_create_help_option(MU_OPT *, const char *, const char *,
 			   const char *, const char *, int);
 int mu_format_help(FILE *, const char *, const char *,
