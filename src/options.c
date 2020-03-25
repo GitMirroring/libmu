@@ -99,16 +99,18 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
 }
 
 /*
- * Parse options. If MU_OPT_PERMUTE is passed in `flags', '*argv' +
- * the return value will contain only non-option positional arguments
+ * Parse options. If MU_OPT_PERMUTE is passed in `flags' and the
+ * environment variable POSIXLY_CORRECT is not set, '*argv' + the
+ * return value will contain only non-option positional arguments
  * (plus 'argv[0]') when we're done parsing. Otherwise, if
- * MU_OPT_PERMUTE is not passed in `flags', we will stop parsing at
- * the first non-option argument and '*argv' will be left
- * alone. Returns the number of arguments parsed (options and
- * arguments to those options). on success. You should pass this value
- * to mu_shift_args(). On error, -1 is returned and an error message
- * will be printed to `stderr'. The last element of `options' must
- * have a `short_opt' of '\0' and a `long_opt' of NULL.
+ * MU_OPT_PERMUTE is not passed in `flags' or the environment variable
+ * POSIXLY_CORRECT is set, we will stop parsing at the first
+ * non-option argument and '*argv' will be left alone. Returns the
+ * number of arguments parsed (options and arguments to those
+ * options). on success. You should pass this value to
+ * mu_shift_args(). On error, -1 is returned and an error message will
+ * be printed to `stderr'. The last element of `options' must have a
+ * `short_opt' of '\0' and a `long_opt' of NULL.
  */
 int mu_parse_opts(int argc, char **argv, const MU_OPT *options, int flags) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
@@ -174,6 +176,11 @@ int mu_parse_opts(int argc, char **argv, const MU_OPT *options, int flags) {
 	*(opt->argstr) = NULL;
     }
   }
+
+  /* Remove MU_OPT_PERMUTE from `flags' if the environment variable
+     POSIXLY_CORRECT is set. */
+  if (flags & MU_OPT_PERMUTE && getenv("POSIXLY_CORRECT"))
+    flags &= ~MU_OPT_PERMUTE;
 
   for (int i = 1; i < argc; i++) {
     const char *optstr = argv[i];
