@@ -1,0 +1,70 @@
+Release info for Mu:
+======================================================================
+
+0.1 (UNRELEASED):
+
+  * Initial release.
+
+  * Functions added:
+
+    * asprintf, vasprintf, strchrnul: Compatibility functions in case
+      the system doesn't provide these.
+
+    * mu_format, mu_format_string, mu_vformat, mu_vformat_string:
+      Format text nicely. The v* variants take a 'va_list' argument
+      rather than '...'. The *_string variants return a string with
+      the formatted text rather than printing it to a file.
+
+    * mu_parse_opts: Parse options. Intended to be a replacement for
+      GNU getopt_long() and getopt_long_only(). Supports both long and
+      short options.
+
+    * mu_create_help_option: Create an option that will print a help
+      message and exit. Supports either '-h' or '--help'.
+
+    * mu_xmalloc, mu_xcalloc, mu_xstrdup, mu_xasprintf, mu_xvasprintf,
+      mu_xformat, mu_xformat_string, mu_xvformat, mu_xvformat_string:
+      Safe versions of their non-x equivalents. These functions exit
+      the program on error rather than returning.
+
+  * Variables added:
+
+    * mu_format_tab_stop: The tab stop to be used when converting tabs
+      to spaces in mu_format() and friends.
+
+  * Types added:
+
+    * enum MU_OPT_HAS_ARG: Whether an option takes an argument and
+      whether it is optional or required.
+
+    * enum MU_OPT_ARG_TYPE: The type of the argument that the option
+      takes (e.g., int, string, etc.).
+
+    * MU_OPT: The option structure; pass a list of these to
+      parse_opts().
+
+  * Macros added:
+
+    * MU_OPT_ERR_MAX: The maximum length that can be written to the
+      error string argument passed to option callbacks.
+
+    * MU_OPT_PERMUTE, MU_OPT_STOP_AFTER_ARG, MU_OPT_BUNDLE: Flags to
+      be passed to parse_opts().
+
+    * MU_HELP_SHORT, MU_HELP_LONG: Flags to be passed to
+      mu_create_help_option().
+
+    * MU_HELP_BOTH: Alias for 'MU_HELP_SHORT | MU_HELP_LONG'.
+
+    * MU_FORMAT_TAB_STOP: The default value for `mu_format_tab_stop'.
+
+
+
+======================================================================
+
+Copyright (C) 2020  Asher Gordon <AsDaGo@posteo.net>
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.  This file is offered as-is,
+without any warranty.

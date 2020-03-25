@@ -1,0 +1,107 @@
+                         x
+                         \\  __  __
+                      ____\\|  \/  |_   _ ______
+                      \_____| |\/| | | | |______\
+                           /| |  | | |_| | VVVVV
+                          //|_|  |_|\__,_|\
+                         / |              \\
+                        /_/                *
+                                          /|\
+
+'MU' sounds like a handy thing to have around.
+		-- The Tortoise in Douglas Hofstadter's
+		   "Gödel, Escher Bach"
+
+======================================================================
+
+
+Introduction
+============
+
+Mu stands for Miscellaneous Utilities. It is a library of general
+purpose convenience functions to perform common tasks. It also
+contains some compatibility functions that replace certain functions
+if they aren't available.
+
+
+Usage
+=====
+
+Assuming you already installed Mu, simply include the headers you need
+and link with -lmu. All Mu headers are under the 'mu' subdirectory. So
+include, for example <mu/options.h> rather than <options.h>.
+
+Currently, there are four header files provided by Mu:
+
+    * compat.h:		Provides compatibility functions. Simply
+			include this file to be able to use the
+			functions provided.
+    * format.h:		Functions for formatting text.
+    * options.h:	Option parsing.
+    * safe.h:		Versions of functions which never fail (or
+			rather, exit the program on failure).
+
+All exported symbols start with mu_ except the ones in compat.h which
+have the same name as the functions they are replacing. All types and
+enums and macros start with MU_. Symbols/types/macros starting with
+_mu_ (or _MU_) are implementation details and should not be used.
+
+
+Installation
+============
+
+Simply run:
+
+    $ ./configure && make && sudo make install && sudo ldconfig
+
+To quote the output of 'libtool --finish':
+
+    If you ever happen to want to link against installed libraries
+    in a given directory, LIBDIR, you must either use libtool, and
+    specify the full pathname of the library, or use the '-LLIBDIR'
+    flag during linking and do at least one of the following:
+       - add LIBDIR to the 'LD_LIBRARY_PATH' environment variable
+         during execution
+       - add LIBDIR to the 'LD_RUN_PATH' environment variable
+         during linking
+       - use the '-Wl,-rpath -Wl,LIBDIR' linker flag
+       - have your system administrator add LIBDIR to '/etc/ld.so.conf'
+
+See INSTALL for more information.
+
+
+Documentation
+=============
+
+Coming soon!
+
+
+What are those things sticking out of the "Mu" at the top of the file?
+======================================================================
+
+Well, that's my attempt at drawing a logo. It's supposed to be a sort
+of multi-tool since Mu is Miscellaneous Utilities.
+
+Left from top to bottom:
+
+    * A Phillips head screwdriver.
+    * A nail-file or something? I'm not too sure.
+    * A knife.
+
+Right from top to bottom:
+
+    * A saw.
+    * A flashlight.
+
+Look, ASCII art isn't easy, alright? ;-)
+
+
+
+======================================================================
+
+Copyright (C) 2020  Asher Gordon <AsDaGo@posteo.net>
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.  This file is offered as-is,
+without any warranty.

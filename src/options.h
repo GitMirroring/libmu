@@ -1,0 +1,102 @@
+/********************************************************************\
+ * Mu (Miscellaneous Utilities) is a general convenience library.   *
+ * Copyright (C) 2020  Asher Gordon <AsDaGo@posteo.net>             *
+ *                                                                  *
+ * This file is part of Mu.                                         *
+ *                                                                  *
+ * Mu is free software: you can redistribute it and/or modify it    *
+ * under the terms of the GNU General Public License as published   *
+ * by the Free Software Foundation, either version 3 of the         *
+ * License, or (at your option) any later version.                  *
+ *                                                                  *
+ * Mu is distributed in the hope that it will be useful, but        *
+ * WITHOUT ANY WARRANTY; without even the implied warranty of       *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the    *
+ * GNU General Public License for more details.                     *
+ *                                                                  *
+ * You should have received a copy of the GNU General Public        *
+ * License along with Mu.  If not, see                              *
+ * <https://www.gnu.org/licenses/>.                                 *
+\********************************************************************/
+
+/*
+ * options.h -- routines for parsing options
+ */
+
+#ifndef _MU_OPTIONS_H
+#define _MU_OPTIONS_H
+
+#include <stdio.h>
+#include <dirent.h>
+
+/* The maximum length of an error message. */
+#define MU_OPT_ERR_MAX 256
+
+#define MU_OPT_PERMUTE		0b00000001
+#define MU_OPT_STOP_AFTER_ARG	0b00000010
+#define MU_OPT_BUNDLE		0b00000100
+
+#define MU_HELP_SHORT	0b00000001
+#define MU_HELP_LONG	0b00000010
+#define MU_HELP_BOTH	(MU_HELP_SHORT | MU_HELP_LONG)
+
+enum MU_OPT_HAS_ARG {
+  MU_OPT_NONE = 0,
+  MU_OPT_OPTIONAL,
+  MU_OPT_REQUIRED
+};
+
+enum MU_OPT_ARG_TYPE {
+  MU_OPT_BOOL,
+  MU_OPT_INT,
+  MU_OPT_FLOAT,
+  MU_OPT_STRING,
+  MU_OPT_FILE,
+  MU_OPT_DIRECTORY
+};
+
+typedef struct _mu_opt {
+  char short_opt;	     /* The short option (if any) */
+  const char *long_opt;	     /* The long option (if any) */
+  enum MU_OPT_HAS_ARG has_arg;
+  enum MU_OPT_ARG_TYPE type; /* The type of the argument */
+  int *found_opt;	     /* Whether or not we found this option */
+  int *found_arg;	     /* Whether or not we found an argument */
+  void *arg;		     /* Option argument (if any) */
+  const char **argstr;	     /* The string form of the argument */
+  /* The callback should return zero on success or nonzero on error, in
+     which case the last argument (which must not be written beyond
+     OPT_ERR_MAX, including the terminating null byte) must be set to a
+     string describing the error. */
+  union {
+    int (*callback_none)(void *, char *);
+    int (*callback_bool)(int, int, void *, char *);
+    int (*callback_int)(int, long, void *, char *);
+    int (*callback_float)(int, float, void *, char *);
+    int (*callback_string)(int, const char *, void *, char *);
+    int (*callback_file)(int, const char *, FILE *, void *, char *);
+    int (*callback_directory)(int, const char *, DIR *, void *, char *);
+  };
+  void *data;		     /* Data to pass to that function */
+  int free_data;	     /* Whether we should free() `data' */
+  union {
+    struct {
+      int lower, upper;	     /* Lower and upper bounds for integers */
+    } ibound;
+    struct {
+      double lower, upper;   /* Lower and upper bounds for floats */
+    } fbound;
+    const char *file_mode;   /* Mode to pass to fopen() */
+  };
+  const char *arg_help;	     /* Format of the argument (e.g. "FILE",
+				"WxH", etc.) */
+  const char *help;	     /* Description of the option */
+} MU_OPT;
+
+int mu_parse_opts(int *, char **, const MU_OPT *, int);
+void mu_create_help_option(MU_OPT *, const char *, const char *,
+			   const char *, const char *, int);
+int mu_format_help(FILE *, const char *, const char *,
+		   const char *, const char *, const MU_OPT *);
+
+#endif /* !_MU_OPTIONS_H */

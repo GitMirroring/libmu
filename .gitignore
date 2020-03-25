@@ -1,0 +1,29 @@
+# Backup files and autosave files for emacs
+*~
+*#
+.#*
+
+# Autotools and configure stuff
+Makefile
+Makefile.in
+/aclocal.m4
+/autom4te.cache/
+/build-aux/
+/config.cache
+/config.h
+/config.h.in
+/config.log
+/config.status
+/configure
+/stamp-h1
+/src/.deps
+
+# Libtool stuff
+/libtool
+/m4/libtool.m4
+/m4/lt*.m4
+/src/*.l[oa]
+/src/.libs
+
+# Compiled stuff
+/src/*.[oa]
