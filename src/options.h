@@ -84,7 +84,7 @@ typedef struct _mu_opt {
   int free_data;	     /* Whether we should free() `data' */
   union {
     struct {
-      int lower, upper;	     /* Lower and upper bounds for integers */
+      long lower, upper;     /* Lower and upper bounds for integers */
     } ibound;
     struct {
       double lower, upper;   /* Lower and upper bounds for floats */
