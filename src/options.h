@@ -97,8 +97,8 @@ typedef struct _mu_opt {
 } MU_OPT;
 
 void mu_shift_args(int *, char ***, int);
-int mu_parse_opts(int, char **, const MU_OPT *, int);
-void mu_free_opts(const MU_OPT *);
+int mu_parse_opts(int, char **, MU_OPT *, int);
+void mu_free_opts(MU_OPT *);
 void mu_create_help_option(MU_OPT *, const char *, const char *,
 			   const char *, const char *, int);
 int mu_format_help(FILE *, const char *, const char *,

@@ -112,7 +112,7 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
  * be printed to `stderr'. The last element of `options' must have a
  * `short_opt' of '\0' and a `long_opt' of NULL.
  */
-int mu_parse_opts(int argc, char **argv, const MU_OPT *options, int flags) {
+int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
 
   /* Validate the options and initalize all the `found_opt',
@@ -234,10 +234,13 @@ int mu_parse_opts(int argc, char **argv, const MU_OPT *options, int flags) {
 /*
  * Free all callback data that needs to be freed.
  */
-void mu_free_opts(const MU_OPT *options) {
-  for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (opt->free_data)
+void mu_free_opts(MU_OPT *options) {
+  for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
+    if (opt->free_data) {
       free(opt->data);
+      /* Just in case we are accidentally called more than once. */
+      opt->free_data = 0;
+    }
   }
 }
 
