@@ -3,6 +3,15 @@
 *#
 .#*
 
+# Built documentation
+/doc/mu.t2d/
+/doc/mu.t2p/
+/doc/mu.html/
+/doc/mu.dvi
+/doc/mu.info
+/doc/mu.pdf
+/doc/mu.ps
+
 # Autotools and configure stuff
 Makefile
 Makefile.in
@@ -16,6 +25,8 @@ Makefile.in
 /config.status
 /configure
 /stamp-h1
+/doc/stamp-vti
+/doc/version.texi
 /src/.deps
 
 # Libtool stuff

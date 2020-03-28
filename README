@@ -73,7 +73,19 @@ See INSTALL for more information.
 Documentation
 =============
 
-Coming soon!
+Documentation is available in Texinfo format in the 'doc'
+directory. If you downloaded a distribution tarball, the Info
+documentation should already be built. If not, type 'make doc' to
+build it.
+
+Info documentation is automatically installed by 'make install'. You
+can also install it explicitly by typing 'make install-info'.
+
+You can also build other formats of documentation, like PDF and HTML,
+by typing (for example) 'make pdf' or 'make html'.
+
+All code examples in the documentation that function as programs on
+their own are available in the 'doc/examples' directory.
 
 
 What are those things sticking out of the "Mu" at the top of the file?

@@ -1,0 +1,22 @@
+These are the examples used in the Texinfo documentation. Since they
+are included directly in the documentation, I haven't added license
+notices so as not to clutter the documentation. The copying conditions
+for all of the example files are as follows:
+
+Mu (Miscellaneous Utilities) is a general convenience library.
+Copyright (C) 2020  Asher Gordon <AsDaGo@posteo.net>
+
+These example files are part of Mu.
+
+Mu is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your
+option) any later version.
+
+Mu is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+for more details.
+
+You should have received a copy of the GNU General Public License
+along with Mu.  If not, see <https://www.gnu.org/licenses/>.

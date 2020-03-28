@@ -1,0 +1,1385 @@
+\input texinfo
+@c %**start of header
+@setfilename mu.info
+@settitle Mu
+@c %**end of header
+
+@include version.texi
+
+@dircategory Software libraries
+@direntry
+* Mu: (mu).                     The Miscellaneous Utilities library.
+@end direntry
+
+@copying
+This is the manual for @acronym{Mu, Miscellaneous Utilities} version
+@value{VERSION}, last updated @value{UPDATED}.
+
+Copyright @copyright{} 2020 Asher Gordon @email{AsDaGo@@posteo.net}
+
+@quotation
+This manual is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your
+option) any later version.
+
+This manual is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE@.  @xref{GNU General
+Public License} for more details.
+
+You should have received a copy of the GNU General Public License along
+with this manual.  If not, see @url{https://www.gnu.org/licenses/}.
+@end quotation
+@end copying
+
+@titlepage
+@title Mu
+@subtitle Miscellaneous Utilities
+@subtitle Version @value{VERSION}, last updated @value{UPDATED}
+@author Asher Gordon
+
+@page
+@vskip 0pt plus 1filll
+@insertcopying
+@end titlepage
+
+@contents
+
+@ifnottex
+@node Top
+@top Mu (Miscellaneous Utilities)
+
+@insertcopying
+@end ifnottex
+
+@menu
+* Introduction::                An introduction to Mu.
+* Parsing Options::             Parsing command line options with Mu.
+* Formatting Text::             Making text look nice.
+* Safety Functions::            Functions which terminate the program on error.
+* Compatibility Functions::     Providing extensions on systems that don't.
+
+Appendices
+
+* GNU General Public License::  Conditions for distribution of this manual.
+* Concept Index::               Index of concepts described in this manual.
+* Function and Macro Index::    Index of exported functions and macros.
+* Type Index::                  Index of types defined by this library.
+* Variable and Macro Index::    Index of exported global variables and macros.
+@end menu
+
+@node Introduction
+@chapter Introduction
+
+Mu is a general purpose convenience library. It contains functions which
+perform common tasks, as well as some compatibility functions.
+
+All full code examples (ones that can be compiled on their own) in this
+manual are available in the @file{doc/examples} directory in the source
+distribution.
+
+@menu
+* Reporting Bugs::              How to write bug reports.
+* Using Mu in Your Program::    How to use the Mu library.
+@end menu
+
+@node Reporting Bugs
+@section Reporting Bugs
+
+@cindex bugs, reporting
+@cindex reporting bugs
+Please report bugs to @email{AsDaGo@@posteo.net}. Include enough
+information to reproduce the bug if possible, as well as the version of
+the library, your machine architecture, operating system, etc. Make sure
+to read the documentation for the functions you are using, and ensure
+that you are using the functions correctly. You should also include any
+error messages if applicable, and a backtrace if you can. If possible,
+include a source file (preferably minimal) that causes the bug to occur.
+
+For more information on writing effective bug reports, I suggest reading
+Simon Tatham's excellent essay,
+@url{https://www.chiark.greenend.org.uk/~sgtatham/bugs.html, @cite{How
+to Report Bugs Effectively}}
+
+You can also send bug reports for the manual itself to
+@email{AsDaGo@@posteo.net}.
+
+@node Using Mu in Your Program
+@section Using Mu in Your Program
+
+@cindex bindings
+@cindex other programming languages
+@cindex languages, programming, other
+@cindex programming languages, other
+@cindex C programming language
+@cindex programming language, C
+@cindex language, programming, C
+Mu is written in C, and currently no bindings exist for other
+languages. So (for now at least) you can only use Mu in C programs.
+
+@cindex headers, including
+@cindex inclusion of headers
+Several header files are provided by Mu. Each one provides a different
+category of functions. All header files are in a @file{mu}
+subdirectory. So to include, for example, @file{compat.h}, write
+@code{#include <mu/compat.h>}.
+
+@cindex linking
+To link with the library, use @option{-lmu} as an argument to the
+linker.
+
+@node Parsing Options
+@chapter Parsing Options
+@cindex options, command-line, parsing
+@cindex command-line options, parsing
+@cindex parsing command-line options
+
+Mu includes a function called @code{mu_parse_opts}. This function can
+parse command line options, both short options (a single dash followed
+by a letter, e.g. @option{-s}) and long options (two dashes followed by
+a multi-letter word, e.g. @option{--long}). Long options may also be
+specified with a single @samp{-} as long as the flag
+@code{MU_OPT_PERMUTE} is not set (@pxref{Option Parsing Flags}).
+
+@cindex designated initializers
+@cindex initializers, designated
+The option structure is fairly complicated, and its organization is
+subject to change. For that reason, it is highly recommended that you
+use designated structure initializers or set the values after
+declaration.
+
+You can use designated initializers like this:
+
+@cindex example of designated initializers
+@cindex example of initializers, designated
+@cindex designated initializers, example
+@cindex initializers, designated, example
+@example
+MU_OPT *options = @{
+  @{
+   .short_opt = 's',
+   .long_opt  = "long",
+   .has_arg   = MU_OPT_NONE
+  @},
+  @{ 0 @}
+@};
+@end example
+
+@cindex setting after declaration
+@cindex defining after declaration
+@cindex declaration, before setting
+@cindex declaration, before definition
+However, since designated initializers are only available in C99 and
+later (@pxref{Designated Inits,,, gcc}), this may not be an option for
+you. The following is equivalent to the above example without using
+designated initializers:
+
+@cindex example of setting after declaration
+@cindex example of defining after declaration
+@cindex example of declaration, before setting
+@cindex example of declaration, before definition
+@cindex setting after declaration, example
+@cindex defining after declaration, example
+@cindex declaration, before setting, example
+@cindex declaration, before definition, example
+@example
+MU_OPT options[2] = @{ 0 @};
+options[0].short_opt = 's';
+options[0].long_opt  = "long";
+options[0].has_arg   = MU_OPT_NONE;
+@end example
+
+If you would like to use option parsing features, include
+@file{mu/options.h}.
+
+@deftypefun int mu_parse_opts (int @var{argc}, char **@var{argv}, @
+  MU_OPT *@var{options}, int @var{flags})
+This is the main option parsing function. @var{argv} is the list of
+arguments to be parsed. @code{@var{argv}[0]} should be the name the
+program was invoked as, and the rest of @var{argv} should be the
+arguments. @var{argc} is the length of @var{argv}. Normally, @var{argc}
+and @var{argv} should be used directly from @code{main}.
+
+This function parses all arguments at once, and should only be called
+once unless you care about the order in which you receive options and
+arguments (@pxref{Ordered Option Parsing}).
+
+@var{options} is the list of options that can occur in
+@var{argv}. @xref{Option Structure}. @var{flags} is a bitmask of flags
+that effect how options are parsed. @xref{Option Parsing Flags}.
+@end deftypefun
+
+@deftypefun void mu_shift_args (int *@var{argc}, char ***@var{argv}, @
+  int @var{amount})
+This function shifts the arguments in @var{argv} by @var{amount}, and
+updates @var{argc}. @code{@var{argv}[0]} will remain intact. It is meant
+to be called with @var{amount} set to the return value of
+@code{mu_parse_opts} (if it's not @code{-1}) and @var{argc} and
+@var{argv} the addresses of the corresponding variables passed to
+@code{mu_parse_opts}.
+@end deftypefun
+
+@deftypefn Macro void MU_SHIFT_ARGS (int @var{amount})
+This is a convenience macro which calls @code{mu_shift_args(&argc,
+&argv, @var{amount})}.
+@end deftypefn
+
+@menu
+* Option Structure::            The @code{MU_OPT} structure.
+* Option Arguments::            Arguments to options.
+* Option Callbacks::            Functions to be called when an option is found.
+* Freeing Options::             How and when to free option data.
+* Option Parsing Flags::        Flags to pass to @code{mu_parse_opts}.
+* Ordered Option Parsing::      If you care about the order in which you
+                                 recieve options and arguments.
+* Formatting Help::             Formatting a help message.
+@end menu
+
+@node Option Structure
+@section Option Structure
+@cindex structure, of options
+@cindex option structure
+
+@deftp {Data Type} MU_OPT
+This structure specifies a single option and the arguments the option
+takes as well as the actions to perform when the option is found. If
+both the @code{short_opt} field is @samp{\0} and the @code{long_opt}
+field is @code{NULL}, that will indicate to @code{mu_parse_opts}
+(@pxref{Parsing Options}) that this is the end of the options list; or
+it will indicate to @code{mu_create_help_option} (@pxref{Formatting
+Help}) that this is the place to insert the help option.
+
+@table @code
+@item char short_opt
+This is the short option character if any or @samp{\0} if this option
+does not have a short option equivalent.
+
+@item const char *long_opt
+This is the long option string (without leading dashes) or @code{NULL}
+if this option does not have a short option equivalent. The string
+cannot contain the @samp{=} character.
+
+@item enum MU_OPT_HAS_ARG has_arg
+This specifies whether the option has an argument or not, and whether it
+is optional or required if it does. It can have the value
+@code{MU_OPT_NONE} if it takes no argument, @code{MU_OPT_OPTIONAL} if it
+may optionally take an argument, or @code{MU_OPT_REQUIRED} if it
+requires an argument. @xref{Option Arguments} for more information on
+how required and optional arguments are handled differently.
+
+@item enum MU_OPT_ARG_TYPE type
+The type of the argument (@pxref{Option Argument Types}).
+
+@item int *found_opt
+If this is not @code{NULL}, @code{*found_opt} will be set to @code{1} if
+the option was found, or @code{0} if it was not.
+
+@item int *found_arg
+If this is not @code{NULL}, @code{*found_arg} will be set to @code{1} if
+an argument was found to the option, or @code{0} if it was not.
+
+@item void *arg
+If this is not @code{NULL}, @code{*arg} will be set to the argument if
+an argument was found. To test if an argument was found, use
+@code{found_opt}. The type of the argument is determined by @code{type}
+(@pxref{Option Argument Types}).
+
+@item const char **argstr
+If this in not @code{NULL}, @code{*argstr} will be set to the raw,
+unprocessed argument unless otherwise specified in @ref{Option Argument
+Types}. This is the same as @code{*arg} if and only if @code{type} is
+@code{MU_OPT_STRING}.
+
+@item int (*callback_none) (void *, char *)
+@itemx int (*callback_bool) (int, int, void *, char *)
+@itemx int (*callback_int) (int, long, void *, char *)
+@itemx int (*callback_float) (int, float, void *, char *)
+@itemx int (*callback_string) (int, const char *, void *, char *)
+@itemx int (*callback_file) (int, const char *, FILE *, void *, char *)
+@itemx int (*callback_directory) (int, const char *, DIR *, void *, char *)
+If the corresponding callback for @code{type} (@pxref{Option Argument
+Types}) is set, it will be called when the option is found. @xref{Option
+Callbacks} for a description of the arguments these callbacks take and
+their return values.
+
+Note: only one of the callbacks may be set at a time.
+
+@item void *data
+The data argument to pass to the above callbacks. @xref{Option
+Callbacks}.
+
+@item int free_data
+Whether @code{data} was dynamically allocated and should be
+freed. @xref{Ordered Option Parsing}.
+
+@item long ibound.lower
+@itemx long ibound.upper
+Lower and upper bounds for integer arguments (inclusive). These must
+only be used if @code{type} is @code{MU_OPT_INT}. If you don't want any
+bounds, set @code{ibound.lower} to @code{LONG_MIN} and
+@code{ibound.upper} to @code{LONG_MAX}.
+
+@item double fbound.lower
+@itemx double fbound.upper
+Lower and upper bounds for floating point arguments (inclusive). These
+must only be used if @code{type} is @code{MU_OPT_FLOAT}. If you don't
+want any bounds, set @code{fbound.lower} to @code{-HUGE_VAL} and
+@code{fbound.upper} to @code{HUGE_VAL}.
+
+@item const char *file_mode
+The file mode to pass to @code{fopen} when opening a file
+argument. @xref{Opening Streams,,, libc}.
+
+@item const char *arg_help
+This is a string that will be displayed in the help message
+(@pxref{Formatting Help}) as the argument for your option. For example,
+@samp{FILE}, @samp{NAME}, or, if you're not feeling very imaginative,
+@samp{ARG}.
+
+If you leave this as @code{NULL}, a default will be chosen based on
+@code{type} (@pxref{Option Argument Types}).
+
+@item const char *help
+The full help text for your option, used when formatting the help
+message (@pxref{Formatting Help}). This may make references to the
+string passed in @code{arg_help}. There should be no newlines in this
+string (even if it is quite long) unless you really want a line break in
+a certain place. Normally, you should just let line wrapping happen
+automatically.
+
+All options should have help text. If you leave this as @code{NULL}, it
+will default to @samp{TODO: add help for this option}.
+@end table
+@end deftp
+
+@node Option Arguments
+@section Option Arguments
+@cindex arguments, to options
+@cindex option arguments
+@cindex arguments, to options, optional
+@cindex arguments, to options, required
+
+Options can take arguments. Some options require arguments, while others
+can optionally take arguments, while others take no arguments at all. Mu
+supports all of these types of options through the @code{has_arg} field
+of the @code{MU_OPT} structure (@pxref{Option Structure}).
+
+@deftp {Enumerated Type} {enum MU_OPT_HAS_ARG}
+@table @code
+
+@cindex arguments, none, to options
+@cindex no argument to options
+@cindex options without arguments
+@item MU_OPT_NONE
+This indicates that an option takes no arguments. If the
+@code{MU_OPT_BUNDLE} flag (@pxref{Option Parsing Flags}) is @emph{not}
+specified than any text following a short option that does not take an
+argument will be an error. An @samp{=} is an error in a long option that
+does not take an argument.
+
+@code{*has_opt} will always be set to @code{0} if @code{has_opt} is not
+@code{NULL}.
+
+@cindex arguments, optional, to options
+@cindex optional arguments to options
+@cindex options with optional arguments
+@item MU_OPT_OPTIONAL
+This indicates that an option may take an argument, but doesn't require
+it. Even if the @code{MU_OPT_BUNDLE} flag (@pxref{Option Parsing Flags})
+is passed, short options with optional arguments may not be bundled
+except as the last option in a bundle. The reason for this is as
+follows: Suppose short option @option{b} takes an optional argument. And
+suppose options @option{a} and @option{c} take no argument. Now what should
+@option{-abc} mean (assuming @code{MU_OPT_BUNDLE} was passed)? Is it three
+options without arguments, @option{a}, @option{b}, and @option{c}? Or is it
+two options, @option{a} and @option{b}, the latter of which taking an
+argument, @samp{c}? It is in fact the latter, two options @option{a} and
+@option{b}, with @option{b} taking an argument, @samp{c}. Note, however,
+that if @option{b} is specified as the last option like so: @option{-acb},
+there is no ambiguity.
+
+Short options taking an optional argument @emph{must} have their
+arguments specified with the option itself. For example, if a short
+option, @option{b}, takes an optional argument, it must be specified as
+@option{-b@var{arg}}, not @option{-b @var{arg}}. The reason for this is
+because @option{-b @var{arg}} could be a short option @option{b} with an
+argument @var{arg}, or a short option @option{b} with no argument, and a
+positional argument @var{arg}. Likewise, long options taking optional
+arguments must be specified as @option{--long=@var{arg}}, not
+@option{--long @var{arg}}.
+
+@cindex arguments, required, to options
+@cindex required arguments to options
+@cindex options with required arguments
+@item MU_OPT_REQUIRED
+This indicates that an option must take an argument. If no argument is
+specified, it is an error. Like short options with optional arguments,
+short options with required arguments may not be bundled except as the
+last option in a bundle. See above for an explanation.
+
+For short options with required arguments, the argument may be passed
+with the option itself, like so: @option{-r@var{arg}}, or immediately
+after the argument, like so: @option{-r @var{arg}}. Arguments to long
+options with required arguments may also be specified with the option
+itself, like so: @option{--required=@var{arg}}, or immediately after the
+argument, like so: @option{--required @var{arg}}.
+@end table
+@end deftp
+
+@menu
+* Option Argument Types::       Options can take several types of arguments.
+@end menu
+
+@node Option Argument Types
+@subsection Option Argument Types
+@cindex types of arguments to options
+@cindex argument types, to options
+@cindex option argument types
+
+Mu supports several option types, and more may be added in the
+future. These types will automatically be processed from the string
+argument, and the processed argument will be returned in @code{*arg}
+(@pxref{Option Structure}) if @code{arg} is not @code{NULL}. @code{arg}
+should be a pointer to the corresponding type specified in each argument
+type below. If an error occurs while processing an argument, an error
+message will be printed to standard error, and @code{mu_parse_opts} will
+return @code{-1}.
+
+Unless otherwise specified, @code{*argstr} (@pxref{Option Structure})
+will be set to the unprocessed string argument if @code{argstr} is not
+@code{NULL}.
+
+You can also parse your own types using callbacks (@pxref{Option
+Callbacks}).
+
+@deftp {Enumerated Type} {enum MU_OPT_ARG_TYPE}
+@table @code
+
+@cindex boolean arguments to options
+@cindex arguments, boolean, to options
+@item MU_OPT_BOOL
+This is a boolean value. The type of @code{arg} should be @code{int}. If
+this is given as the type, the argument can either be @samp{yes} or
+@samp{true} for a true value or @samp{no} or @samp{false} for a false
+value. Matching is case insensitive and allows abbreviation.
+
+If the argument is none of @samp{yes}, @samp{no}, @samp{true}, or
+@samp{false}, it will be parsed as an integer (see below). Zero is false
+and anything other integer is true.
+
+@cindex integer arguments to options
+@cindex arguments, integer, to options
+@item MU_OPT_INT
+This is an integer value. The type of @code{*arg} should be
+@code{long}. The argument parsed as a decimal integer, unless the first
+non-whitespace character after an optional @samp{+} or @samp{-} sign is
+@samp{0x} or @samp{0X}, in which case it is parsed as hexadecimal, or
+@samp{0}, in which case it is parsed as octal.
+
+@xref{Parsing of Integers,,, libc} for more information on how integers
+are parsed.
+
+@cindex floating-point arguments to options
+@cindex arguments, floating-point, to options
+@item MU_OPT_FLOAT
+This is a floating-point value. The type of @code{*arg} should be
+@code{double}. The argument is parsed as a decimal number, unless the
+first non-whitespace character after an optional @samp{+} or @samp{-}
+sign is @samp{0x} or @samp{0X}, in which case it is parsed as
+hexadecimal.
+
+@xref{Parsing of Floats,,, libc} for more information on how
+floating-point numbers are parsed.
+
+@cindex string arguments to options
+@cindex arguments, string, to options
+@item MU_OPT_STRING
+This is a string value. The type of @code{*arg} should be @code{const
+char *} (i.e., the type of @code{arg} should be @code{const char **}).
+@code{*argstr} (if @code{argstr} is not @code{NULL}) will be set to the
+same value as @code{*arg}.
+
+@cindex file arguments to options
+@cindex stream arguments to options
+@cindex arguments, file, to options
+@cindex arguments, stream, to options
+@item MU_OPT_FILE
+This is a file argument. The type of @code{*arg} should be @code{FILE *}
+(i.e., the type of @code{arg} should be @code{FILE **}).
+@code{file_mode} (@pxref{Option Structure}) should be used for this type
+and only for this type.
+
+@code{file_mode} describes the mode to use when opening the file and how
+@samp{-} should be handled. If @code{file_mode} indicates the file
+should be opened in read-only mode, @samp{-} will be handled as standard
+input. If @code{file_mode} indicates that the file should be opened in
+write-only mode, @samp{-} will be handled as standard output. If
+@code{file_mode} indicates that the file should be opened for both
+reading and writing, @samp{-} will cause an error.
+
+If an error occurs while opening a file, an error message will be
+printed to standard error and @code{mu_parse_opts} will return
+@code{-1}.
+
+For more information on how files are opened and how @code{file_mode} is
+parsed, see @ref{Opening Streams,,, libc}.
+
+@cindex directory arguments to options
+@cindex arguments, directory, to options
+@item MU_OPT_DIRECTORY
+This is a directory argument. The type of @code{*arg} should be
+@code{DIR *} (i.e., the type of @code{arg} should be @code{DIR **}).
+@xref{Opening a Directory Stream,,, libc} for more information on
+directories are opened.
+
+If an error occurs while opening a directory, an error message will be
+printed to standard error and @code{mu_parse_opts} will return
+@code{-1}.
+@end table
+@end deftp
+
+@node Option Callbacks
+@section Option Callbacks
+@cindex callbacks, option parsing
+@cindex option parsing callbacks
+
+Option callbacks are useful when you have more advanced option parsing
+needs. Each option argument type has a different callback. There is also
+the special callback, @code{callback_none}, which is called for options
+which don't take arguments. All callback names mentioned are members of
+the @code{MU_OPT} structure.
+
+The callback names and prototypes for each argument type are listed
+below (although @code{MU_OPT_NONE} is not a type, and should be passed
+in the @code{has_arg} field of the @code{MU_OPT} structure, not the
+@code{type} field):
+
+@table @code
+@item MU_OPT_NONE
+int (*callback_none) (void *@var{data}, char *@var{err})
+
+@item MU_OPT_BOOL
+int (*callback_bool) (int @var{has_arg}, int @var{arg},
+  void *@var{data}, char *@var{err})
+
+@item MU_OPT_INT
+int (*callback_int) (int @var{has_arg}, long @var{arg},
+  void *@var{data}, char *@var{err})
+
+@item MU_OPT_FLOAT
+int (*callback_float) (int @var{has_arg}, float @var{arg},
+  void *@var{data}, char *@var{err})
+
+@item MU_OPT_STRING
+int (*callback_string) (int @var{has_arg}, const char *@var{arg},
+  void *@var{data}, char *@var{err})
+
+@item MU_OPT_FILE
+int (*callback_file) (int @var{has_arg}, const char *@var{filename},
+  FILE *@var{file}, void *@var{data}, char *@var{err})
+
+@item MU_OPT_DIRECTORY
+int (*callback_directory) (int @var{has_arg}, const char *@var{dirname},
+  DIR *@var{dir}, void *@var{data}, char *@var{err})
+@end table
+
+@cindex callbacks, ordering
+@cindex order in which callbacks are called
+A callback will be called as soon as an option is found, so they are
+guaranteed to be called in the same order as the options appear on the
+command line. @var{has_arg} will be set to @code{1} if the option had an
+argument, or @code{0} if the option doesn't have an argument (except for
+@code{callback_none} which doesn't have a @var{has_arg} argument).
+
+If the option had an argument, @var{arg} will be set to that
+argument. In the case of @code{callaback_file} and
+@code{callback_directory}, @var{filename} or @var{dirname} will be set
+to the name of the file or directory.
+
+If you need to provide extra information to a callback, provide it in
+the @code{data} field of the @code{MU_OPT} structure. This will then be
+passed as the @var{data} argument to a callback. Note: a callback should
+@emph{not} free this argument even if it is dynamically allocated. In
+the case that you set @var{data} to a dynamically allocated pointer, you
+should also set the @code{free_data} field of the @code{MU_OPT}
+structure to a nonzero value. @xref{Freeing Options} for more info.
+
+@cindex returning error from callbacks
+@cindex callbacks, returning error
+@vindex MU_OPT_ERR_MAX
+If a callback needs to indicate an error (if its argument is in the
+wrong format, for example), it should return nonzero. Otherwise, it
+should return @code{0} on success. If a callback returns nonzero, you
+must write an error string to @var{err} which will then be used by
+@code{mu_parse_opts} to print an error message. You must not write more
+than @code{MU_OPT_ERR_MAX} characters to @var{err}.
+
+Here is an example of how to use callbacks:
+
+@cindex callback example
+@cindex example, callback
+@example
+@verbatiminclude examples/option-callback.c
+@end example
+
+Here is what the output of the example program looks like:
+
+@cindex callback example, output
+@cindex example, callback, output
+@example
+$ ./option-callback
+@print{} You didn't select anything.
+$ ./option-callback -s foo
+@print{} You selected: FOO
+$ ./option-callback --selection=bar
+@print{} You selected: BAR
+$ ./option-callback -s qux
+@error{} ./option-callback: invalid selection: qux
+$ ./option-callback -s
+@error{} ./option-callback: '-s': option requires argument
+@end example
+
+@node Freeing Options
+@section Freeing Options
+@cindex options, freeing
+@cindex freeing options
+
+Normally, you do not have to worry about freeing options. It is usually
+handled by @code{mu_parse_opts} automatically. However, if you use the
+@code{MU_OPT_CONTINUE} flag (@pxref{Ordered Option Parsing}), you should
+call the @code{mu_free_opts} function on the same options you passed to
+@code{mu_parse_opts}.
+
+@deftypefun void mu_free_opts (MU_OPT *@var{options})
+This function frees all @code{data} fields in @var{options} for which
+the @code{free_data} field is nonzero. Currently, this is all that the
+option does, so you shouldn't need to call it unless you set any of the
+@code{data} fields to a dynamically allocated pointer (in which case you
+must also set the @code{free_data} field to a nonzero value) or you use
+the @code{mu_create_help_option} function which dynamically allocates
+the @code{data} field (@pxref{Formatting Help}). However, since
+@code{mu_parse_opts} might dynamically allocate other data in the option
+structure in future releases, you should always call @code{mu_free_opts}
+after using the @code{MU_OPT_CONTINUE} flag (@pxref{Ordered Option
+Parsing}).
+
+When @code{mu_free_opts} is called, it sets all @code{free_data} fields
+in @var{options} to @code{0}. This means that you can call it more than
+once in a row with no negative effects. However, this is not a very
+clean thing to do, so you shouldn't normally call @code{mu_free_opts}
+more than once in a row.
+@end deftypefun
+
+@node Option Parsing Flags
+@section Option Parsing Flags
+@cindex flags, option parsing
+@cindex option parsing flags
+
+There are several flags which affect option parsing in different
+ways. These flags are passed as the @var{flags} argument to
+@code{mu_parse_opts} (@pxref{Parsing Options}).
+
+@defvr Macro MU_OPT_PERMUTE
+This flag indicates that @code{mu_parse_opts} should rearrange
+@var{argv} so that the options are at the beginning, and positional
+arguments are at the end. If this flag is @emph{not} given, option
+parsing will stop as soon as the first non-option argument is
+encountered. Option parsing will also stop at the string @samp{--} is
+encountered whether or not this flag was given. The @samp{--} string
+will be treated as an option, i.e., it will be counted in the return
+value of @code{mu_parse_opts} and, if this flag is set, it will be moved
+before all other positional arguments in @var{argv} along with the rest
+of the options.
+
+If the environment variable @env{POSIXLY_CORRECT} is set,
+@code{mu_parse_opts} will act as though this flag were not given even if
+it was.
+@end defvr
+
+@defvr Macro MU_OPT_BUNDLE
+This flag enables bundling of short options. Without this flag, long
+options may be specified with a single @samp{-} or @samp{--}. When this
+flag is set, long options may only be specified with @samp{--}.
+
+So when this flag is set, @option{-abc} will be treated as three short
+options, @option{a}, @option{b}, and @option{c} (assuming that
+@option{a} and @option{b} don't take arguments). Whereas without this
+flag, @option{-abc} will be treated as a single long option,
+@option{abc}.
+
+@cindex option precedence
+@cindex precedence, of options
+Note that when this flag is @emph{not} set, short options take
+precedence over long options. So, if there is a short option,
+@option{o}, which takes an argument (either optional or required), and
+another long option, @option{option} (it doesn't matter whether it takes
+an argument or not), then the string @option{-option} is a short option,
+@option{o} with an argument @samp{ption}.
+
+While this may seem counter-intuitive at first, the reason for this
+seemingly strange behavior becomes apparent when you consider a short
+option, @option{o}, which takes an optional argument and a long option,
+@option{option} (again, it doesn't matter whether it takes an argument
+or not). Suppose that instead, long options took precedence over short
+ones.@footnote{And indeed, this is the way GNU's @code{getopt_long_only}
+function works.} Now lets look at the @option{-option} example again. It
+would be parsed as a single long option, @option{option}. But what if
+you wanted to pass the @option{o} short option an argument @samp{ption}?
+Or indeed even just @samp{p}? It would be parsed as a long option,
+@option{option}. So there is @strong{no possible way} to pass an
+argument which could cause the @option{o} short option to be mistaken
+for the @option{option} long option. But, you ask, couldn't you write
+@option{-o ption}? You could, if the @option{o} short option has a
+required argument, but not if it has an optional argument because
+optional arguments to short options are required to be specified as part
+of the option itself. Note that you can still write the @option{option}
+long option as @option{--option}, which is unambiguous, so there is no
+issue.
+@end defvr
+
+@defvr Macro MU_OPT_CONTINUE
+This flag should be used if you are going to call @code{mu_parse_opts}
+more than once. @xref{Ordered Option Parsing} for more information on
+how to use this flag correctly.
+@end defvr
+
+@node Ordered Option Parsing
+@section Ordered Option Parsing
+@cindex option parsing, ordered
+@cindex ordered option parsing
+
+Sometimes it is useful to know where options appear on the command
+line. You can tell which order @emph{options} appear by taking advantage
+of the fact that callbacks (@pxref{Option Callbacks}) are called in the
+same order as the corresponding options appear on the command
+line. However, if you use the @code{MU_OPT_PERMUTE} flag (@pxref{Option
+Parsing Flags}), you cannot use this method to determine the ordering of
+non-option @emph{arguments} as well as options.
+
+In order to determine the order in which options and arguments appear,
+you must not use the @code{MU_OPT_PERMUTE} flag. Instead, you should
+parse options (maybe using callbacks if you care about the order of the
+options themselves), then parse positional arguments, and then options
+again until all arguments are used up. However, you must not call
+@code{mu_parse_opts} more than once unless you pass the
+@code{MU_OPT_CONTINUE} flag. Since you are using the
+@code{MU_OPT_CONTINUE} flag, you must free the options when you are done
+using @code{mu_free_opts} (@pxref{Freeing Options}).
+
+Here is an example illustrating how to parse options and arguments while
+preserving the order:
+
+@cindex ordered option parsing example
+@cindex example, option parsing, ordered
+@example
+@verbatiminclude examples/option-ordered.c
+@end example
+
+Here is the output of the example program:
+
+@cindex ordered option parsing example, output
+@cindex example, option parsing, ordered, output
+@example
+$ ./option-ordered foo -e bar --another baz
+@print{} Argument found: foo
+@print{} Option found: example
+@print{} Argument found: bar
+@print{} Option found: another
+@print{} Argument found: baz
+$ ./option-ordered -a foo bar --example
+@print{} Option found: another
+@print{} Argument found: foo
+@print{} Argument found: bar
+@print{} Option found: example
+@end example
+
+@node Formatting Help
+@section Formatting Help
+@cindex help, formatting
+@cindex formatting help
+@cindex usage message, formatting
+@cindex formatting usage message
+
+Many programs have a @option{-h} or @option{--help} option which prints
+out a short message describe how to use the program. Mu supports
+automatically generating a usage message through the use of the
+@code{help} and @code{arg_help} fields of the @code{MU_OPT} structure
+(@pxref{Option Structure}).
+
+@cindex option, help
+@cindex help option
+@deftypefun void mu_create_help_option (MU_OPT *@var{options}, @
+  const char *@var{name}, const char *@var{usage}, @
+  const char *@var{description}, const char *@var{notes}, int @var{flags})
+
+This function inserts a help option at the first option in @var{options}
+that has a @code{short_opt} of @samp{\0} @emph{and} a @code{long_opt} of
+@code{NULL} (@pxref{Option Structure}). If the help option is found when
+parsing options (@pxref{Parsing Options}), @code{mu_parse_opts} will
+print a help message to standard output and terminate the program with a
+zero status. The help message is formatted using @code{mu_format_help}
+(see below).
+
+@vindex MU_HELP_SHORT
+@vindex MU_HELP_LONG
+@vindex MU_HELP_BOTH
+@var{flags} tells @code{mu_create_help_option} whether you want a short
+help option (@option{-h}), a long help option (@option{--help}), or
+both. Use @code{MU_HELP_SHORT} for a short option or @code{MU_HELP_LONG}
+for a long option. These can be bitwise ORed together if you want both a
+short and long help option, i.e., @code{MU_HELP_SHORT |
+MU_HELP_LONG}. For convenience, @code{MU_HELP_BOTH} is provided as a
+synonym for @code{MU_HELP_SHORT | MU_HELP_LONG}.
+
+For a description of @var{name}, @var{usage}, @var{description}, and
+@var{notes}, see the definition of the @code{mu_format_help} function
+below.
+
+This function dynamically allocates data, so if you use the
+@code{MU_OPT_CONTINUE} flag to @code{mu_parse_opts}, you must call
+@code{mu_free_opts} when you're done. @xref{Ordered Option Parsing} and
+@ref{Freeing Options} for more details.
+@end deftypefun
+
+@cindex manual help formatting
+@cindex help formatting, manual
+@cindex formatting help, manual
+@cindex manual usage message formatting
+@cindex usage message formatting, manual
+@cindex formatting usage message, manual
+@deftypefun int mu_format_help (FILE *@var{stream}, @
+  const char *@var{name}, const char *@var{usage}, @
+  const char *@var{description}, const char *@var{notes}, @
+  const MU_OPT *@var{options})
+This function formats a help message, printing it to @var{stream}. If
+you'd like to automatically create a help option that does this, see
+@code{mu_create_help_option} above. You might also want to call this
+function manually, for example, if your program receives no arguments or
+if @code{mu_parse_opts} returns @code{-1} (@pxref{Parsing Options}).
+
+None of the strings passed to this function (including the @var{help}
+and @var{arg_help} fields in @var{options} (@pxref{Option Structure}))
+should contain newlines unless you really want to explicitly insert a
+line break there. Lines are automatically wrapped using @code{mu_format}
+with the @var{goal} parameter set to the terminal width or 80 if the
+terminal is wider than 80 columns and the @var{width} parameter set to
+the terminal width. @xref{Formatting Text} for more information on how
+text is formatted.
+
+@var{options} is the option list that will be used to generate the help
+message. It should be the same @var{options} that you pass to
+@code{mu_parse_opts}. A description of the rest of the arguments is
+shown in the table below:
+
+@table @var
+@item name
+This should be the name the program was invoked as. Usually this is
+@code{argv[0]} from the @code{main} function.
+
+@item usage
+This should be a short description of the arguments your program
+takes. For example, @samp{[OPTION]@dots{} [FILE]@dots{}}. If @var{usage}
+is left @code{NULL}, it will default to @samp{[OPTION]@dots{}} if there
+is a least one option in @var{options} or, if @var{options} is empty, it
+will default to @samp{} (the empty string). If you really want nothing
+to be printed for @var{usage}, pass @samp{} (the empty string)
+explicitly.
+
+@item description
+This is a short description of whatever you program does. It is printed
+right below the @var{usage} line. It should be one or two sentences
+long. For example:
+
+@quotation
+Frobnicate frobs. Nonexistent frobs will be treated as empty.
+@end quotation
+
+You may reference metasyntactic variables specified in @var{usage} here
+(for example, @samp{FILE}) if you like. If you set this to @code{NULL},
+no description will be produced.
+
+Note: you should @emph{not} write
+
+@quotation
+Mandatory arguments to long options are mandatory for short options too.
+@end quotation
+
+in @var{description}. This will automatically be added to the help text
+if it makes sense (i.e., if there exist long options with short option
+equivalents that have required arguments).
+
+@item notes
+This will be printed at the end of the help message, after the
+options. This is where you can put examples, bug report addresses, etc.
+@end table
+@end deftypefun
+
+You should provide help text for individual options in the @code{help}
+and @code{arg_help} fields of the @code{MU_OPT} structure (@pxref{Option
+Structure}).
+
+@code{arg_help} is similar to the @var{usage} parameter to
+@code{mu_format_help}. It should be a simple string describing the kind
+of arguments the option takes. For example, you might write @samp{FILE}
+if your option takes a file argument, or @samp{WxH} if it takes a width
+and height argument, separated by an @samp{x}. If this is left as
+@code{NULL}, a default will be chosen based on the type of argument your
+option takes specified in the @code{type} field of the @code{MU_OPT}
+structure.
+
+Note: you should @emph{not} use @samp{[} and @samp{]} in the
+@code{arg_help} string. The @code{arg_help} string will automatically be
+enclosed in @samp{[} and @samp{]} if the option takes an optional
+argument.
+
+@code{help} is a short description of what the option does. Most GNU
+utilities use a single sentence, started by a lowercase letter (unless
+it should be uppercase for another reason, for example a proper noun or
+acronym) and ended without a period. However, you can format @code{help}
+however you like, but keep in mind that it should be fairly short. One
+sentence or, if you really must, two.
+
+If you are formatting a help message at all (which you probably are if
+you're reading this section), all options should have a @code{help}
+entry. If you leave a @code{help} entry as @code{NULL}, it will be
+replaced with @samp{TODO: add help for this option}.
+
+Here is an example illustrating the usage of both
+@code{mu_create_help_option} and @code{mu_format_help}:
+
+@cindex help option example
+@cindex option, help, example
+@cindex example, help option
+@cindex example, option, help
+@example
+@verbatiminclude examples/option-help.c
+@end example
+
+This is what the output looks like (note, the @env{COLUMNS} environment
+variable is set to 65 so that the output will look good in this manual):
+
+@cindex help option example, output
+@cindex option, help, example, output
+@cindex example, help option, output
+@cindex example, option, help, output
+@example
+$ COLUMNS=65
+$ export COLUMNS
+$ ./option-help --help
+@print{} Usage: ./option-help [OPTION]@dots{}
+@print{} Do stuff. If this text is really long, it will be wrapped. Some
+@print{} more text to make this text long enough to be wrapped.
+@print{}
+@print{} Mandatory arguments to long options are mandatory for short
+@print{} options too.
+@print{}   -n, --none     an option which takes no argument
+@print{}   -o, --optional[=OPTARG]
+@print{}                  an option which optionally takes an argument
+@print{}   -r, --required=REQARG
+@print{}                  an option which requires an argument
+@print{}   -h, --help     print this help and exit
+@print{}   -v, --version  print version information and exit
+@print{}
+@print{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
+$ ./option-help --foo
+@error{} ./option-help: '--foo': invalid option
+@error{} Usage: ./option-help [OPTION]@dots{}
+@error{} Do stuff. If this text is really long, it will be wrapped. Some
+@error{} more text to make this text long enough to be wrapped.
+@error{}
+@error{} Mandatory arguments to long options are mandatory for short
+@error{} options too.
+@error{}   -n, --none     an option which takes no argument
+@error{}   -o, --optional[=OPTARG]
+@error{}                  an option which optionally takes an argument
+@error{}   -r, --required=REQARG
+@error{}                  an option which requires an argument
+@error{}   -h, --help     print this help and exit
+@error{}   -v, --version  print version information and exit
+@error{}
+@error{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
+@end example
+
+@node Formatting Text
+@chapter Formatting Text
+@cindex text, formatting
+@cindex formatting text
+
+Mu provides several functions for formatting text. The symbols described
+below are declared in @file{mu/format.h}.
+
+@deftypevar {unsigned short} mu_format_tab_stop
+The formatting functions always convert @kbd{TAB} characters (@samp{\t})
+to spaces. This global variable defines the tab stop to be used by the
+formatting functions. You may set it directly. The default value is
+@code{MU_FORMAT_TAB_STOP} (see below).
+@end deftypevar
+
+@defvr Macro MU_FORMAT_TAB_STOP
+The default value for @code{mu_format_tab_stop} (see above). Equal to
+@code{8}.
+@end defvr
+
+@deftypefun int mu_format (FILE *@var{stream}, @
+  unsigned short @var{goal}, unsigned short @var{width}, @
+  unsigned short *@var{cursor}, unsigned short @var{indent}, @
+  unsigned short @var{subindent}, const char *@var{format}, @dots{})
+First, this function creates an internal string based on the
+@code{printf}-style format string, @var{format}, and a variable number
+of extra arguments which are processed according to @samp{%}-directives
+in @var{format}. @xref{Formatted Output,,, libc} for more information on
+how @var{format} and the variable arguments are processed.
+
+After this internal string is created, it is then printed to
+@var{stream}, with formatting being done according to the various
+parameters. For a description of what these parameters do, see
+@ref{Controlling Formatted Output}.
+
+This function returns @code{0} on success, or nonzero on error in which
+case @code{errno} will be set (@pxref{Error Reporting,,, libc}).
+@end deftypefun
+
+@deftypefun {char *} mu_format_string (unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short *@var{cursor}, @
+  unsigned short @var{indent}, unsigned short @var{subindent}, @
+  const char *@var{format}, @dots{})
+This function is just like @code{mu_format} (see above), except that it
+returns the result in a dynamically allocated string rather than
+printing it to a stream.
+
+The return value is the allocated string on success, or @code{NULL} on
+error in which case @code{errno} will be set (@pxref{Error Reporting,,,
+libc}). If this function succeeds, the returned string must be
+@code{free}d when you are done with it (@pxref{Freeing after Malloc,,,
+libc}).
+@end deftypefun
+
+@deftypefun int mu_vformat (FILE *@var{stream}, @
+  unsigned short @var{goal}, unsigned short @var{width}, @
+  unsigned short *@var{cursor}, unsigned short @var{indent}, @
+  unsigned short @var{subindent}, const char *@var{format}, @
+  va_list @var{ap})
+This function is nearly identical to @code{mu_format}, except that it
+takes a @code{va_list} argument, @var{ap}, rather than a variable list
+of arguments. This is useful if you want to write a variadic function
+(@pxref{Variadic Functions,,, libc}) which calls @code{mu_vformat} on
+its arguments.
+@end deftypefun
+
+@deftypefun {char *} mu_vformat_string (unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short *@var{cursor}, @
+  unsigned short @var{indent}, unsigned short @var{subindent}, @
+  const char *@var{format}, va_list @var{ap})
+This function is nearly identical to @code{mu_format_string}, except
+that it takes a @code{va_list} argument, @var{ap}, rather than a
+variable list of arguments. See @code{mu_vformat} above for why this may
+be useful.
+@end deftypefun
+
+@menu
+* Controlling Formatted Output::  Controlling indentation and line wrapping.
+* Formatting Example::          An example of text formatting.
+@end menu
+
+@node Controlling Formatted Output
+@section Controlling Formatted Output
+
+Although the various formatting functions (@pxref{Formatting Text})
+differ slightly in usage, they each take a common set of arguments to
+control the formatted output. The meaning of each of these arguments is
+described in the table below:
+
+@table @var
+
+@cindex wrapping long lines
+@cindex long lines, wrapping
+@cindex lines, long, wrapping
+@item goal
+This parameter is the @dfn{goal} width. Lines will be wrapped at this
+width if possible, but will be continued beyond this width if it is not
+possible to wrap them.
+
+A @var{goal} of @code{0} is treated as infinite.
+
+@cindex hard wrapping lines
+@cindex lines, hard wrapping
+@cindex wrapping, lines, hard
+@item width
+This is the absolute maximum length lines are allowed to be. If a line
+is any longer than this, it will be wrapped even if that means splitting
+in the middle of a word. If the line @emph{is} split in the middle of a
+word, a @samp{-} will be appended to the end of the line if there is
+room to indicate that the word is continued on the next line.
+
+A @var{width} of @code{0} is treated as infinite.
+
+@item cursor
+This is the address of an @code{unsigned short} which holds the current
+column of output text. You should initialize the value whose address is
+@var{cursor} to @code{0} before calling any of the formatting functions
+for the first time. @xref{Formatting Example} for an example of how this
+is used.
+
+Note: @var{cursor} may @strong{not} be @code{NULL}.
+
+@cindex indenting text
+@cindex text, indenting
+@item indent
+This specifies the amount that the first line of text should be indented
+to. If @var{cursor} is already greater than @var{indent}, then no
+indentation will be performed, i.e., it will be as though @code{indent}
+were @code{0}.
+
+Lines following the first one are indented according to @var{subindent}.
+
+@cindex indenting following lines
+@cindex following lines, indenting
+@cindex lines, following, indenting
+@item subindent
+This is the indentation to use for lines after the first one (see
+above). Note that this only applies to a single call of a formatting
+function. For example, if you do this:
+
+@example
+unsigned short cursor = 0;
+mu_format(stdout, 0, 0, &cursor, 10, 5, "foo\n");
+mu_format(stdout, 0, 0, &cursor, 10, 5, "bar\n");
+@end example
+
+both @samp{foo} and @samp{bar} will be indented 10 characters. If you
+want @samp{bar} to be indented 5 characters, say that explicitly by
+setting @var{indent} to 5 (i.e., @code{mu_format(stdout, 0, 0, &cursor,
+5, 5, "bar\n")}).
+@end table
+
+@node Formatting Example
+@section Formatting Example
+@cindex formatting text example
+@cindex text, formatting, example
+@cindex example, formatting text
+@cindex example, text, formatting
+
+Here is an example illustrating the use of @code{mu_format} and
+@code{mu_format_string}:
+
+@example
+@verbatiminclude examples/format.c
+@end example
+
+And here is the output:
+
+@cindex formatting text example, output
+@cindex text, formatting, example, output
+@cindex example, formatting text, output
+@cindex example, text, formatting, output
+@example
+$ ./format
+@print{} ===== mu_format =====
+@print{}     This is some text. The first line
+@print{}   will be indented 4 characters, while
+@print{}   following lines will be indented 2.
+@print{}   Lines will be wrapped at 40
+@print{}   characters, except
+@print{}   reaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-
+@print{}   aaaaaaaaaally long words, which will
+@print{}   be wrapped at 50 characters. A line
+@print{}   break will appear here:
+@print{}   no matter what.
+@print{} ===== mu_format_string =====
+@print{}     This text is similarly formatted to
+@print{}   the text above.
+@end example
+
+@node Safety Functions
+@chapter Safety Functions
+@cindex safety functions
+@cindex functions, safety
+
+Some functions rarely fail, and it is usually impossible to recover from
+failures when they do. When using these functions, it may be tempting to
+simply ignore errors. However, if you do that, it can cause errors to
+occur elsewhere, making the source of the error hard to find.
+
+For example, if you call @code{malloc} and it returns @code{NULL}, then
+if you later try to deference that pointer, it will cause a segmentation
+fault. A common solution is to write a function, traditionally called
+@code{xmalloc}, which calls @code{malloc} and terminates the program on
+failure.
+
+However, it can be a pain to write these functions over and over again,
+which is why Mu provides them. In addition, the functions provided in Mu
+report the exact line in your source where the error occurred, which
+might be able to help you find where your program is using a lot of
+memory (or where it causes a different type of error to occur).
+
+The functions described in this chapter are available in
+@file{mu/safe.h}.
+
+@deftypefun {void *} mu_xmalloc (size_t @var{size})
+Returns a pointer to dynamically allocated memory of size
+@var{size}. The returned pointer must be passed to
+@code{free}. @xref{Basic Allocation,,, libc}.
+@end deftypefun
+
+@deftypefun {void *} mu_xcalloc @
+  (size_t @var{count}, size_t @var{eltsize})
+Returns a pointer to dynamically allocated memory of size
+@code{@var{count} * @var{eltsize}}. The returned memory is guaranteed to
+be initialized to zero. The returned pointer must be passed to
+@code{free}. @xref{Allocating Cleared Space,,, libc}.
+@end deftypefun
+
+@deftypefun {void *} mu_xrealloc (void *@var{ptr}, size_t @var{newsize})
+Changes the size of the block whose address is @var{ptr} to be
+@var{newsize}. If the return value is not equal to @var{ptr}, @var{ptr}
+will be @code{free}d. @xref{Changing Block Size,,, libc}.
+@end deftypefun
+
+@deftypefun {void *} mu_xreallocarray @
+  (void *@var{ptr}, size_t @var{count}, size_t @var{eltsize})
+Equivalent to @code{mu_xrealloc(@var{ptr}, @var{count} * @var{eltsize})}
+(see above), except that this function will fail safely and reliably in
+the event that @code{@var{count} * @var{eltsize}}
+overflows. @xref{Changing Block Size,,, libc} and @ref{Compatibility
+Functions}.
+@end deftypefun
+
+@deftypefun {char *} mu_xstrdup (const char *@var{string})
+Allocates memory large enough to hold a copy of @var{string}, and copies
+@var{string} to the newly allocated memory. @var{string} must be a
+null-terminated string. The returned pointer must be passed to
+@code{free}. @xref{Copying Strings and Arrays,,, libc}.
+@end deftypefun
+
+@deftypefun unsigned mu_xasprintf @
+  (char **@var{ptr}, const char *@var{format}, @dots{})
+Allocates memory large enough to hold the output string, and returns the
+allocated string in @var{ptr} (which must be passed to
+@code{free}). Returns the number of characters in @code{*@var{ptr}}, not
+including the terminating null byte. This function is guaranteed to be
+available even if your system does not define
+@code{asprintf}. @xref{Dynamic Output,,, libc} and @ref{Compatibility
+Functions}.
+@end deftypefun
+
+@deftypefun unsigned mu_xvasprintf @
+  (char **@var{ptr}, const char *@var{format}, va_list @var{ap})
+Like @code{mu_xasprintf} (see above), but takes a @code{va_list}
+argument, @var{ap}, instead of variable arguments. @xref{Variable
+Arguments Output,,, libc} and @ref{Compatibility Functions}.
+@end deftypefun
+
+@deftypefun void mu_xformat (FILE *@var{stream}, @
+  unsigned short @var{goal}, unsigned short @var{width}, @
+  unsigned short *@var{cursor}, unsigned short @var{indent}, @
+  unsigned short @var{subindent}, const char *@var{format}, @dots{})
+Like @code{mu_format}, but terminates the program on
+error. @xref{Formatting Text}.
+@end deftypefun
+
+@deftypefun {char *} mu_xformat_string (unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short *@var{cursor}, @
+  unsigned short @var{indent}, unsigned short @var{subindent}, @
+  const char *@var{format}, @dots{})
+Like @code{mu_format_string}, but terminates the program on
+error. @xref{Formatting Text}.
+@end deftypefun
+
+@deftypefun void mu_xvformat (FILE *@var{stream}, @
+  unsigned short @var{goal}, unsigned short @var{width}, @
+  unsigned short *@var{cursor}, unsigned short @var{indent}, @
+  unsigned short @var{subindent}, const char *@var{format}, @
+  va_list @var{ap})
+Like @code{mu_vformat}, but terminates the program on
+error. @xref{Formatting Text}.
+@end deftypefun
+
+@deftypefun {char *} mu_xvformat_string (unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short *@var{cursor}, @
+  unsigned short @var{indent}, unsigned short @var{subindent}, @
+  const char *@var{format}, va_list @var{ap})
+Like @code{mu_vformat_string}, but terminates the program on
+error. @xref{Formatting Text}.
+@end deftypefun
+
+@node Compatibility Functions
+@chapter Compatibility Functions
+@cindex compatibility functions
+@cindex functions, compatibility
+
+Some systems provide useful functions, but you cannot use these without
+worrying about your program not being portable to other systems. That is
+why Mu provides the functions described below. On systems where these
+functions are provided, Mu will use the provided functions. This is
+because, in many cases, the functions are hard optimized, and the
+alternatives provided by Mu will not be as efficient.
+
+The functions described in this chapter are declared in
+@file{mu/compat.h}.
+
+The functions described in this chapter are the only symbols not
+beginning with @samp{mu_} (or @samp{MU_} for macros). The reason for
+this is so that you can simply include @file{mu/compat.h} in source
+files where you use these functions, and it is automatically portable.
+
+You do not have to worry about defining any feature test macros, such as
+@code{_GNU_SOURCE}, although it doesn't hurt to do so. Just make sure
+you include @file{mu/compat.h} @strong{after} any system headers.
+
+@deftypefun int asprintf @
+  (char **@var{ptr}, const char *@var{format}, @dots{})
+This function returns a formatted string, based on the
+@code{printf}-style format string @var{format}, in @code{*@var{ptr}}
+which is dynamically allocated and must be passed to @code{free}. The
+return value is the number of characters in @code{*@var{ptr}} on
+success, or @code{-1} on error. @xref{Dynamic Output,,, libc}.
+@end deftypefun
+
+@deftypefun int vasprintf @
+  (char **@var{ptr}, const char *@var{format}, va_list @var{ap})
+Like @code{asprintf} (see above), but takes a @code{va_list} argument,
+@var{ap}, instead of variable arguments. @xref{Variable Arguments
+Output,,, libc}.
+@end deftypefun
+
+@deftypefun {char *} strchrnul (const char *@var{string}, int @var{c})
+Returns a pointer to the first occurrence of @var{c} (casted to a
+@code{char}) in @var{string}, or a pointer to the terminating null byte
+if @var{c} does not occur in @var{string}. @xref{Search Functions,,, libc}
+@end deftypefun
+
+@deftypefun {void *} reallocarray @
+  (void *@var{ptr}, size_t @var{count}, @var{eltsize})
+Equivalent to @code{realloc(@var{ptr}, @var{count} * @var{eltsize})}
+(@pxref{Changing Block Size,,, libc}), except that this function will
+fail safely and reliably in the event that @code{@var{count} *
+@var{eltsize}} overflows.
+@end deftypefun
+
+@node GNU General Public License
+@appendix GNU General Public License
+
+@include gpl.texi
+
+@node Concept Index
+@appendix Concept Index
+
+@printindex cp
+
+@node Function and Macro Index
+@appendix Function and Macro Index
+
+@printindex fn
+
+@node Type Index
+@appendix Type Index
+
+@printindex tp
+
+@node Variable and Macro Index
+@appendix Variable and Macro Index
+
+@printindex vr
+
+@bye

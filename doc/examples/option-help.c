@@ -1,0 +1,71 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <mu/options.h>
+
+/* These are messages to output in the help text. */
+#define USAGE "[OPTION]..."
+#define DESCRIPTION                                             \
+  "Do stuff. If this text is really long, it will be wrapped. " \
+  "Some more text to make this text long enough to be wrapped."
+#define NOTES "Report bugs to Asher Gordon <AsDaGo@posteo.net>."
+
+int print_version(void *data, char *err) {
+  puts("Version 1.0");
+  exit(0);
+}
+
+int main(int argc, char **argv) {
+  MU_OPT options[] = {
+    {
+     .short_opt = 'n',
+     .long_opt  = "none",
+     .has_arg   = MU_OPT_NONE,
+     .help      = "an option which takes no argument"
+    },
+    {
+     .short_opt = 'o',
+     .long_opt  = "optional",
+     .has_arg   = MU_OPT_OPTIONAL,
+     .type      = MU_OPT_STRING,
+     .arg_help  = "OPTARG",
+     .help      = "an option which optionally takes an argument"
+    },
+    {
+     .short_opt = 'r',
+     .long_opt  = "required",
+     .has_arg   = MU_OPT_REQUIRED,
+     .type      = MU_OPT_STRING,
+     .arg_help  = "REQARG",
+     .help      = "an option which requires an argument"
+    },
+    /* So mu_create_help_option knows where to insert the help
+       option. */
+    { 0 },
+    {
+     /* Options can appear after the help option. */
+     .short_opt = 'v',
+     .long_opt  = "version",
+     .has_arg   = MU_OPT_NONE,
+     .callback_none = print_version,
+     .help      = "print version information and exit"
+    },
+    { 0 }       /* So mu_parse_opts() knows where to stop */
+  };
+
+  /* Create the help option. MU_HELP_BOTH indicates that we want
+     both a short help option (-h) and a long one (--help). */
+  mu_create_help_option(options, argv[0], USAGE,
+                        DESCRIPTION, NOTES, MU_HELP_BOTH);
+
+  /* Parse the options. */
+  if (mu_parse_opts(argc, argv, options,
+                    MU_OPT_BUNDLE | MU_OPT_PERMUTE) == -1) {
+    /* Error! Print a usage message so the user knows how to use
+       us properly. */
+    mu_format_help(stderr, argv[0], USAGE,
+                   DESCRIPTION, NOTES, options);
+    return 1;
+  }
+
+  return 0;
+}

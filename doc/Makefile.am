@@ -1,0 +1,37 @@
+######################################################################
+# Mu (Miscellaneous Utilities) is a general convenience library.     #
+# Copyright (C) 2020  Asher Gordon <AsDaGo@posteo.net>               #
+#                                                                    #
+# This file is part of Mu.                                           #
+#                                                                    #
+# Mu is free software: you can redistribute it and/or modify it      #
+# under the terms of the GNU General Public License as published by  #
+# the Free Software Foundation, either version 3 of the License, or  #
+# (at your option) any later version.                                #
+#                                                                    #
+# Mu is distributed in the hope that it will be useful, but WITHOUT  #
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY #
+# or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public   #
+# License for more details.                                          #
+#                                                                    #
+# You should have received a copy of the GNU General Public License  #
+# along with Mu.  If not, see <https://www.gnu.org/licenses/>.       #
+######################################################################
+
+# Examples used in the Texinfo file
+EXAMPLES = examples/option-callback.c \
+	   examples/option-ordered.c \
+	   examples/option-help.c \
+	   examples/format.c
+
+info_TEXINFOS = mu.texi
+mu_TEXINFOS = gpl.texi $(EXAMPLES)
+
+# TODO: Installation of examples. The following (commented out) works,
+# but I don't want examples to be installed by default. It would be
+# best to have a rule, 'install-examples', to install the examples and
+# have the 'uninstall' rule uninstall the examples. Unfortunately, I'm
+# not sure how to do that in a non-hacky way.
+
+# examplesdir = $(docdir)/examples
+# dist_examples_DATA = examples/README $(EXAMPLES)

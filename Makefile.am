@@ -20,7 +20,7 @@
 
 ACLOCAL_AMFLAGS = -I m4
 
-SUBDIRS = src
+SUBDIRS = src doc
 
 # Generate ChangeLog from git history
 @GENERATE_CHANGELOG_RULES@
