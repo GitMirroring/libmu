@@ -29,8 +29,10 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdarg.h>
+#include <errno.h>
 #include <assert.h>
 
 /* So compat.h doesn't define the aliases (because we might need to
@@ -97,4 +99,25 @@ char *_mu_strchrnul(const char *s, int c) {
      to `const'. */
   return (char *)s;
 #endif /* !HAVE_STRCHRNUL */
+}
+
+void *_mu_reallocarray(void *ptr, size_t nmemb, size_t size) {
+#ifdef HAVE_REALLOCARRAY
+  return reallocarray(ptr, nmemb, size);
+#else
+  size_t bytes;
+
+  for (bytes = 0; nmemb; nmemb--) {
+    if (bytes > SIZE_MAX - size) {
+      /* We're only supposed to fail with ENOMEM, according to
+	 reallocarray(3), although, EOVERFLOW would be more
+	 appropriate. */
+      errno = ENOMEM;
+      return NULL;
+    }
+    bytes += size;
+  }
+
+  return realloc(ptr, bytes);
+#endif /* !HAVE_REALLOCARRAY */
 }

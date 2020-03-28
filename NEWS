@@ -7,8 +7,8 @@ Release info for Mu:
 
   * Functions added:
 
-    * asprintf, vasprintf, strchrnul: Compatibility functions in case
-      the system doesn't provide these.
+    * asprintf, vasprintf, strchrnul, reallocarray: Compatibility
+      functions in case the system doesn't provide these.
 
     * mu_format, mu_format_string, mu_vformat, mu_vformat_string:
       Format text nicely. The v* variants take a 'va_list' argument
@@ -28,9 +28,10 @@ Release info for Mu:
     * mu_create_help_option: Create an option that will print a help
       message and exit. Supports either '-h' or '--help'.
 
-    * mu_xmalloc, mu_xcalloc, mu_xstrdup, mu_xasprintf, mu_xvasprintf,
-      mu_xformat, mu_xformat_string, mu_xvformat, mu_xvformat_string:
-      Safe versions of their non-x equivalents. These functions exit
+    * mu_xmalloc, mu_xcalloc, mu_xrealloc, mu_xreallocarray,
+      mu_xstrdup, mu_xasprintf, mu_xvasprintf, mu_xformat,
+      mu_xformat_string, mu_xvformat, mu_xvformat_string: Safe
+      versions of their non-x equivalents. These functions terminate
       the program on error rather than returning.
 
   * Variables added:

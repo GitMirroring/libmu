@@ -40,6 +40,9 @@
 
 #define mu_xmalloc(size)	_MU_SAFE_DEF(mu_xmalloc, size)
 #define mu_xcalloc(nmemb, size)	_MU_SAFE_DEF(mu_xcalloc, nmemb, size)
+#define mu_xrealloc(ptr, size)	_MU_SAFE_DEF(mu_xrealloc, ptr, size)
+#define mu_xreallocarray(ptr, nmemb, size)		\
+  _MU_SAFE_DEF(mu_xreallocarray, ptr, nmemb, size)
 #define mu_xstrdup(str)		_MU_SAFE_DEF(mu_xstrdup, str)
 /* Format is part of the '...' so there is always at least one
    __VA_ARGS__ for a valid call of mu_xasprintf(). */
@@ -57,6 +60,8 @@
 
 void *_MU_SAFE_DECL(mu_xmalloc, size_t);
 void *_MU_SAFE_DECL(mu_xcalloc, size_t, size_t);
+void *_MU_SAFE_DECL(mu_xrealloc, void *, size_t);
+void *_MU_SAFE_DECL(mu_xreallocarray, void *, size_t, size_t);
 char *_MU_SAFE_DECL(mu_xstrdup, const char *);
 unsigned _MU_SAFE_DECL(mu_xasprintf, char **, const char *, ...);
 unsigned _MU_SAFE_DECL(mu_xvasprintf, char **, const char *, va_list);

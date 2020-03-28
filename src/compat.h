@@ -26,16 +26,20 @@
 #ifndef _MU_COMPAT_H
 #define _MU_COMPAT_H
 
+#include <stdlib.h>		/* For size_t */
+
 /* Don't define these if we're being included from compat.c. */
 #ifndef _MU_COMPAT_C_INTERNAL
 /* Just in case these were defined. */
 # undef asprintf
 # undef vasprintf
 # undef strchrnul
+# undef reallocarray
 
 # define asprintf(strp, ...)		_mu_asprintf(strp, __VA_ARGS__)
 # define vasprintf(strp, fmt, ap)	_mu_vasprintf(strp, fmt, ap)
 # define strchrnul(s, c)		_mu_strchrnul(s, c)
+# define reallocarray(ptr, nmemb, size)	_mu_reallocarray(ptr, nmemb, size)
 #endif /* !_MU_COMPAT_C_INTERNAL */
 
 /* If __attribute__ is not available, define a dummy function. */
@@ -48,5 +52,6 @@ int _mu_asprintf(char **, const char *, ...)
 int _mu_vasprintf(char **, const char *, va_list)
   __attribute__((format(printf, 2, 0)));
 char *_mu_strchrnul(const char *, int);
+void *_mu_reallocarray(void *, size_t, size_t);
 
 #endif /* !_MU_COMPAT_H */

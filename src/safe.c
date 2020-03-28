@@ -70,6 +70,27 @@ void *_MU_SAFE_DECL(mu_xcalloc, size_t nmemb, size_t size) {
   SAFE_DIE("failed to allocate %zu bytes of memory", size);
 }
 
+void *_MU_SAFE_DECL(mu_xrealloc, void *ptr, size_t size) {
+  void *res = realloc(ptr, size);
+
+  if (res)
+    return res;
+
+  /* If we're here, we failed to allocate memory. */
+  SAFE_DIE("failed to re-allocate %zu bytes of memory", size);
+}
+
+void *_MU_SAFE_DECL(mu_xreallocarray, void *ptr, size_t nmemb, size_t size) {
+  void *res = reallocarray(ptr, nmemb, size);
+
+  if (res)
+    return res;
+
+  /* If we're here, we failed to allocate memory. */
+  SAFE_DIE("failed to re-allocate %zu elements, each of size %zu",
+	   nmemb, size);
+}
+
 char *_MU_SAFE_DECL(mu_xstrdup, const char *str) {
   char *newstr = strdup(str);
 

@@ -136,7 +136,7 @@ AC_TYPE_SIZE_T
 AC_CHECK_FUNCS([memset strchr strdup strerror \
 		strncasecmp strtod strtol vsnprintf], [],
 	       [AC_MSG_ERROR([required library function not found])])
-AC_CHECK_FUNCS([vasprintf strchrnul])
+AC_CHECK_FUNCS([reallocarray strchrnul vasprintf])
 
 # After we've performed all the checks, it should be safe to add
 # -Werror to AM_CFLAGS if that was requested
