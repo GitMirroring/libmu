@@ -130,6 +130,11 @@ subdirectory. So to include, for example, @file{compat.h}, write
 To link with the library, use @option{-lmu} as an argument to the
 linker.
 
+Note: Since Mu is released under the terms of the GNU General Public
+License, you may not use it in proprietary programs. If your program
+links with Mu, it must be licensed under the GNU GPL or a compatible
+license. Please see @ref{GNU General Public License} for more details.
+
 @c TODO: Remove this notice when Mu becomes stable.
 Please note: Mu is not currently stable, and the API is subject to
 change. Feel free to use Mu, but please keep this in mind.
