@@ -130,6 +130,10 @@ subdirectory. So to include, for example, @file{compat.h}, write
 To link with the library, use @option{-lmu} as an argument to the
 linker.
 
+@c TODO: Remove this notice when Mu becomes stable.
+Please note: Mu is not currently stable, and the API is subject to
+change. Feel free to use Mu, but please keep this in mind.
+
 @node Reporting Bugs
 @section Reporting Bugs
 
