@@ -741,6 +741,12 @@ dynamically allocate other data in the option structure in future
 releases, you should always call @code{mu_free_opts} after using the
 @code{MU_OPT_CONTINUE} flag (@pxref{Ordered Option Parsing}).
 
+@strong{Note:} if you use the @code{MU_OPT_CONTINUE} flag, you must
+still call @code{mu_free_opts} even if @code{mu_parse_opts} returns
+error. Of course, if you are going to exit the program when
+@code{mu_parse_opts} returns error, you need not call
+@code{mu_free_opts}.
+
 When @code{mu_free_opts} is called, it sets all @code{free_data} fields
 in @var{options} to @code{0}. This means that you can call it more than
 once in a row with no negative effects. However, this is not a very
