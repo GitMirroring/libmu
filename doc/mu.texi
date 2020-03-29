@@ -72,7 +72,7 @@ Appendices
 @node Introduction
 @chapter Introduction
 
-Mu is a general purpose convenience library. It contains functions which
+Mu is a general purpose convenience library. It provides functions which
 perform common tasks, as well as some compatibility functions.
 
 All code examples in this manual that can be compiled on their own are
@@ -91,10 +91,10 @@ distribution.
 @cindex notation used in this manual
 
 There are several types of arguments dealt with in this manual:
-arguments to command line options, non-option positional arguments
-passed on the command line, and parameters passed to functions. When we
+arguments to command line options; non-option, positional arguments
+passed on the command line; and parameters passed to functions. When we
 refer to arguments passed to command line options, we will use the term
-@dfn{argument} on its own. When we refer to non-option positional
+@dfn{argument} on its own. When we refer to non-option, positional
 arguments passed on the command line, we will use the term
 @dfn{positional argument}. When we refer to parameters passed to
 functions, we will use the term @dfn{parameter}.
@@ -220,8 +220,9 @@ If you would like to use option parsing features, include
 This is the main option parsing function. @var{argv} is the list of
 arguments to be parsed. @code{@var{argv}[0]} should be the name the
 program was invoked as, and the rest of @var{argv} should be the
-arguments. @var{argc} is the length of @var{argv}. Normally, @var{argc}
-and @var{argv} should be used directly from @code{main}.
+arguments given on the command line. @var{argc} is the length of
+@var{argv}. Normally, @var{argc} and @var{argv} should be used directly
+from @code{main}.
 
 This function parses all arguments at once, and should only be called
 once unless you care about the order in which you receive options and
@@ -242,15 +243,15 @@ old @code{(*@var{p_argv})[0]} will be copied to the new
 @code{(*@var{p_argv})[0]} after the shift is performed. It can be useful
 to call this function with the return value of @code{mu_parse_opts} (if
 it's not @code{-1}) passed as @var{amount} and @var{p_argc} and
-@var{p_argv} as the addresses of @var{argc} and @var{argv} as passed to
-@code{mu_parse_opts}.
+@var{p_argv} as the addresses of @var{argc} and @var{argv} respectively,
+as passed to @code{mu_parse_opts}.
 @end deftypefun
 
 @deftypefn Macro void MU_SHIFT_ARGS (int @var{amount})
 This is a convenience macro which calls @code{mu_shift_args(&argc,
 &argv, @var{amount})}. It can be useful to call this macro from the
-@code{main} function if the parameters are called @code{argc} and
-@code{argv}.
+@code{main} function if the parameters to @code{main} are called
+@code{argc} and @code{argv}.
 @end deftypefn
 
 @menu
@@ -292,11 +293,11 @@ arguments.
 @item enum MU_OPT_HAS_ARG has_arg
 This specifies whether the option takes an argument or not, and whether
 the argument is optional or required if the option does take an
-argument. It can have the value @code{MU_OPT_NONE} if it takes no
-argument, @code{MU_OPT_OPTIONAL} if it may optionally take an argument,
-or @code{MU_OPT_REQUIRED} if it requires an argument. @xref{Option
-Arguments} for more information on how required and optional arguments
-are parsed and handled differently.
+argument. @code{has_arg} can have the value @code{MU_OPT_NONE} if the
+option takes no argument, @code{MU_OPT_OPTIONAL} if the option may
+optionally take an argument, or @code{MU_OPT_REQUIRED} if the option
+requires an argument. @xref{Option Arguments} for more information on
+how required and optional arguments are parsed and handled differently.
 
 @item enum MU_OPT_ARG_TYPE type
 The type of the argument. @xref{Option Argument Types}.
@@ -343,7 +344,7 @@ Callbacks}.
 
 @item int free_data
 Whether @code{data} was dynamically allocated and should be
-freed. @xref{Ordered Option Parsing}.
+freed. @xref{Freeing Options} and @ref{Ordered Option Parsing}.
 
 @item long ibound.lower
 @itemx long ibound.upper
@@ -582,6 +583,12 @@ opened in write-only mode, @samp{-} will be handled as standard
 output. If @code{file_mode} indicates that the file should be opened for
 both reading and writing, @samp{-} will cause an error.
 
+If @code{argstr} is not @code{NULL}, @code{*argstr} will be set to
+@samp{<stdin>} if @samp{-} was handled as standard input,
+@samp{<stdout>} if @samp{-} was handled as standard output, or the file
+name given as the argument to the option if the argument was not
+@samp{-}.
+
 If an error occurs while opening a file, an error message will be
 printed to standard error and @code{mu_parse_opts} will return
 @code{-1}.
@@ -596,6 +603,10 @@ This is a directory argument. The type of @code{*arg} should be
 @code{DIR *} (i.e., the type of @code{arg} should be @code{DIR **}).
 @xref{Opening a Directory Stream,,, libc} for more information on how
 directories are opened.
+
+If you'd like to know the name of the directory as given as the argument
+to the option, you can use the @code{argstr} field (@pxref{Option
+Structure}).
 
 If an error occurs while opening a directory, an error message will be
 printed to standard error and @code{mu_parse_opts} will return
