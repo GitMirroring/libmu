@@ -15,6 +15,7 @@ int print_version(void *data, char *err) {
 }
 
 int main(int argc, char **argv) {
+  int ret;
   MU_OPT options[] = {
     {
      .short_opt = 'n',
@@ -58,12 +59,14 @@ int main(int argc, char **argv) {
                         DESCRIPTION, NOTES, MU_HELP_BOTH);
 
   /* Parse the options. */
-  if (mu_parse_opts(argc, argv, options,
-                    MU_OPT_BUNDLE | MU_OPT_PERMUTE) == -1) {
-    /* Error! Print a usage message so the user knows how to use
-       us properly. */
-    mu_format_help(stderr, argv[0], USAGE,
-                   DESCRIPTION, NOTES, options);
+  ret = mu_parse_opts(argc, argv, options,
+                      MU_OPT_BUNDLE | MU_OPT_PERMUTE);
+  if (MU_OPT_ERR(ret)) {
+    /* Error! If the error was an option parsing error, print a
+       usage message so the user knows how to use us properly. */
+    if (ret == MU_OPT_ERR_PARSE)
+      mu_format_help(stderr, argv[0], USAGE,
+                     DESCRIPTION, NOTES, options);
     return 1;
   }
 

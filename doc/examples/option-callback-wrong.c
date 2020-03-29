@@ -22,6 +22,7 @@ int main(int argc, char **argv) {
   FILE *file = NULL;
   char buf[256];
   size_t size;
+  int ret;
   MU_OPT options[] = {
     {
      .short_opt     = 'f',
@@ -36,7 +37,8 @@ int main(int argc, char **argv) {
   };
 
   /* Parse the options. */
-  if (mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE) == -1)
+  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
+  if (MU_OPT_ERR(ret))
     return 1;
 
   if (!file) {

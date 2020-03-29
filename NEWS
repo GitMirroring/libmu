@@ -54,6 +54,9 @@ Release info for Mu:
 
     * MU_SHIFT_ARGS: Call mu_shift_args() on '&argc' and '&argv'.
 
+    * MU_OPT_ERR: Check if a value returned from mu_parse_opts() is an
+      error.
+
   * Variable-like macros added:
 
     * MU_OPT_ERR_MAX: The maximum length that can be written to the
@@ -68,6 +71,9 @@ Release info for Mu:
     * MU_HELP_BOTH: Alias for 'MU_HELP_SHORT | MU_HELP_LONG'.
 
     * MU_FORMAT_TAB_STOP: The default value for `mu_format_tab_stop'.
+
+    * MU_OPT_ERR_PARSE, MU_OPT_ERR_IO, MU_OPT_ERR_CALLBACK: Error
+      codes for mu_parse_opts().
 
 
 

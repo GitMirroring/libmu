@@ -30,7 +30,7 @@
 #include <dirent.h>
 
 /* The maximum length of an error message. */
-#define MU_OPT_ERR_MAX 256
+#define MU_OPT_ERR_MAX	256
 
 #define MU_OPT_PERMUTE	0b00000001
 #define MU_OPT_BUNDLE	0b00000010
@@ -39,6 +39,14 @@
 #define MU_HELP_SHORT	0b00000001
 #define MU_HELP_LONG	0b00000010
 #define MU_HELP_BOTH	(MU_HELP_SHORT | MU_HELP_LONG)
+
+/* Error codes. */
+#define MU_OPT_ERR_PARSE	-1
+#define MU_OPT_ERR_IO		-2
+#define MU_OPT_ERR_CALLBACK 	-3
+
+/* Check if a value is an error code. */
+#define MU_OPT_ERR(value) ((value) < 0)
 
 /* A convenience macro to be called from main(). */
 #define MU_SHIFT_ARGS(amount) mu_shift_args(&argc, &argv, amount)

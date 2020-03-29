@@ -35,6 +35,7 @@ int parse_selection(int has_arg, const char *arg,
 int main(int argc, char **argv) {
   enum selection sel;
   int found_sel;
+  int ret;
   MU_OPT options[] = {
     {
      .short_opt       = 's',
@@ -49,7 +50,8 @@ int main(int argc, char **argv) {
   };
 
   /* Parse the options. */
-  if (mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE) == -1)
+  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
+  if (MU_OPT_ERR(ret))
     return 1; /* `mu_parse_opts' will print an error message for us */
 
   if (found_sel) {

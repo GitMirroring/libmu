@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
 
     /* Parse options. */
     ret = mu_parse_opts(argc, argv, options, MU_OPT_CONTINUE);
-    if (ret == -1)
+    if (MU_OPT_ERR(ret))
       return 1;
 
     /* Shift the arguments (to get rid of the options we just

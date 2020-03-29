@@ -250,10 +250,11 @@ This function shifts the arguments in @code{*@var{p_argv}} by
 @var{amount} and subtracts @var{amount} from @code{*@var{p_argc}}. The
 old @code{(*@var{p_argv})[0]} will be copied to the new
 @code{(*@var{p_argv})[0]} after the shift is performed. It can be useful
-to call this function with the return value of @code{mu_parse_opts} (if
-it's not @code{-1}) passed as @var{amount} and @var{p_argc} and
-@var{p_argv} as the addresses of @var{argc} and @var{argv} respectively,
-as passed to @code{mu_parse_opts}.
+to call this function with the return value of @code{mu_parse_opts}
+passed as @var{amount}@footnote{But first you should make sure the
+return value is not an error code (@pxref{Option Parsing Errors}).} and
+@var{p_argc} and @var{p_argv} as the addresses of @var{argc} and
+@var{argv} respectively, as passed to @code{mu_parse_opts}.
 @end deftypefun
 
 @deftypefn Macro void MU_SHIFT_ARGS (int @var{amount})
@@ -272,6 +273,7 @@ This is a convenience macro which calls @code{mu_shift_args(&argc,
 * Ordered Option Parsing::      If you care about the order in which you
                                  recieve options and arguments.
 * Formatting Help::             Formatting a help message.
+* Option Parsing Errors::       Handling errors returned from @code{mu_parse_opts}.
 @end menu
 
 @node Option Structure
@@ -503,7 +505,8 @@ argument, and the processed argument will be returned in @code{*arg} if
 should be a pointer to a value of the type indicated by the @code{type}
 field, which must be one of the values in the table below. If an error
 occurs while processing an argument, an error message will be printed to
-standard error, and @code{mu_parse_opts} will return @code{-1}.
+standard error, and @code{mu_parse_opts} will return an error code
+(@pxref{Option Parsing Errors}).
 
 Unless otherwise specified, @code{*argstr} will be set to the
 unprocessed string argument if @code{argstr} is not @code{NULL}
@@ -599,8 +602,8 @@ name given as the argument to the option if the argument was not
 @samp{-}.
 
 If an error occurs while opening a file, an error message will be
-printed to standard error and @code{mu_parse_opts} will return
-@code{-1}.
+printed to standard error and @code{mu_parse_opts} will return an error
+code (@pxref{Option Parsing Errors}).
 
 For more information on how files are opened and how @code{file_mode} is
 parsed, see @ref{Opening Streams,,, libc}.
@@ -618,8 +621,8 @@ to the option, you can use the @code{argstr} field (@pxref{Option
 Structure}).
 
 If an error occurs while opening a directory, an error message will be
-printed to standard error and @code{mu_parse_opts} will return
-@code{-1}.
+printed to standard error and @code{mu_parse_opts} will return an error
+code (@pxref{Option Parsing Errors}).
 @end table
 @end deftp
 
@@ -973,11 +976,13 @@ This function dynamically allocates data, so if you use the
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, @
   const MU_OPT *@var{options})
+
 This function formats a help message, printing it to @var{stream}. If
 you'd like to automatically create a help option that does this, see
 @code{mu_create_help_option} above. You might also want to call this
 function manually, for example, if your program receives no arguments or
-if @code{mu_parse_opts} returns @code{-1} (@pxref{Parsing Options}).
+if @code{mu_parse_opts} returns an error code (@pxref{Parsing Options}
+and @ref{Option Parsing Errors}).
 
 None of the strings passed to this function should contain newlines
 unless you want to explicitly insert a line break there. This also
@@ -1129,6 +1134,42 @@ $ ./option-help --foo
 @error{}
 @error{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
 @end example
+
+@node Option Parsing Errors
+@section Option Parsing Errors
+@cindex option parsing error codes
+@cindex error codes, option parsing
+@cindex codes, error, option parsing
+
+@code{mu_parse_opts} can fail for several reasons. On failure,
+@code{mu_parse_opts} will return an error code depending on the reason
+for failure. The error code can be one of the following:
+
+@defvr Constant MU_OPT_ERR_PARSE
+An option parsing error. This indicates that the user made an error when
+specifying options on the command line. You may wish to print a help
+message when @code{mu_parse_opts} returns this value (@pxref{Formatting
+Help} for an example).
+@end defvr
+
+@defvr Constant MU_OPT_ERR_IO
+This indicates that an input/output error occurred while parsing the
+arguments. This could indicate, for example, failure to open a file
+specified as an argument to an option which has a @code{type} field of
+@code{MU_OPT_FILE} (@pxref{Option Structure}).
+@end defvr
+
+@defvr Constant MU_OPT_ERR_CALLBACK
+This value is returned from @code{mu_parse_opts} when a callback returns
+a nonzero value (@pxref{Option Callbacks}). You can have your callback
+set an error flag if you want more details.
+@end defvr
+
+@deftypefn Macro int MU_OPT_ERR(int @var{retval})
+This macro returns true if @var{retval} indicates an error when returned
+from @code{mu_parse_opts}. All error codes are less than zero, and
+calling this macro is equivalent to @code{@var{retval} < 0}.
+@end deftypefn
 
 @node Formatting Text
 @chapter Formatting Text
@@ -1460,7 +1501,6 @@ failure. @xref{Error Reporting,,, libc}.
 
 @deftypefun int asprintf @
   (char **@var{ptr}, const char *@var{format}, @dots{})
-
 This function returns a formatted string in @code{*@var{ptr}} based on
 the @code{printf}-style format string @var{format}. @code{*@var{ptr}} is
 dynamically allocated and must be passed to @code{free}. The return

@@ -42,6 +42,7 @@
 #include "io.h"
 #include "format.h"
 #include "compat.h"
+#include "error.h"
 #include "options.h"
 
 #define OPT_END(opt) ((opt)->short_opt == '\0' && (opt)->long_opt == NULL)
@@ -108,9 +109,9 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
  * non-option argument and '*argv' will be left alone. Returns the
  * number of arguments parsed (options and arguments to those
  * options). on success. You should pass this value to
- * mu_shift_args(). On error, -1 is returned and an error message will
- * be printed to `stderr'. The last element of `options' must have a
- * `short_opt' of '\0' and a `long_opt' of NULL.
+ * mu_shift_args(). On error, an error code is returned and an error
+ * message will be printed to `stderr'. The last element of `options'
+ * must have a `short_opt' of '\0' and a `long_opt' of NULL.
  */
 int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
@@ -204,10 +205,10 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
     else
       args_parsed++;
 
-    if (ret == -1) {
+    if (MU_OPT_ERR(ret)) {
       /* Error! */
       free_opt_args(argv[0], options);
-      args_parsed = -1;
+      args_parsed = ret;
       break;
     }
 
@@ -512,8 +513,8 @@ static void switch_args(char **argv, int a, int b) {
  * Try to parse an option as a short option, and if that doesn't work,
  * try parsing it as a long option instead. Returns 0 on sucess if
  * `argument' wasn't used, 1 on success if `argument' was used, 2 if
- * it's not an option, and -1 if a fatal error occured (in which case
- * an error message will be printed to `stderr').
+ * it's not an option, and an error code if a fatal error occured (in
+ * which case an error message will be printed to `stderr').
  */
 static int parse_opt(const char *prog_name, const char *optstr,
 		     const char *argument, const MU_OPT *options,
@@ -532,8 +533,8 @@ static int parse_opt(const char *prog_name, const char *optstr,
 /*
  * Parse a short option, returning 0 on sucess if `argument' wasn't
  * used, 1 on success if `argument' was used, 2 if it's not a short
- * option, and -1 if a fatal error occured (in which case an error
- * message will be printed to `stderr').
+ * option, and an error code if a fatal error occured (in which case
+ * an error message will be printed to `stderr').
  */
 static int parse_short_opt(const char *prog_name, const char *optstr,
 			   const char *argument, const MU_OPT *options,
@@ -546,6 +547,7 @@ static int parse_short_opt(const char *prog_name, const char *optstr,
   for (char c = *optstr; (c = *optstr); optstr++) {
     const MU_OPT *opt;
     const char *argstr = NULL;
+    int ret;
 
     /* Find the short option. */
     for (opt = options; !OPT_END(opt); opt++) {
@@ -556,7 +558,7 @@ static int parse_short_opt(const char *prog_name, const char *optstr,
     if (OPT_END(opt)) {
       if (flags & MU_OPT_BUNDLE) {
 	fprintf(stderr, "%s: '-%c': invalid option\n", prog_name, c);
-	return -1;
+	return MU_OPT_ERR_PARSE;
       }
       else
 	return 2;		/* It could still be a long option. */
@@ -574,8 +576,9 @@ static int parse_short_opt(const char *prog_name, const char *optstr,
       used_arg = 1;
     }
 
-    if (handle_option(prog_name, 1, opt, argstr))
-      return -1;
+    ret = handle_option(prog_name, 1, opt, argstr);
+    if (MU_OPT_ERR(ret))
+      return ret;
 
     if (!(flags & MU_OPT_BUNDLE) || opt->has_arg)
       break;
@@ -587,13 +590,13 @@ static int parse_short_opt(const char *prog_name, const char *optstr,
 /*
  * Parse a long option, returning 0 on sucess if `argument' wasn't
  * used, 1 on success if `argument' was used, 2 if it's not a long
- * option, and -1 if a fatal error occured (in which case an error
- * message will be printed to `stderr').
+ * option, and an error code if a fatal error occured (in which case
+ * an error message will be printed to `stderr').
  */
 static int parse_long_opt(const char *prog_name, const char *optstr,
 			  const char *argument, const MU_OPT *options,
 			  int flags) {
-  int used_arg = 0;
+  int used_arg = 0, ret;
   unsigned *matches, n_matches;
   MU_OPT opt;
   const char *argstr;
@@ -619,7 +622,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   /* An option cannot start with ARG_SEPARATOR. */
   if (*optstr == ARG_SEPARATOR) {
     fprintf(stderr, "%s: '%s%s': invalid option\n", prog_name, dash, optstr);
-    return -1;
+    return MU_OPT_ERR_PARSE;
   }
 
   /* Search for the option. */
@@ -640,7 +643,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
 
     free(matches);		/* Come get them while they last! */
 
-    return -1;
+    return MU_OPT_ERR_PARSE;
   }
 
   opt = options[*matches];
@@ -656,18 +659,19 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
     used_arg = 1;
   }
 
-  return handle_option(prog_name, 0, &opt, argstr, dash) ? -1 : used_arg;
+  ret = handle_option(prog_name, 0, &opt, argstr, dash);
+  return MU_OPT_ERR(ret) ? ret : used_arg;
 }
 
 /*
- * Handle an option. Returns zero on success, nonzero on error (in
- * which case an error message will be printed to `stderr').
+ * Handle an option. Returns zero on success, or an error code on
+ * error (in which case an error message will be printed to `stderr').
  */
 static int handle_option(const char *prog_name, int is_short,
 			 const MU_OPT *opt, const char *argstr, ...) {
   OPT_ARG arg = { 0 };
   OPT_ARG *p_arg = opt->arg ? opt->arg : &arg;
-  int ret = 0;
+  int cb_ret;
   const char *dash;
 
   if (!is_short) {
@@ -685,7 +689,7 @@ static int handle_option(const char *prog_name, int is_short,
       fprintf(stderr, "%s: '%s%s': option requires argument\n",
 	      prog_name, dash, opt->long_opt);
 
-    return 1;
+    return MU_OPT_ERR_PARSE;
   }
 
   /*
@@ -700,7 +704,7 @@ static int handle_option(const char *prog_name, int is_short,
 	fprintf(stderr, "%s: '%s%s': option does not take argument\n",
 		prog_name, dash, opt->long_opt);
 
-      return 1;
+      return MU_OPT_ERR_PARSE;
     }
 
     /* We are going to overwrite the previous argument. */
@@ -735,7 +739,7 @@ static int handle_option(const char *prog_name, int is_short,
 	fprintf(stderr, "%s: %s: not a%s\n", prog_name, argstr,
 		(opt->type == MU_OPT_BOOL) ?
 		" yes or no value" : "n integer");
-	return 1;
+	return MU_OPT_ERR_PARSE;
       }
 
       if (opt->type == MU_OPT_INT) {
@@ -745,7 +749,7 @@ static int handle_option(const char *prog_name, int is_short,
 
 	if (errno) {
 	  fprintf(stderr, "%s: %s: %s\n", prog_name, argstr, strerror(errno));
-	  return 1;
+	  return MU_OPT_ERR_PARSE;
 	}
       }
 
@@ -763,7 +767,7 @@ static int handle_option(const char *prog_name, int is_short,
       if (*endptr) {
 	fprintf(stderr, "%s: %s: not a floating-point number\n",
 		prog_name, argstr);
-	return 1;
+	return MU_OPT_ERR_PARSE;
       }
 
       if (!errno && (p_arg->arg_float < opt->fbound.lower ||
@@ -772,7 +776,7 @@ static int handle_option(const char *prog_name, int is_short,
 
       if (errno) {
 	fprintf(stderr, "%s: %s: %s\n", prog_name, argstr, strerror(errno));
-	return 1;
+	return MU_OPT_ERR_PARSE;
       }
 
       break;
@@ -786,7 +790,7 @@ static int handle_option(const char *prog_name, int is_short,
       if (!p_arg->arg_file) {
 	fprintf(stderr, "%s: cannot open %s: %s\n",
 		prog_name, argstr, strerror(errno));
-	return 1;
+	return MU_OPT_ERR_IO;
       }
 
       if (p_arg->arg_file == stdin)
@@ -801,7 +805,7 @@ static int handle_option(const char *prog_name, int is_short,
       if (!p_arg->arg_directory) {
 	fprintf(stderr, "%s: cannot open directory %s: %s\n",
 		prog_name, argstr, strerror(errno));
-	return 1;
+	return MU_OPT_ERR_IO;
       }
 
       break;
@@ -828,39 +832,48 @@ static int handle_option(const char *prog_name, int is_short,
     char err[MU_OPT_ERR_MAX] = { 0 };
 
     if (opt->has_arg == MU_OPT_NONE) {
-      ret = opt->callback_none(opt->data, err);
+      cb_ret = opt->callback_none(opt->data, err);
     }
     else {
       switch (opt->type) {
       case MU_OPT_BOOL:
-	ret = opt->callback_bool(!!argstr, p_arg->arg_bool, opt->data, err);
+	cb_ret =
+	  opt->callback_bool(!!argstr, p_arg->arg_bool, opt->data, err);
 	break;
       case MU_OPT_INT:
-	ret = opt->callback_int(!!argstr, p_arg->arg_int, opt->data, err);
+	cb_ret =
+	  opt->callback_int(!!argstr, p_arg->arg_int, opt->data, err);
 	break;
       case MU_OPT_FLOAT:
-	ret = opt->callback_float(!!argstr, p_arg->arg_float, opt->data, err);
+	cb_ret =
+	  opt->callback_float(!!argstr, p_arg->arg_float,
+			      opt->data, err);
 	break;
       case MU_OPT_STRING:
-	ret =
-	  opt->callback_string(!!argstr, p_arg->arg_string, opt->data, err);
+	cb_ret =
+	  opt->callback_string(!!argstr, p_arg->arg_string,
+			       opt->data, err);
 	break;
       case MU_OPT_FILE:
-	ret = opt->callback_file(!!argstr, argstr, p_arg->arg_file,
-				 opt->data, err);
+	cb_ret =
+	  opt->callback_file(!!argstr, argstr,
+			     p_arg->arg_file, opt->data, err);
 	break;
       case MU_OPT_DIRECTORY:
-	ret = opt->callback_directory(!!argstr, argstr, p_arg->arg_directory,
-				      opt->data, err);
+	cb_ret =
+	  opt->callback_directory(!!argstr, argstr,
+				  p_arg->arg_directory, opt->data, err);
 	break;
       default:
 	assert(!"Invalid option type");
       }
     }
 
-    if (ret)
+    if (cb_ret)
       fprintf(stderr, "%s: %s\n", prog_name, err);
   }
+  else
+    cb_ret = 0;
 
   if (argstr) {
     /*
@@ -873,7 +886,7 @@ static int handle_option(const char *prog_name, int is_short,
 	if (file_close(p_arg->arg_file)) {
 	  fprintf(stderr, "%s: cannot close %s: %s\n",
 		  prog_name, argstr, strerror(errno));
-	  return 1;
+	  return MU_OPT_ERR_IO;
 	}
 	break;
 
@@ -881,7 +894,7 @@ static int handle_option(const char *prog_name, int is_short,
 	if (closedir(p_arg->arg_directory)) {
 	  fprintf(stderr, "%s: cannot close directory %s: %s\n",
 		  prog_name, argstr, strerror(errno));
-	  return 1;
+	  return MU_OPT_ERR_IO;
 	}
 	break;
 
@@ -892,7 +905,7 @@ static int handle_option(const char *prog_name, int is_short,
     }
   }
 
-  return ret;
+  return cb_ret ? MU_OPT_ERR_CALLBACK : 0;
 }
 
 /*
