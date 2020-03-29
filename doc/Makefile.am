@@ -20,6 +20,7 @@
 
 # Examples used in the Texinfo file
 EXAMPLES = examples/option-callback.c \
+	   examples/option-callback-wrong.c \
 	   examples/option-ordered.c \
 	   examples/option-help.c \
 	   examples/format.c

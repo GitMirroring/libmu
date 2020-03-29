@@ -671,7 +671,10 @@ argument (except for @code{callback_none} which doesn't have a
 If the option has an argument, @var{arg} will be set to that
 argument. In the case of @code{callaback_file} and
 @code{callback_directory}, @var{filename} or @var{dirname} will be set
-to the name of the file or directory respectively.
+to the name of the file or directory respectively.@footnote{However, for
+@code{callback_file}, @var{filename} might be @samp{<stdin>} or
+@samp{<stdout>} when @var{file} is standard input or standard output
+respectively. @xref{Option Argument Types}.}
 
 If you need to provide extra information to a callback, provide it in
 the @code{data} field of the @code{MU_OPT} structure. This will then be
@@ -680,6 +683,28 @@ should @emph{not} free this parameter even if it is dynamically
 allocated. In the case that you set the @code{data} field to a
 dynamically allocated pointer, you should also set the @code{free_data}
 field to a nonzero value. @xref{Freeing Options} for more information.
+
+@cindex files in callbacks
+@cindex directories in callbacks
+@cindex callbacks, files
+@cindex callbacks, directories
+For @code{callback_file} and @code{callback_directory}, the @var{file}
+or @var{directory} argument @strong{will be closed} after the callback
+returns if you leave the @code{arg} field of the @code{MU_OPT} structure
+as @code{NULL} (@pxref{Option Structure}). So you must not close the
+@var{file} or @var{directory} argument in the callback.
+
+You also must @strong{not} use the @code{data} field to get the opened
+file/directory. For example, the following code is @emph{wrong}:
+
+@example
+@verbatiminclude examples/option-callback-wrong.c
+@end example
+
+When this program is run, it invokes undefined behavior. The correct way
+to do this is to @emph{not} use the @code{data} field, and instead set
+the @code{arg} field to @code{&file}. This way, @code{mu_parse_opts}
+will not close the file or directory after the callback returns.
 
 @cindex returning error from callbacks
 @cindex callbacks, returning error
