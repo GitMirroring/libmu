@@ -17,15 +17,15 @@ int parse_selection(int has_arg, const char *arg,
   else if (!strcmp(arg, "baz"))
     sel = BAZ;
   else {
-    /* `err' will be used by mu_parse_opts() to print an error
+    /* `err' will be used by `mu_parse_opts' to print an error
        message. */
     snprintf(err, MU_OPT_ERR_MAX, "invalid selection: %s", arg);
-    /* Indicate to mu_parse_opts() that an error occured by returning
+    /* Indicate to `mu_parse_opts' that an error occured by returning
        a nonzero value. */
     return 1;
   }
 
-  /* Store the selection in *data. */
+  /* Store the selection in `*data'. */
   *(enum selection *)data = sel;
 
   /* Success! */
@@ -37,20 +37,20 @@ int main(int argc, char **argv) {
   int found_sel;
   MU_OPT options[] = {
     {
-     .short_opt = 's',
-     .long_opt  = "selection",
-     .has_arg   = MU_OPT_REQUIRED,
-     .type      = MU_OPT_STRING,
-     .found_arg = &found_sel,
+     .short_opt       = 's',
+     .long_opt        = "selection",
+     .has_arg         = MU_OPT_REQUIRED,
+     .type            = MU_OPT_STRING,
+     .found_arg       = &found_sel,
      .callback_string = parse_selection,
-     .data = &sel
+     .data            = &sel
     },
-    { 0 }       /* So mu_parse_opts() knows where to stop */
+    { 0 }       /* So `mu_parse_opts' knows where to stop */
   };
 
   /* Parse the options. */
   if (mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE) == -1)
-    return 1; /* mu_parse_opts() will print an error message for us */
+    return 1; /* `mu_parse_opts' will print an error message for us */
 
   if (found_sel) {
     /* Print the selection. */

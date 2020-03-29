@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
      .callback_none = print_version,
      .help      = "print version information and exit"
     },
-    { 0 }       /* So mu_parse_opts() knows where to stop */
+    { 0 }       /* So `mu_parse_opts' knows where to stop */
   };
 
   /* Create the help option. MU_HELP_BOTH indicates that we want

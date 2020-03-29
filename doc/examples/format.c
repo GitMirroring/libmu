@@ -25,7 +25,7 @@ break will appear here:\nno matter what.\n");
   puts("===== mu_format_string =====");
   fputs(str, stdout);
 
-  /* We must free() the string since mu_format_string() dynamically
+  /* We must free the string since `mu_format_string' dynamically
      allocates it. */
   free(str);
 

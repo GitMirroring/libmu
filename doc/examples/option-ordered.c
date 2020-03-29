@@ -16,18 +16,18 @@ int print_another(void *data, char *err) {
 int main(int argc, char **argv) {
   MU_OPT options[] = {
     {
-     .short_opt = 'e',
-     .long_opt  = "example",
-     .has_arg   = MU_OPT_NONE,
+     .short_opt     = 'e',
+     .long_opt      = "example",
+     .has_arg       = MU_OPT_NONE,
      .callback_none = print_example
     },
     {
-     .short_opt = 'a',
-     .long_opt  = "another",
-     .has_arg   = MU_OPT_NONE,
+     .short_opt     = 'a',
+     .long_opt      = "another",
+     .has_arg       = MU_OPT_NONE,
      .callback_none = print_another
     },
-    { 0 }       /* So mu_parse_opts() knows where to stop */
+    { 0 }       /* So `mu_parse_opts' knows where to stop */
   };
 
   while (argc > 1) {
@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
 
     if (argc > 1) {
       /* Print an argument (we don't have to print them all at once
-         because if mu_parse_opts() doesn't find any options, it will
+         because if `mu_parse_opts' doesn't find any options, it will
          just return 0). */
       printf("Argument found: %s\n", argv[1]);
       /* Shift away this argument. */
@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
   }
 
   /* We need to call this since we passed the MU_OPT_CONTINUE flag to
-     mu_parse_opts(). */
+     `mu_parse_opts'. */
   mu_free_opts(options);
 
   return 0;
