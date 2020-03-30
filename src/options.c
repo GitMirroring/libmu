@@ -169,7 +169,9 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
 	  arg->arg_directory = NULL;
 	  break;
 	default:
-	  assert(!"Invalid option type");
+	  fprintf(stderr, "%s: invalid option type (type code %u)\n",
+		  argv[0], opt->type);
+	  abort();
 	}
       }
 
@@ -811,7 +813,9 @@ static int handle_option(const char *prog_name, int is_short,
       break;
 
     default:
-      assert(!"Invalid option type");
+      fprintf(stderr, "%s: invalid option type (type code %u)\n",
+	      prog_name, opt->type);
+      abort();
     }
   }
 
@@ -865,7 +869,9 @@ static int handle_option(const char *prog_name, int is_short,
 				  p_arg->arg_directory, opt->data, err);
 	break;
       default:
-	assert(!"Invalid option type");
+	fprintf(stderr, "%s: invalid option type (type code %u)\n",
+		prog_name, opt->type);
+	abort();
       }
     }
 
@@ -995,8 +1001,8 @@ static const char *get_arg_help(const MU_OPT *opt) {
   case MU_OPT_DIRECTORY:
     return "DIR";
   default:
-    assert(!"Invalid option type");
-    return NULL;
+    fprintf(stderr, "Invalid option type (type code %u)\n", opt->type);
+    abort();
   }
 }
 
@@ -1081,7 +1087,9 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
     break;
 
   default:
-    assert(!"Invalid option type");
+    fprintf(stderr, "%s: invalid option type (type code %u)\n",
+	    prog_name, opt->type);
+    abort();
   }
 
   if (opt->argstr)
