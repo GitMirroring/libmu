@@ -600,7 +600,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
 			  int flags) {
   int used_arg = 0, ret;
   unsigned *matches, n_matches;
-  MU_OPT opt;
+  const MU_OPT *opt;
   const char *argstr;
   const char *dash;
 
@@ -648,7 +648,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
     return MU_OPT_ERR_PARSE;
   }
 
-  opt = options[*matches];
+  opt = options + *matches;
 
   free(matches);		/* Seriously! */
 
@@ -656,12 +656,12 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   if (argstr) {
     argstr++;
   }
-  else if (opt.has_arg == MU_OPT_REQUIRED) {
+  else if (opt->has_arg == MU_OPT_REQUIRED) {
     argstr = argument;
     used_arg = 1;
   }
 
-  ret = handle_option(prog_name, 0, &opt, argstr, dash);
+  ret = handle_option(prog_name, 0, opt, argstr, dash);
   return MU_OPT_ERR(ret) ? ret : used_arg;
 }
 
