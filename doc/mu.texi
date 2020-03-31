@@ -186,7 +186,7 @@ You can use designated initializers like this:
 @cindex example of initializers, designated
 @cindex designated initializers, example
 @cindex initializers, designated, example
-@example
+@smallexample
 MU_OPT options[] = @{
   @{
    .short_opt = 's',
@@ -195,7 +195,7 @@ MU_OPT options[] = @{
   @},
   @{ 0 @}
 @};
-@end example
+@end smallexample
 
 @cindex setting after declaration
 @cindex defining after declaration
@@ -214,12 +214,12 @@ designated initializers:
 @cindex defining after declaration, example
 @cindex declaration, before setting, example
 @cindex declaration, before definition, example
-@example
+@smallexample
 MU_OPT options[2] = @{ 0 @};
 options[0].short_opt = 's';
 options[0].long_opt  = "long";
 options[0].has_arg   = MU_OPT_NONE;
-@end example
+@end smallexample
 
 If you would like to use option parsing features, include
 @file{mu/options.h}.
@@ -773,9 +773,9 @@ as @code{NULL} (@pxref{Option Structure}). So you must not close the
 You also must @strong{not} use the @code{data} field to get the opened
 file/directory. For example, the following code is @emph{wrong}:
 
-@example
+@smallexample
 @verbatiminclude examples/option-callback-wrong.c
-@end example
+@end smallexample
 
 When this program is run, it invokes undefined behavior. The correct way
 to do this is to @emph{not} use the @code{data} field, and instead set
@@ -797,15 +797,15 @@ Here is an example of how to use callbacks:
 
 @cindex callback example
 @cindex example, callback
-@example
+@smallexample
 @verbatiminclude examples/option-callback.c
-@end example
+@end smallexample
 
 Here is what the output of the example program looks like:
 
 @cindex callback example, output
 @cindex example, callback, output
-@example
+@smallexample
 $ ./option-callback
 @print{} You didn't select anything.
 $ ./option-callback -s foo
@@ -816,7 +816,7 @@ $ ./option-callback -s qux
 @error{} ./option-callback: invalid selection: qux
 $ ./option-callback -s
 @error{} ./option-callback: '-s': option requires argument
-@end example
+@end smallexample
 
 @node Parsing Suboptions
 @section Parsing Suboptions
@@ -865,9 +865,9 @@ The following example illustrates the use of suboptions:
 
 @cindex suboption parsing example
 @cindex example, suboption parsing
-@example
+@smallexample
 @verbatiminclude examples/subopts.c
-@end example
+@end smallexample
 
 And here is the output of the example program (note, the @env{COLUMNS}
 environment variable is set to 65 so that the help message will look
@@ -875,7 +875,7 @@ good in this manual):
 
 @cindex suboption parsing example, output
 @cindex example, suboption parsing, output
-@example
+@smallexample
 $ COLUMNS=65
 $ export COLUMNS
 $ ./subopts -o none,opt=foo
@@ -898,7 +898,7 @@ $ ./subopts --help
 @print{}   none          a suboption taking no arguments
 @print{}   opt[=STRING]  a suboption taking an optional argument
 @print{}   req=STRING    a suboption taking a required argument
-@end example
+@end smallexample
 
 @node Freeing Options
 @section Freeing Options
@@ -1049,15 +1049,15 @@ arguments while preserving the order:
 
 @cindex ordered option parsing example
 @cindex example, option parsing, ordered
-@example
+@smallexample
 @verbatiminclude examples/option-ordered.c
-@end example
+@end smallexample
 
 Here is the output of the example program:
 
 @cindex ordered option parsing example, output
 @cindex example, option parsing, ordered, output
-@example
+@smallexample
 $ ./option-ordered foo -e bar --another baz
 @print{} Argument found: foo
 @print{} Option found: example
@@ -1069,7 +1069,7 @@ $ ./option-ordered -a foo bar --example
 @print{} Argument found: foo
 @print{} Argument found: bar
 @print{} Option found: example
-@end example
+@end smallexample
 
 @node Formatting Help
 @section Formatting Help
@@ -1243,9 +1243,9 @@ Here is an example illustrating the usage of both
 @cindex option, help, example
 @cindex example, help option
 @cindex example, option, help
-@example
+@smallexample
 @verbatiminclude examples/option-help.c
-@end example
+@end smallexample
 
 This is what the output looks like (note, the @env{COLUMNS} environment
 variable is set to 65 so that the output will look good in this manual):
@@ -1254,7 +1254,7 @@ variable is set to 65 so that the output will look good in this manual):
 @cindex option, help, example, output
 @cindex example, help option, output
 @cindex example, option, help, output
-@example
+@smallexample
 $ COLUMNS=65
 $ export COLUMNS
 $ ./option-help --help
@@ -1290,7 +1290,7 @@ $ ./option-help --foo
 @error{}   -v, --version  print version information and exit
 @error{}
 @error{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
-@end example
+@end smallexample
 
 @node Option Parsing Errors
 @section Option Parsing Errors
@@ -1472,11 +1472,11 @@ This is the indentation to use for lines after the first one (see
 above). Note that this only applies to a single call of a formatting
 function. For example, if you do this:
 
-@example
+@smallexample
 unsigned short cursor = 0;
 mu_format(stdout, 0, 0, &cursor, 10, 5, "foo\n");
 mu_format(stdout, 0, 0, &cursor, 10, 5, "bar\n");
-@end example
+@end smallexample
 
 both @samp{foo} and @samp{bar} will be indented 10 characters. If you
 want @samp{bar} to be indented 5 characters, say that explicitly by
@@ -1494,9 +1494,9 @@ passing @var{indent} as 5 (i.e., @code{mu_format(stdout, 0, 0, &cursor,
 Here is an example illustrating the use of @code{mu_format} and
 @code{mu_format_string}:
 
-@example
+@smallexample
 @verbatiminclude examples/format.c
-@end example
+@end smallexample
 
 And here is the output:
 
@@ -1504,7 +1504,7 @@ And here is the output:
 @cindex text, formatting, example, output
 @cindex example, formatting text, output
 @cindex example, text, formatting, output
-@example
+@smallexample
 $ ./format
 @print{} ===== mu_format =====
 @print{}     This is some text. The first line
@@ -1520,7 +1520,7 @@ $ ./format
 @print{} ===== mu_format_string =====
 @print{}     This text is similarly formatted to
 @print{}   the text above.
-@end example
+@end smallexample
 
 @node Safety Functions
 @chapter Safety Functions
