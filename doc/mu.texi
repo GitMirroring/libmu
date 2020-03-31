@@ -321,7 +321,7 @@ optionally take an argument, or @code{MU_OPT_REQUIRED} if the option
 requires an argument. @xref{Option Arguments} for more information on
 how required and optional arguments are parsed and handled differently.
 
-@item enum MU_OPT_ARG_TYPE type
+@item enum MU_OPT_ARG_TYPE arg_type
 The type of the argument. @xref{Option Argument Types}.
 
 @item int *found_opt
@@ -337,14 +337,14 @@ argument was found.
 @item void *arg
 If @code{arg} is not @code{NULL}, @code{*arg} will be set to the
 argument if an argument was found. To test if an argument was found, use
-@code{found_arg}. The type of the argument is determined by @code{type}
-(@pxref{Option Argument Types}).
+@code{found_arg}. The type of the argument is determined by
+@code{arg_type} (@pxref{Option Argument Types}).
 
 @item const char **argstr
 If @code{argstr} in not @code{NULL}, @code{*argstr} will be set to the
 raw, unprocessed argument unless otherwise specified in @ref{Option
 Argument Types}. @code{*argstr} is equal to @code{*arg} if and only if
-@code{type} is @code{MU_OPT_STRING}.
+@code{arg_type} is @code{MU_OPT_STRING}.
 
 @item int (*callback_none) (void *, char *)
 @itemx int (*callback_bool) (int, int, void *, char *)
@@ -353,7 +353,7 @@ Argument Types}. @code{*argstr} is equal to @code{*arg} if and only if
 @itemx int (*callback_string) (int, const char *, void *, char *)
 @itemx int (*callback_file) (int, const char *, FILE *, void *, char *)
 @itemx int (*callback_directory) (int, const char *, DIR *, void *, char *)
-If the corresponding callback for @code{type} is set (@pxref{Option
+If the corresponding callback for @code{arg_type} is set (@pxref{Option
 Argument Types}), it will be called when the option is
 found. @xref{Option Callbacks} for a description of the arguments these
 callbacks take and their return values.
@@ -371,20 +371,20 @@ freed. @xref{Freeing Options} and @ref{Ordered Option Parsing}.
 @item long ibound.lower
 @itemx long ibound.upper
 Lower and upper bounds (inclusive) for integer arguments. These must
-only be used if @code{type} is @code{MU_OPT_INT}. If you don't want any
-bounds, set @code{ibound.lower} to @code{LONG_MIN} and
+only be used if @code{arg_type} is @code{MU_OPT_INT}. If you don't want
+any bounds, set @code{ibound.lower} to @code{LONG_MIN} and
 @code{ibound.upper} to @code{LONG_MAX}.
 
 @item double fbound.lower
 @itemx double fbound.upper
 Lower and upper bounds (inclusive) for floating point arguments. These
-must only be used if @code{type} is @code{MU_OPT_FLOAT}. If you don't
-want any bounds, set @code{fbound.lower} to @code{-HUGE_VAL} and
+must only be used if @code{arg_type} is @code{MU_OPT_FLOAT}. If you
+don't want any bounds, set @code{fbound.lower} to @code{-HUGE_VAL} and
 @code{fbound.upper} to @code{HUGE_VAL}.
 
 @item const char *file_mode
 The file mode to pass to @code{fopen} when opening a file argument when
-@code{type} is @code{MU_OPT_FILE}. @xref{Opening Streams,,, libc}.
+@code{arg_type} is @code{MU_OPT_FILE}. @xref{Opening Streams,,, libc}.
 
 @item MU_OPT *subopts
 This is a list of valid suboptions for this option. @xref{Parsing
@@ -397,7 +397,7 @@ argument for your option (@pxref{Formatting Help}). For example,
 @samp{ARG}.
 
 If you leave this as @code{NULL}, a default will be chosen based on
-@code{type} (@pxref{Option Argument Types}).
+@code{arg_type} (@pxref{Option Argument Types}).
 
 @item const char *help
 The full help text for your option, used when formatting the help
@@ -517,17 +517,17 @@ Mu supports several option types, and more may be added in the
 future. These types will automatically be processed from the string
 argument, and the processed argument will be returned in @code{*arg} if
 @code{arg} is not @code{NULL} (@pxref{Option Structure}). @code{arg}
-should be a pointer to a value of the type indicated by the @code{type}
-field, which must be one of the values in the table below. However, if
-@code{type} is @code{MU_OPT_SUBOPT}, @code{arg} must not be used
-(@pxref{Parsing Suboptions}). If an error occurs while processing an
-argument, an error message will be printed to standard error, and
-@code{mu_parse_opts} will return an error code (@pxref{Option Parsing
-Errors}).
+should be a pointer to a value of the type indicated by the
+@code{arg_type} field, which must be one of the values in the table
+below. However, if @code{arg_type} is @code{MU_OPT_SUBOPT}, @code{arg}
+must not be used (@pxref{Parsing Suboptions}). If an error occurs while
+processing an argument, an error message will be printed to standard
+error, and @code{mu_parse_opts} will return an error code (@pxref{Option
+Parsing Errors}).
 
 Unless otherwise specified, @code{*argstr} will be set to the
 unprocessed string argument if @code{argstr} is not @code{NULL}
-(@pxref{Option Structure}). However, if @code{type} is
+(@pxref{Option Structure}). However, if @code{arg_type} is
 @code{MU_OPT_SUBOPT}, @code{argstr} must not be used.
 
 You can also parse your own types using callbacks (@pxref{Option
@@ -540,10 +540,10 @@ Callbacks}).
 @cindex arguments, boolean, to options
 @item MU_OPT_BOOL
 This is a boolean value. The type of @code{arg} should be @code{int}. If
-@code{MU_OPT_BOOL} is given in the @code{type} field, the argument can
-either be @samp{yes} or @samp{true} for a true value, or @samp{no} or
-@samp{false} for a false value. Matching is case insensitive and allows
-abbreviation.
+@code{MU_OPT_BOOL} is given in the @code{arg_type} field, the argument
+can either be @samp{yes} or @samp{true} for a true value, or @samp{no}
+or @samp{false} for a false value. Matching is case insensitive and
+allows abbreviation.
 
 If the argument is none of @samp{yes}, @samp{no}, @samp{true}, or
 @samp{false}, it will be parsed as an integer (see below). Zero is false
@@ -666,8 +666,8 @@ for @code{MU_OPT_SUBOPT}. Arguments which take suboptions cannot have
 callbacks, although the suboptions themselves can. @xref{Parsing
 Suboptions} for more information.} are listed below (although
 @code{MU_OPT_NONE} is not a type, and should be passed in the
-@code{has_arg} field of the @code{MU_OPT} structure, not the @code{type}
-field):
+@code{has_arg} field of the @code{MU_OPT} structure, not the
+@code{arg_type} field):
 
 @table @code
 @item MU_OPT_NONE
@@ -1168,8 +1168,8 @@ of arguments the option takes. For example, you might write @samp{FILE}
 if your option takes a file argument, or @samp{WxH} if it takes a width
 and height argument, separated by an @samp{x}. If this is left as
 @code{NULL}, a default will be chosen based on the type of argument your
-option takes, specified in the @code{type} field of the @code{MU_OPT}
-structure.
+option takes, specified in the @code{arg_type} field of the
+@code{MU_OPT} structure.
 
 Note: you should @emph{not} use @samp{[} and @samp{]} in the
 @code{arg_help} string. The @code{arg_help} string will automatically be
@@ -1264,8 +1264,8 @@ Help} for an example).
 @defvr Constant MU_OPT_ERR_IO
 This indicates that an input/output error occurred while parsing the
 arguments. This could indicate, for example, failure to open a file
-specified as an argument to an option which has a @code{type} field of
-@code{MU_OPT_FILE} (@pxref{Option Structure}).
+specified as an argument to an option which has a @code{arg_type} field
+of @code{MU_OPT_FILE} (@pxref{Option Structure}).
 @end defvr
 
 @defvr Constant MU_OPT_ERR_CALLBACK

@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
      .short_opt       = 's',
      .long_opt        = "selection",
      .has_arg         = MU_OPT_REQUIRED,
-     .type            = MU_OPT_STRING,
+     .arg_type        = MU_OPT_STRING,
      .found_arg       = &found_sel,
      .callback_string = parse_selection,
      .data            = &sel

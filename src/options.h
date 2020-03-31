@@ -69,7 +69,7 @@ enum MU_OPT_ARG_TYPE {
 
 typedef struct _mu_opt {
   enum MU_OPT_HAS_ARG has_arg; /* Whether the option has an argument */
-  enum MU_OPT_ARG_TYPE type;   /* The type of the argument */
+  enum MU_OPT_ARG_TYPE arg_type; /* The type of the argument */
   int *found_opt;	/* Whether or not we found this option */
   int *found_arg;	/* Whether or not we found an argument */
   union {

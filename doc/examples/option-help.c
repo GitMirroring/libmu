@@ -27,7 +27,7 @@ int main(int argc, char **argv) {
      .short_opt = 'o',
      .long_opt  = "optional",
      .has_arg   = MU_OPT_OPTIONAL,
-     .type      = MU_OPT_STRING,
+     .arg_type  = MU_OPT_STRING,
      .arg_help  = "OPTARG",
      .help      = "an option which optionally takes an argument"
     },
@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
      .short_opt = 'r',
      .long_opt  = "required",
      .has_arg   = MU_OPT_REQUIRED,
-     .type      = MU_OPT_STRING,
+     .arg_type  = MU_OPT_STRING,
      .arg_help  = "REQARG",
      .help      = "an option which requires an argument"
     },

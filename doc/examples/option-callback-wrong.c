@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
      .short_opt     = 'f',
      .long_opt      = "file",
      .has_arg       = MU_OPT_REQUIRED,
-     .type          = MU_OPT_FILE,
+     .arg_type      = MU_OPT_FILE,
      .file_mode     = "r",
      .callback_file = file_callback,
      .data          = &file

@@ -261,7 +261,7 @@ int mu_parse_subopts(const char *prog_name,
  */
 void mu_free_opts(MU_OPT *options) {
   for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (opt->type == MU_OPT_SUBOPT)
+    if (opt->arg_type == MU_OPT_SUBOPT)
       mu_free_opts(opt->subopts);
     else if (opt->free_data) {
       free(opt->data);
@@ -428,7 +428,7 @@ int mu_format_help(FILE *file, const char *prog_name, const char *usage,
     if (opt_len > indent && opt_len <= max_indent)
       indent = opt_len;
 
-    if (opt->type == MU_OPT_SUBOPT) {
+    if (opt->arg_type == MU_OPT_SUBOPT) {
       /* Don't forget the suboptions. */
       for (const MU_OPT *subopt = opt->subopts;
 	   !SUBOPT_END(subopt); subopt++) {
@@ -515,7 +515,7 @@ int mu_format_help(FILE *file, const char *prog_name, const char *usage,
 
   /* Print suboption help after regular options. */
   for (opt = options; !OPT_END(opt); opt++) {
-    if (opt->type == MU_OPT_SUBOPT) {
+    if (opt->arg_type == MU_OPT_SUBOPT) {
       if (mu_format(file, goal, width, &cur_col, 0, 0,
 		    "\nSuboptions for ") ||
 	  (opt->short_opt &&
@@ -642,7 +642,7 @@ static void init_opts(const char *prog_name,
       OPT_ARG *arg = opt->arg;
 
       if (arg) {
-	switch (opt->type) {
+	switch (opt->arg_type) {
 	case MU_OPT_BOOL:
 	  arg->arg_bool = 0;
 	  break;
@@ -671,12 +671,12 @@ static void init_opts(const char *prog_name,
 	  break;
 	default:
 	  fprintf(stderr, "%s: invalid option type (type code %u)\n",
-		  prog_name, opt->type);
+		  prog_name, opt->arg_type);
 	  abort();
 	}
       }
 
-      if (opt->type != MU_OPT_SUBOPT && opt->argstr)
+      if (opt->arg_type != MU_OPT_SUBOPT && opt->argstr)
 	*(opt->argstr) = NULL;
     }
   }
@@ -902,7 +902,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
     if (free_opt_arg(prog_name, opt))
       return 1;
 
-    switch (opt->type) {
+    switch (opt->arg_type) {
       size_t arglen;
       long arg_int;
       char *endptr;
@@ -929,12 +929,12 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
 
       if (*endptr) {
 	fprintf(stderr, "%s: %s: not a%s\n", prog_name, argstr,
-		(opt->type == MU_OPT_BOOL) ?
+		(opt->arg_type == MU_OPT_BOOL) ?
 		" yes or no value" : "n integer");
 	return MU_OPT_ERR_PARSE;
       }
 
-      if (opt->type == MU_OPT_INT) {
+      if (opt->arg_type == MU_OPT_INT) {
 	if (!errno && (arg_int < opt->ibound.lower ||
 		       arg_int > opt->ibound.upper))
 	  errno = ERANGE;
@@ -945,7 +945,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
 	}
       }
 
-      if (opt->type == MU_OPT_BOOL)
+      if (opt->arg_type == MU_OPT_BOOL)
 	p_arg->arg_bool = !!arg_int;
       else
 	p_arg->arg_int = arg_int;
@@ -1016,7 +1016,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
 
     default:
       fprintf(stderr, "%s: invalid option type (type code %u)\n",
-	      prog_name, opt->type);
+	      prog_name, opt->arg_type);
       abort();
     }
   }
@@ -1026,7 +1026,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
   if (opt->found_arg)
     *(opt->found_arg) = !!argstr;
 
-  if (opt->type != MU_OPT_SUBOPT && opt->argstr)
+  if (opt->arg_type != MU_OPT_SUBOPT && opt->argstr)
     *(opt->argstr) = argstr;
 
   /*
@@ -1041,7 +1041,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
       cb_ret = opt->callback_none(opt->data, err);
     }
     else {
-      switch (opt->type) {
+      switch (opt->arg_type) {
       case MU_OPT_BOOL:
 	cb_ret =
 	  opt->callback_bool(!!argstr, p_arg->arg_bool, opt->data, err);
@@ -1075,7 +1075,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
 	break;
       default:
 	fprintf(stderr, "%s: invalid option type (type code %u)\n",
-		prog_name, opt->type);
+		prog_name, opt->arg_type);
 	abort();
       }
     }
@@ -1092,7 +1092,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
      * should close it now.
      */
     if (!opt->arg) {
-      switch (opt->type) {
+      switch (opt->arg_type) {
       case MU_OPT_FILE:
 	if (file_close(p_arg->arg_file)) {
 	  fprintf(stderr, "%s: cannot close %s: %s\n",
@@ -1201,7 +1201,7 @@ static const char *get_arg_help(const MU_OPT *opt) {
   if (opt->arg_help)
     return opt->arg_help;
 
-  switch (opt->type) {
+  switch (opt->arg_type) {
   case MU_OPT_BOOL:
     return "Y/N";
   case MU_OPT_INT:
@@ -1217,7 +1217,7 @@ static const char *get_arg_help(const MU_OPT *opt) {
   case MU_OPT_SUBOPT:
     return "SUBOPTS";
   default:
-    fprintf(stderr, "Invalid option type (type code %u)\n", opt->type);
+    fprintf(stderr, "Invalid option type (type code %u)\n", opt->arg_type);
     abort();
   }
 }
@@ -1276,7 +1276,7 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
   if (!arg)
     return 0;
 
-  switch (opt->type) {
+  switch (opt->arg_type) {
   case MU_OPT_BOOL:
     arg->arg_bool = 0;
     break;
@@ -1319,11 +1319,11 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
 
   default:
     fprintf(stderr, "%s: invalid option type (type code %u)\n",
-	    prog_name, opt->type);
+	    prog_name, opt->arg_type);
     abort();
   }
 
-  if (opt->type != MU_OPT_SUBOPT && opt->argstr)
+  if (opt->arg_type != MU_OPT_SUBOPT && opt->argstr)
     *(opt->argstr) = NULL;
 
   return 0;
@@ -1337,7 +1337,7 @@ static int free_opt_args(const char *prog_name, const MU_OPT *options) {
   int ret = 0;
 
   for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (opt->type == MU_OPT_SUBOPT) {
+    if (opt->arg_type == MU_OPT_SUBOPT) {
       for (const MU_OPT *subopt = opt->subopts;
 	   !SUBOPT_END(subopt); subopt++)
 	ret += free_opt_arg(prog_name, subopt);

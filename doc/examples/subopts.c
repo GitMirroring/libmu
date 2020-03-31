@@ -37,14 +37,14 @@ int main(int argc, char **argv) {
     {
      .subopt_name     = "opt",
      .has_arg         = MU_OPT_OPTIONAL,
-     .type            = MU_OPT_STRING,
+     .arg_type        = MU_OPT_STRING,
      .callback_string = subopt_opt,
      .help            = "a suboption taking an optional argument"
     },
     {
      .subopt_name     = "req",
      .has_arg         = MU_OPT_REQUIRED,
-     .type            = MU_OPT_STRING,
+     .arg_type        = MU_OPT_STRING,
      .callback_string = subopt_req,
      .help            = "a suboption taking a required argument"
     },
@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
      .short_opt = 'o',
      .long_opt  = "options",
      .has_arg   = MU_OPT_REQUIRED,
-     .type      = MU_OPT_SUBOPT,
+     .arg_type  = MU_OPT_SUBOPT,
      .subopts   = suboptions,
      .help      = "a regular option which takes suboptions"
     },
