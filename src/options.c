@@ -596,8 +596,9 @@ static void switch_args(char **argv, int a, int b) {
 }
 
 /*
- * Initalize all the `found_opt', `found_arg', `arg', and `argstr'
- * values to zero and also validate the options.
+ * Initalize all the `found_opt', `found_arg', and `argstr' fields to
+ * zero and the `arg' fields to the default values. Also validate the
+ * options.
  */
 static void init_opts(const char *prog_name,
 		      const MU_OPT *options, int subopts) {
@@ -644,22 +645,22 @@ static void init_opts(const char *prog_name,
       if (arg) {
 	switch (opt->arg_type) {
 	case MU_OPT_BOOL:
-	  arg->arg_bool = 0;
+	  arg->arg_bool = opt->bool_default;
 	  break;
 	case MU_OPT_INT:
-	  arg->arg_int = 0;
+	  arg->arg_int = opt->int_default;
 	  break;
 	case MU_OPT_FLOAT:
-	  arg->arg_float = 0;
+	  arg->arg_float = opt->float_default;
 	  break;
 	case MU_OPT_STRING:
-	  arg->arg_string = NULL;
+	  arg->arg_string = opt->string_default;
 	  break;
 	case MU_OPT_FILE:
-	  arg->arg_file = NULL;
+	  arg->arg_file = opt->file_default;
 	  break;
 	case MU_OPT_DIRECTORY:
-	  arg->arg_directory = NULL;
+	  arg->arg_directory = opt->dir_default;
 	  break;
 	case MU_OPT_SUBOPT:
 	  if (subopts) {

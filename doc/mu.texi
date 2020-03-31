@@ -354,6 +354,18 @@ argument if an argument was found. To test if an argument was found, use
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions}).
 
+@item int bool_default
+@itemx long int_default
+@itemx double float_default
+@itemx const char *string_default
+@itemx FILE *file_default
+@itemx DIR *dir_default
+The default values for @code{*arg} (see above) if the option is not
+found. @code{bool_default} should be used for arguments of type
+@code{MU_OPT_BOOL}, @code{int_default} should be used for arguments of
+type @code{MU_OPT_INT} and so on. @xref{Option Argument Types} for more
+information.
+
 @item const char **argstr
 If @code{argstr} in not @code{NULL}, @code{*argstr} will be set to the
 raw, unprocessed argument unless otherwise specified in @ref{Option
@@ -575,11 +587,12 @@ Callbacks}).
 @cindex boolean arguments to options
 @cindex arguments, boolean, to options
 @item MU_OPT_BOOL
-This is a boolean value. The type of @code{arg} should be @code{int}. If
-@code{MU_OPT_BOOL} is given in the @code{arg_type} field, the argument
-can either be @samp{yes} or @samp{true} for a true value, or @samp{no}
-or @samp{false} for a false value. Matching is case insensitive and
-allows abbreviation.
+This is a boolean value. The type of @code{*arg} should be @code{int}
+and @code{bool_default} should be used for the default value
+(@pxref{Option Structure}). If @code{MU_OPT_BOOL} is given in the
+@code{arg_type} field, the argument can either be @samp{yes} or
+@samp{true} for a true value, or @samp{no} or @samp{false} for a false
+value. Matching is case insensitive and allows abbreviation.
 
 If the argument is none of @samp{yes}, @samp{no}, @samp{true}, or
 @samp{false}, it will be parsed as an integer (see below). Zero is false
@@ -590,15 +603,16 @@ If the argument is not an integer either, that will be an error.
 @cindex integer arguments to options
 @cindex arguments, integer, to options
 @item MU_OPT_INT
-This is an integer value. The type of @code{*arg} should be
-@code{long}. The radix (or base) that the argument is parsed as depends
-on the first non-whitespace characters after an optional @samp{+} or
-@samp{-} sign. If these characters are @samp{0x} or @samp{0X}, the
-integer is parsed as hexadecimal. Otherwise, if the first character is
-@samp{0}, and the following character is @emph{not} @samp{x} or
-@samp{X}, the integer will be parsed as octal. Otherwise, the integer
-will be parsed as decimal. @xref{Parsing of Integers,,, libc} for more
-information on how integers are parsed.
+This is an integer value. The type of @code{*arg} should be @code{long}
+and @code{int_default} should be used for the default value
+(@pxref{Option Structure}). The radix (or base) that the argument is
+parsed as depends on the first non-whitespace characters after an
+optional @samp{+} or @samp{-} sign. If these characters are @samp{0x} or
+@samp{0X}, the integer is parsed as hexadecimal. Otherwise, if the first
+character is @samp{0}, and the following character is @emph{not}
+@samp{x} or @samp{X}, the integer will be parsed as octal. Otherwise,
+the integer will be parsed as decimal. @xref{Parsing of Integers,,,
+libc} for more information on how integers are parsed.
 
 If the parsed integer is outside the bounds specified by the
 @code{ibound} field (@pxref{Option Structure}), then that will be
@@ -608,9 +622,10 @@ treated as an error.
 @cindex arguments, floating-point, to options
 @item MU_OPT_FLOAT
 This is a floating-point value. The type of @code{*arg} should be
-@code{double}. The radix (or base) that the argument is parsed as
-depends on the first non-whitespace characters after an optional
-@samp{+} or @samp{-} sign. If these characters are @samp{0x} or
+@code{double} and @code{float_default} should be used for the default
+value (@pxref{Option Structure}). The radix (or base) that the argument
+is parsed as depends on the first non-whitespace characters after an
+optional @samp{+} or @samp{-} sign. If these characters are @samp{0x} or
 @samp{0X}, the number is parsed as hexadecimal. Otherwise, if the first
 character is @samp{0}, and the following character is @emph{not}
 @samp{x} or @samp{X}, the number will be parsed as octal. Otherwise, the
@@ -627,9 +642,10 @@ treated as an error.
 @cindex arguments, string, to options
 @item MU_OPT_STRING
 This is a string value. The type of @code{*arg} should be @code{const
-char *} (i.e., the type of @code{arg} should be @code{const char **}).
-@code{*argstr} (if @code{argstr} is not @code{NULL}) will be set to the
-same value as @code{*arg}.
+char *} and @code{string_default} should be used for the default value
+(@pxref{Option Structure}) (i.e., the type of @code{arg} should be
+@code{const char **}).  @code{*argstr} (if @code{argstr} is not
+@code{NULL}) will be set to the same value as @code{*arg}.
 
 @cindex file arguments to options
 @cindex stream arguments to options
@@ -637,9 +653,10 @@ same value as @code{*arg}.
 @cindex arguments, stream, to options
 @item MU_OPT_FILE
 This is a file argument. The type of @code{*arg} should be @code{FILE *}
-(i.e., the type of @code{arg} should be @code{FILE **}).
-@code{file_mode} should be used for this type and only for this type
-(@pxref{Option Structure}).
+and @code{file_default} should be used for the default value
+(@pxref{Option Structure}) (i.e., the type of @code{arg} should be
+@code{FILE **}).  @code{file_mode} should be used for this type and only
+for this type (@pxref{Option Structure}).
 
 @code{file_mode} describes the mode to use when opening the file, and
 how @samp{-} should be handled. If @code{file_mode} indicates that the
@@ -666,9 +683,10 @@ parsed, see @ref{Opening Streams,,, libc}.
 @cindex arguments, directory, to options
 @item MU_OPT_DIRECTORY
 This is a directory argument. The type of @code{*arg} should be
-@code{DIR *} (i.e., the type of @code{arg} should be @code{DIR **}).
-@xref{Opening a Directory Stream,,, libc} for more information on how
-directories are opened.
+@code{DIR *} and @code{dir_default} should be used for the default value
+(@pxref{Option Structure})(i.e., the type of @code{arg} should be
+@code{DIR **}).  @xref{Opening a Directory Stream,,, libc} for more
+information on how directories are opened.
 
 If you'd like to know the name of the directory as given as the argument
 to the option, you can use the @code{argstr} field (@pxref{Option

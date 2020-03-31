@@ -86,6 +86,15 @@ typedef struct _mu_opt {
     struct {
       void *arg;	     /* Option argument (if any) */
       const char **argstr;   /* The string form of the argument */
+      /* The default values for '*arg'. */
+      union {
+	int bool_default;
+	long int_default;
+	double float_default;
+	const char *string_default;
+	FILE *file_default;
+	DIR *dir_default;
+      };
       /* The callback should return zero on success or nonzero on
 	 error, in which case the last argument (which must not be
 	 written beyond OPT_ERR_MAX, including the terminating null
