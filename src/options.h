@@ -63,49 +63,61 @@ enum MU_OPT_ARG_TYPE {
   MU_OPT_FLOAT,
   MU_OPT_STRING,
   MU_OPT_FILE,
-  MU_OPT_DIRECTORY
+  MU_OPT_DIRECTORY,
+  MU_OPT_SUBOPT
 };
 
 typedef struct _mu_opt {
-  char short_opt;	     /* The short option (if any) */
-  const char *long_opt;	     /* The long option (if any) */
-  enum MU_OPT_HAS_ARG has_arg;
-  enum MU_OPT_ARG_TYPE type; /* The type of the argument */
-  int *found_opt;	     /* Whether or not we found this option */
-  int *found_arg;	     /* Whether or not we found an argument */
-  void *arg;		     /* Option argument (if any) */
-  const char **argstr;	     /* The string form of the argument */
-  /* The callback should return zero on success or nonzero on error, in
-     which case the last argument (which must not be written beyond
-     OPT_ERR_MAX, including the terminating null byte) must be set to a
-     string describing the error. */
-  union {
-    int (*callback_none)(void *, char *);
-    int (*callback_bool)(int, int, void *, char *);
-    int (*callback_int)(int, long, void *, char *);
-    int (*callback_float)(int, float, void *, char *);
-    int (*callback_string)(int, const char *, void *, char *);
-    int (*callback_file)(int, const char *, FILE *, void *, char *);
-    int (*callback_directory)(int, const char *, DIR *, void *, char *);
-  };
-  void *data;		     /* Data to pass to that function */
-  int free_data;	     /* Whether we should free() `data' */
+  enum MU_OPT_HAS_ARG has_arg; /* Whether the option has an argument */
+  enum MU_OPT_ARG_TYPE type;   /* The type of the argument */
+  int *found_opt;	/* Whether or not we found this option */
+  int *found_arg;	/* Whether or not we found an argument */
   union {
     struct {
-      long lower, upper;     /* Lower and upper bounds for integers */
-    } ibound;
-    struct {
-      double lower, upper;   /* Lower and upper bounds for floats */
-    } fbound;
-    const char *file_mode;   /* Mode to pass to fopen() */
+      char short_opt;		/* The short option (if any) */
+      const char *long_opt;	/* The long option (if any) */
+    };
+    const char *subopt_name;	/* The suboption name (if any) */
   };
-  const char *arg_help;	     /* Format of the argument (e.g. "FILE",
-				"WxH", etc.) */
-  const char *help;	     /* Description of the option */
+  union {
+    struct {
+      void *arg;	     /* Option argument (if any) */
+      const char **argstr;   /* The string form of the argument */
+      /* The callback should return zero on success or nonzero on
+	 error, in which case the last argument (which must not be
+	 written beyond OPT_ERR_MAX, including the terminating null
+	 byte) must be set to a string describing the error. */
+      union {
+	int (*callback_none)(void *, char *);
+	int (*callback_bool)(int, int, void *, char *);
+	int (*callback_int)(int, long, void *, char *);
+	int (*callback_float)(int, float, void *, char *);
+	int (*callback_string)(int, const char *, void *, char *);
+	int (*callback_file)(int, const char *, FILE *, void *, char *);
+	int (*callback_directory)(int, const char *, DIR *, void *, char *);
+      };
+      void *data;		/* Data to pass to that function */
+      int free_data;		/* Whether we should free() `data' */
+      union {
+	struct {
+	  long lower, upper; /* Lower and upper bounds for integers */
+	} ibound;
+	struct {
+	  double lower, upper; /* Lower and upper bounds for floats */
+	} fbound;
+	const char *file_mode;	/* Mode to pass to fopen() */
+      };
+    };
+    struct _mu_opt *subopts;	/* The suboptions themselves */
+  };
+  const char *arg_help;	/* Format of the argument (e.g. "FILE", "WxH",
+			   etc.) */
+  const char *help;	/* Description of the option */
 } MU_OPT;
 
-void mu_shift_args(int *, char ***, int);
 int mu_parse_opts(int, char **, MU_OPT *, int);
+int mu_parse_subopts(const char *, char *, MU_OPT *);
+void mu_shift_args(int *, char ***, int);
 void mu_free_opts(MU_OPT *);
 void mu_create_help_option(MU_OPT *, const char *, const char *,
 			   const char *, const char *, int);

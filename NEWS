@@ -19,6 +19,9 @@ Release info for Mu:
       GNU getopt_long() and getopt_long_only(). Supports both long and
       short options.
 
+    * mu_parse_subopts: Parse suboptions. Normally, you should not use
+      this directly.
+
     * mu_free_opts: Free data that needs to be freed. This will be
       called automatically by parse_opts() unless the MU_OPT_CONTINUE
       flag is given.

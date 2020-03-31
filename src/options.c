@@ -45,10 +45,15 @@
 #include "error.h"
 #include "options.h"
 
-#define OPT_END(opt) ((opt)->short_opt == '\0' && (opt)->long_opt == NULL)
+#define OPT_END(opt)	((opt)->short_opt == '\0' && (opt)->long_opt == NULL)
+#define SUBOPT_END(opt) ((opt)->subopt_name == NULL)
+#define ANYOPT_END(opt, is_subopt)			\
+  ((is_subopt) ? SUBOPT_END(opt) : OPT_END(opt))
 
-/* The argument separator for long options. */
+/* The argument separator for long options and suboptions with. */
 #define ARG_SEPARATOR '='
+/* The separator for suboptions. */
+#define SUBOPT_SEPARATOR ','
 
 /* The absolute maximum line length for usage messages. Undefine for
    no max. */
@@ -56,6 +61,9 @@
 
 /* The default line length for usage messages. */
 #define USAGE_DEFAULT_WIDTH	USAGE_MAX_WIDTH
+
+/* Types to pass to handle_option(). */
+enum opt_type { OPT_TYPE_SHORT, OPT_TYPE_LONG, OPT_TYPE_SUBOPT };
 
 typedef union opt_arg {
   int arg_bool;
@@ -76,18 +84,19 @@ struct help_callback_data {
  * Static helper functions
  */
 static void switch_args(char **, int, int);
-static int parse_opt(const char *, const char *,
-		     const char *, const MU_OPT *, int);
-static int parse_short_opt(const char *, const char *,
-			   const char *, const MU_OPT *, int);
+static void init_opts(const char *, const MU_OPT *, int);
+static int parse_opt(const char *, char *, char *, const MU_OPT *, int);
+static int parse_short_opt(const char *, char *,
+			   char *, const MU_OPT *, int);
 static int parse_long_opt(const char *, const char *,
-			  const char *, const MU_OPT *, int);
-static int handle_option(const char *, int,
-			 const MU_OPT *, const char *, ...);
-static unsigned find_unambiguously(unsigned **, const MU_OPT *, const char *);
+			  char *, const MU_OPT *, int);
+static int handle_option(const char *, enum opt_type,
+			 const MU_OPT *, char *, ...);
+static unsigned find_unambiguously(unsigned **, const MU_OPT *,
+				   const char *, int);
 static int index_sort(const void *, const void *);
 static const char *get_arg_help(const MU_OPT *);
-static size_t get_min_indent(const MU_OPT *, int);
+static size_t get_min_indent(const MU_OPT *, int, ...);
 static int free_opt_arg(const char *, const MU_OPT *);
 static int free_opt_args(const char *, const MU_OPT *);
 static int format_help_callback(void *, char *);
@@ -116,69 +125,7 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
 int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
 
-  /* Validate the options and initalize all the `found_opt',
-     `found_arg', `arg', and `argstr' values to zero. */
-  for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (opt->long_opt && !*opt->long_opt) {
-      fprintf(stderr, "%s: \"\" is not a valid long option name\n", argv[0]);
-      abort();
-    }
-
-    /* Make sure there are no duplicates of this option. */
-    for (const MU_OPT *check_opt = opt + 1;
-	 !OPT_END(check_opt); check_opt++) {
-      if (opt->short_opt && opt->short_opt == check_opt->short_opt) {
-	fprintf(stderr, "%s: duplicate option: '-%c'\n",
-		argv[0], opt->short_opt);
-	abort();
-      }
-      if (opt->long_opt && check_opt->long_opt &&
-	  !strcmp(opt->long_opt, check_opt->long_opt)) {
-	fprintf(stderr, "%s: duplicate option: '--%s'\n",
-		argv[0], opt->long_opt);
-	abort();
-      }
-    }
-
-    if (opt->found_opt)
-      *(opt->found_opt) = 0;
-    if (opt->found_arg)
-      *(opt->found_arg) = 0;
-
-    if (opt->has_arg) {
-      OPT_ARG *arg = opt->arg;
-
-      if (arg) {
-	switch (opt->type) {
-	case MU_OPT_BOOL:
-	  arg->arg_bool = 0;
-	  break;
-	case MU_OPT_INT:
-	  arg->arg_int = 0;
-	  break;
-	case MU_OPT_FLOAT:
-	  arg->arg_float = 0;
-	  break;
-	case MU_OPT_STRING:
-	  arg->arg_string = NULL;
-	  break;
-	case MU_OPT_FILE:
-	  arg->arg_file = NULL;
-	  break;
-	case MU_OPT_DIRECTORY:
-	  arg->arg_directory = NULL;
-	  break;
-	default:
-	  fprintf(stderr, "%s: invalid option type (type code %u)\n",
-		  argv[0], opt->type);
-	  abort();
-	}
-      }
-
-      if (opt->argstr)
-	*(opt->argstr) = NULL;
-    }
-  }
+  init_opts(argv[0], options, 0);
 
   /* Remove MU_OPT_PERMUTE from `flags' if the environment variable
      POSIXLY_CORRECT is set. */
@@ -186,8 +133,8 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
     flags &= ~MU_OPT_PERMUTE;
 
   for (int i = 1; i < argc; i++) {
-    const char *optstr = argv[i];
-    const char *arg = (i + 1 < argc) ? argv[i + 1] : NULL;
+    char *optstr = argv[i];
+    char *arg = (i + 1 < argc) ? argv[i + 1] : NULL;
 
     /* Stop if we see "--". */
     if (!strcmp(optstr, "--")) {
@@ -235,11 +182,88 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
 }
 
 /*
+ * Parse suboptions. We export this function in case the user has some
+ * strange option parsing needs (for example, suboption-style options
+ * in a positional argument or something). `prog_name' is used for
+ * reporting errors. `arg' must be writable, because we overwrite
+ * commas in `arg'. Returns 0 on success, or an error code on error.
+ */
+int mu_parse_subopts(const char *prog_name,
+		     char *suboptstr, MU_OPT *subopts) {
+  int ret = 0;
+  char *next;
+
+  init_opts(prog_name, subopts, 1);
+
+  for (char *str = suboptstr; str; str = next) {
+    unsigned *matches, n_matches;
+    const MU_OPT *subopt;
+    char *argstr;
+
+    next = strchr(str, SUBOPT_SEPARATOR);
+    if (next)
+      *(next++) = '\0';
+
+    /* A suboption cannot start with ARG_SEPARATOR. */
+    if (*str == ARG_SEPARATOR) {
+      fprintf(stderr, "%s: '%s': invalid suboption\n", prog_name, str);
+      ret = MU_OPT_ERR_PARSE;
+      break;
+    }
+
+    /* Search for the suboption. */
+    n_matches = find_unambiguously(&matches, subopts, str, 1);
+    if (n_matches != 1) {
+      if (n_matches) {
+	fprintf(stderr,
+		"%s: '%s': suboption is ambiguous: possibilities:\n",
+		prog_name, suboptstr);
+	/* Sort the matches so they appear in the same order as they
+	   do in the help message. */
+	qsort(matches, n_matches, sizeof(*matches), index_sort);
+	for (unsigned i = 0; i < n_matches; i++)
+	  fprintf(stderr, "  %s", subopts[matches[i]].subopt_name);
+      }
+      else
+	fprintf(stderr, "%s: '%s': invalid suboption\n",
+		prog_name, suboptstr);
+
+      free(matches);
+
+      ret = MU_OPT_ERR_PARSE;
+      break;
+    }
+
+    subopt = subopts + *matches;
+
+    free(matches);
+
+    argstr = strchr(str, ARG_SEPARATOR);
+    if (argstr)
+      argstr++;
+
+    ret = handle_option(prog_name, OPT_TYPE_SUBOPT, subopt, argstr);
+  }
+
+  if (ret) {
+    /* An error occurred; clean up. */
+    for (const MU_OPT *subopt = subopts; !SUBOPT_END(subopt); subopt++)
+      free_opt_arg(prog_name, subopt);
+  }
+
+  mu_free_opts(subopts);
+
+  return ret;
+}
+
+/*
  * Free all callback data that needs to be freed.
  */
 void mu_free_opts(MU_OPT *options) {
   for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (opt->free_data) {
+    if (opt->type == MU_OPT_SUBOPT)
+      mu_free_opts(opt->subopts);
+    else if (opt->free_data) {
       free(opt->data);
       /* Just in case we are accidentally called more than once. */
       opt->free_data = 0;
@@ -266,7 +290,7 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
   assert(flags & MU_HELP_BOTH);
 
   /* Better to find out sooner rather than later (in
-     format_help()). */
+     mu_format_help()). */
   assert(prog_name);
 
   data = mu_xmalloc(sizeof(*data));
@@ -398,10 +422,23 @@ int mu_format_help(FILE *file, const char *prog_name, const char *usage,
   /* Get the amount we should indent. */
   indent = 0;
   for (opt = options; !OPT_END(opt); opt++) {
-    unsigned short opt_len = get_min_indent(opt, short_opts);
+    unsigned short opt_len = get_min_indent(opt, 0, short_opts);
+
     /* Don't count it if it's more than the maximum indent. */
     if (opt_len > indent && opt_len <= max_indent)
       indent = opt_len;
+
+    if (opt->type == MU_OPT_SUBOPT) {
+      /* Don't forget the suboptions. */
+      for (const MU_OPT *subopt = opt->subopts;
+	   !SUBOPT_END(subopt); subopt++) {
+	opt_len = get_min_indent(subopt, 1);
+
+	/* Don't count it if it's more than the maximum indent. */
+	if (opt_len > indent && opt_len <= max_indent)
+	  indent = opt_len;
+      }
+    }
   }
 
   /* The indent should be at least 4. */
@@ -465,15 +502,62 @@ int mu_format_help(FILE *file, const char *prog_name, const char *usage,
 	return 1;
     }
 
-    /* Put the option on a new line if there's no room on the current
+    /* Put the help on a new line if there's no room on the current
        line. */
-    if (get_min_indent(opt, short_opts) > indent &&
+    if (get_min_indent(opt, 0, short_opts) > indent &&
 	mu_format(file, 0, 0, &cur_col, 0, 0, "\n"))
       return 1;
 
     if (mu_format(file, goal, width, &cur_col,
 	       indent, indent + offset, "%s\n", help))
       return 1;
+  }
+
+  /* Print suboption help after regular options. */
+  for (opt = options; !OPT_END(opt); opt++) {
+    if (opt->type == MU_OPT_SUBOPT) {
+      if (mu_format(file, goal, width, &cur_col, 0, 0,
+		    "\nSuboptions for ") ||
+	  (opt->short_opt &&
+	   mu_format(file, goal, width, &cur_col, 0, 0, "-%c%s",
+		     opt->short_opt, opt->long_opt ? ", " : "")) ||
+	  (opt->long_opt &&
+	   mu_format(file, goal, width, &cur_col, 0, 0,
+		     "--%s", opt->long_opt)) ||
+	  mu_format(file, goal, width, &cur_col, 0, 0, ":\n")) {
+	return 1;
+      }
+
+      for (const MU_OPT *subopt = opt->subopts;
+	   !SUBOPT_END(subopt); subopt++) {
+	const char *help = subopt->help ? subopt->help :
+	  "TODO: add help for this suboption";
+
+	/* Use 0 for the goal and width when printing the suboption
+	   names, because we don't want to wrap these. */
+	if (mu_format(file, 0, 0, &cur_col, 0, 0, "  %s",
+		      subopt->subopt_name))
+	  return 1;
+
+	if (subopt->has_arg &&
+	    /* Print the argument to the suboption. */
+	    mu_format(file, 0, 0, &cur_col, 0, 0,
+		      (subopt->has_arg == MU_OPT_REQUIRED) ?
+		      "=%s" : "[=%s]", get_arg_help(subopt))) {
+	  return 1;
+	}
+
+	/* Put the help on a new line if there's no room on the current
+	   line. */
+	if (get_min_indent(subopt, 1) > indent &&
+	    mu_format(file, 0, 0, &cur_col, 0, 0, "\n"))
+	  return 1;
+
+	if (mu_format(file, goal, width, &cur_col,
+		      indent, indent + offset, "%s\n", help))
+	  return 1;
+      }
+    }
   }
 
   if (notes && mu_format(file, goal, width, &cur_col, 0, 0, "\n%s\n", notes))
@@ -512,15 +596,103 @@ static void switch_args(char **argv, int a, int b) {
 }
 
 /*
+ * Initalize all the `found_opt', `found_arg', `arg', and `argstr'
+ * values to zero and also validate the options.
+ */
+static void init_opts(const char *prog_name,
+		      const MU_OPT *options, int subopts) {
+  for (const MU_OPT *opt = options; !ANYOPT_END(opt, subopts); opt++) {
+    if (opt->long_opt && !*opt->long_opt) {
+      fprintf(stderr, "%s: \"\" is not a valid long option name\n",
+	      prog_name);
+      abort();
+    }
+
+    /* Make sure there are no duplicates of this option. */
+    for (const MU_OPT *check_opt = opt + 1;
+	 !ANYOPT_END(check_opt, subopts); check_opt++) {
+      if (subopts) {
+	if (!strcmp(opt->subopt_name, check_opt->subopt_name)) {
+	  fprintf(stderr, "%s: duplicate suboption: '%s'\n",
+		  prog_name, opt->subopt_name);
+	  abort();
+	}
+      }
+      else {
+	if (opt->short_opt && opt->short_opt == check_opt->short_opt) {
+	  fprintf(stderr, "%s: duplicate option: '-%c'\n",
+		  prog_name, opt->short_opt);
+	  abort();
+	}
+	if (opt->long_opt && check_opt->long_opt &&
+	    !strcmp(opt->long_opt, check_opt->long_opt)) {
+	  fprintf(stderr, "%s: duplicate option: '--%s'\n",
+		  prog_name, opt->long_opt);
+	  abort();
+	}
+      }
+    }
+
+    if (opt->found_opt)
+      *(opt->found_opt) = 0;
+    if (opt->found_arg)
+      *(opt->found_arg) = 0;
+
+    if (opt->has_arg) {
+      OPT_ARG *arg = opt->arg;
+
+      if (arg) {
+	switch (opt->type) {
+	case MU_OPT_BOOL:
+	  arg->arg_bool = 0;
+	  break;
+	case MU_OPT_INT:
+	  arg->arg_int = 0;
+	  break;
+	case MU_OPT_FLOAT:
+	  arg->arg_float = 0;
+	  break;
+	case MU_OPT_STRING:
+	  arg->arg_string = NULL;
+	  break;
+	case MU_OPT_FILE:
+	  arg->arg_file = NULL;
+	  break;
+	case MU_OPT_DIRECTORY:
+	  arg->arg_directory = NULL;
+	  break;
+	case MU_OPT_SUBOPT:
+	  if (subopts) {
+	    fprintf(stderr, "%s: cannot have subsuboptions\n", prog_name);
+	    abort();
+	  }
+	  else
+	    init_opts(prog_name, opt->subopts, 1);
+	  break;
+	default:
+	  fprintf(stderr, "%s: invalid option type (type code %u)\n",
+		  prog_name, opt->type);
+	  abort();
+	}
+      }
+
+      if (opt->type != MU_OPT_SUBOPT && opt->argstr)
+	*(opt->argstr) = NULL;
+    }
+  }
+}
+
+/*
  * Try to parse an option as a short option, and if that doesn't work,
  * try parsing it as a long option instead. Returns 0 on sucess if
  * `argument' wasn't used, 1 on success if `argument' was used, 2 if
  * it's not an option, and an error code if a fatal error occured (in
- * which case an error message will be printed to `stderr').
+ * which case an error message will be printed to
+ * `stderr'). `argument' and `optstr' must be writable because we
+ * might pass them to mu_parse_subopts().
  */
-static int parse_opt(const char *prog_name, const char *optstr,
-		     const char *argument, const MU_OPT *options,
-		     int flags) {
+static int parse_opt(const char *prog_name, char *optstr,
+		     char *argument, const MU_OPT *options, int flags) {
   int ret;
 
   /* Try to parse it as a short option. */
@@ -536,10 +708,12 @@ static int parse_opt(const char *prog_name, const char *optstr,
  * Parse a short option, returning 0 on sucess if `argument' wasn't
  * used, 1 on success if `argument' was used, 2 if it's not a short
  * option, and an error code if a fatal error occured (in which case
- * an error message will be printed to `stderr').
+ * an error message will be printed to `stderr'). `argument' and
+ * `optstr' must be writable because we might pass them to
+ * mu_parse_subopts().
  */
-static int parse_short_opt(const char *prog_name, const char *optstr,
-			   const char *argument, const MU_OPT *options,
+static int parse_short_opt(const char *prog_name, char *optstr,
+			   char *argument, const MU_OPT *options,
 			   int flags) {
   int used_arg = 0;
 
@@ -548,7 +722,7 @@ static int parse_short_opt(const char *prog_name, const char *optstr,
 
   for (char c = *optstr; (c = *optstr); optstr++) {
     const MU_OPT *opt;
-    const char *argstr = NULL;
+    char *argstr = NULL;
     int ret;
 
     /* Find the short option. */
@@ -578,7 +752,7 @@ static int parse_short_opt(const char *prog_name, const char *optstr,
       used_arg = 1;
     }
 
-    ret = handle_option(prog_name, 1, opt, argstr);
+    ret = handle_option(prog_name, OPT_TYPE_SHORT, opt, argstr);
     if (MU_OPT_ERR(ret))
       return ret;
 
@@ -593,15 +767,17 @@ static int parse_short_opt(const char *prog_name, const char *optstr,
  * Parse a long option, returning 0 on sucess if `argument' wasn't
  * used, 1 on success if `argument' was used, 2 if it's not a long
  * option, and an error code if a fatal error occured (in which case
- * an error message will be printed to `stderr').
+ * an error message will be printed to `stderr'). `argument' must be
+ * writable because we might pass it to mu_parse_subopts().
  */
 static int parse_long_opt(const char *prog_name, const char *optstr,
-			  const char *argument, const MU_OPT *options,
+			  char *argument, const MU_OPT *options,
 			  int flags) {
   int used_arg = 0, ret;
   unsigned *matches, n_matches;
   const MU_OPT *opt;
-  const char *argstr;
+  char *argstr;	/* Must be writable because we might pass it to
+		   mu_parse_subopts(). */
   const char *dash;
 
   if (*(optstr++) != '-')
@@ -628,7 +804,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   }
 
   /* Search for the option. */
-  n_matches = find_unambiguously(&matches, options, optstr);
+  n_matches = find_unambiguously(&matches, options, optstr, 0);
   if (n_matches != 1) {
     if (n_matches) {
       fprintf(stderr, "%s: '%s%s': option is ambiguous; possibilities:\n",
@@ -653,15 +829,14 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   free(matches);		/* Seriously! */
 
   argstr = strchr(optstr, ARG_SEPARATOR);
-  if (argstr) {
+  if (argstr)
     argstr++;
-  }
   else if (opt->has_arg == MU_OPT_REQUIRED) {
     argstr = argument;
     used_arg = 1;
   }
 
-  ret = handle_option(prog_name, 0, opt, argstr, dash);
+  ret = handle_option(prog_name, OPT_TYPE_LONG, opt, argstr, dash);
   return MU_OPT_ERR(ret) ? ret : used_arg;
 }
 
@@ -669,14 +844,14 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
  * Handle an option. Returns zero on success, or an error code on
  * error (in which case an error message will be printed to `stderr').
  */
-static int handle_option(const char *prog_name, int is_short,
-			 const MU_OPT *opt, const char *argstr, ...) {
+static int handle_option(const char *prog_name, enum opt_type opt_type,
+			 const MU_OPT *opt, char *argstr, ...) {
   OPT_ARG arg = { 0 };
   OPT_ARG *p_arg = opt->arg ? opt->arg : &arg;
   int cb_ret;
   const char *dash;
 
-  if (!is_short) {
+  if (opt_type == OPT_TYPE_LONG) {
     va_list ap;
     va_start(ap, argstr);
     dash = va_arg(ap, const char *);
@@ -684,12 +859,19 @@ static int handle_option(const char *prog_name, int is_short,
   }
 
   if (opt->has_arg == MU_OPT_REQUIRED && !argstr) {
-    if (is_short)
+    switch (opt_type) {
+    case OPT_TYPE_SHORT:
       fprintf(stderr, "%s: '-%c': option requires argument\n",
 	      prog_name, opt->short_opt);
-    else
+      break;
+    case OPT_TYPE_LONG:
       fprintf(stderr, "%s: '%s%s': option requires argument\n",
 	      prog_name, dash, opt->long_opt);
+      break;
+    case OPT_TYPE_SUBOPT:
+      fprintf(stderr, "%s: '%s': suboption requires argument\n",
+	      prog_name, opt->subopt_name);
+    }
 
     return MU_OPT_ERR_PARSE;
   }
@@ -699,12 +881,19 @@ static int handle_option(const char *prog_name, int is_short,
    */
   if (argstr) {
     if (opt->has_arg == MU_OPT_NONE) {
-      if (is_short)
+      switch (opt_type) {
+      case OPT_TYPE_SHORT:
 	fprintf(stderr, "%s: '-%c': option does not take argument\n",
 		prog_name, opt->short_opt);
-      else
+	break;
+      case OPT_TYPE_LONG:
 	fprintf(stderr, "%s: '%s%s': option does not take argument\n",
 		prog_name, dash, opt->long_opt);
+	break;
+      case OPT_TYPE_SUBOPT:
+	fprintf(stderr, "%s: '%s': suboption does not take argument\n",
+		prog_name, opt->subopt_name);
+      }
 
       return MU_OPT_ERR_PARSE;
     }
@@ -717,6 +906,7 @@ static int handle_option(const char *prog_name, int is_short,
       size_t arglen;
       long arg_int;
       char *endptr;
+      int ret;
 
     case MU_OPT_BOOL:
       arglen = strlen(argstr);
@@ -812,6 +1002,18 @@ static int handle_option(const char *prog_name, int is_short,
 
       break;
 
+    case MU_OPT_SUBOPT:
+      if (opt_type == OPT_TYPE_SUBOPT) {
+	fprintf(stderr, "%s: cannot have subsuboptions\n", prog_name);
+	abort();
+      }
+
+      ret = mu_parse_subopts(prog_name, argstr, opt->subopts);
+      if (ret)
+	return ret;
+
+      break;
+
     default:
       fprintf(stderr, "%s: invalid option type (type code %u)\n",
 	      prog_name, opt->type);
@@ -824,7 +1026,7 @@ static int handle_option(const char *prog_name, int is_short,
   if (opt->found_arg)
     *(opt->found_arg) = !!argstr;
 
-  if (opt->argstr)
+  if (opt->type != MU_OPT_SUBOPT && opt->argstr)
     *(opt->argstr) = argstr;
 
   /*
@@ -867,6 +1069,9 @@ static int handle_option(const char *prog_name, int is_short,
 	cb_ret =
 	  opt->callback_directory(!!argstr, argstr,
 				  p_arg->arg_directory, opt->data, err);
+	break;
+      case MU_OPT_SUBOPT:
+	cb_ret = 0;	    /* Suboptions have there own callbacks. */
 	break;
       default:
 	fprintf(stderr, "%s: invalid option type (type code %u)\n",
@@ -916,20 +1121,24 @@ static int handle_option(const char *prog_name, int is_short,
 
 /*
  * Find the long option `needle' in `haystack', allowing abbreviations
- * as long as they are not ambiguous. Returns the number of options
- * that were match in `haystack'. `matches' will be allocated and will
- * be a list of indices in `haystack' that point to the found options.
+ * as long as they are not ambiguous. `subopts' should be nonzero if
+ * the options in `haystack' are suboptions, or 0 if they
+ * aren't. Returns the number of options that were found in
+ * `haystack'. `matches' will be allocated and will be a list of
+ * indices in `haystack' that point to the found options.
  */
 static unsigned find_unambiguously(unsigned **matches,
 				   const MU_OPT *haystack,
-				   const char *needle) {
+				   const char *needle, int subopts) {
   unsigned n_haystack, n_matches, index;
   size_t needle_size;
+  const MU_OPT *opt;
 
   /* Get the size of the matches and the haystack. */
   n_matches = 0;
-  for (n_haystack = 0; !OPT_END(haystack + n_haystack); n_haystack++) {
-    if (haystack[n_haystack].long_opt)
+  for (n_haystack = 0, opt = haystack;
+       !ANYOPT_END(opt, subopts); n_haystack++, opt++) {
+    if (subopts ? opt->subopt_name : opt->long_opt)
       n_matches++;
   }
 
@@ -937,7 +1146,8 @@ static unsigned find_unambiguously(unsigned **matches,
   *matches = mu_xmalloc(sizeof(**matches) * n_matches);
   index = 0;
   for (unsigned i = 0; i < n_haystack; i++) {
-    if (haystack[i].long_opt) {
+    opt = haystack + i;
+    if (subopts ? opt->subopt_name : opt->long_opt) {
       assert(index < n_matches);
       (*matches)[index++] = i;
     }
@@ -951,7 +1161,11 @@ static unsigned find_unambiguously(unsigned **matches,
   for (size_t i = 0; i < needle_size; i++) {
     /* Remove all non-matching items. */
     for (unsigned j = 0; j < n_matches;) {
-      if (haystack[(*matches)[j]].long_opt[i] != needle[i])
+      const char *check;
+
+      opt = haystack + (*matches)[j];
+      check = subopts ? opt->subopt_name : opt->long_opt;
+      if (check[i] != needle[i])
 	(*matches)[j] = (*matches)[--n_matches];
       else
 	j++;
@@ -1000,6 +1214,8 @@ static const char *get_arg_help(const MU_OPT *opt) {
     return "FILE";
   case MU_OPT_DIRECTORY:
     return "DIR";
+  case MU_OPT_SUBOPT:
+    return "SUBOPTS";
   default:
     fprintf(stderr, "Invalid option type (type code %u)\n", opt->type);
     abort();
@@ -1011,16 +1227,28 @@ static const char *get_arg_help(const MU_OPT *opt) {
  * this option. Set `short_opts' to nonzero if some of the options are
  * short.
  */
-static size_t get_min_indent(const MU_OPT *opt, int short_opts) {
+static size_t get_min_indent(const MU_OPT *opt, int is_subopt, ...) {
   size_t opt_len;
+  int short_opts;
 
-  if (opt->short_opt)
-    opt_len = 2;		/* +1 for '-' */
+  if (!is_subopt) {
+    va_list ap;
+    va_start(ap, is_subopt);
+    short_opts = va_arg(ap, int);
+    va_end(ap);
+  }
 
-  if (opt->long_opt) {
-    opt_len = strlen(opt->long_opt) + 2; /* +2 for "--" */
-    if (short_opts)
-      opt_len += 4;		/* For "-s, " or "    " */
+  if (is_subopt)
+    opt_len = strlen(opt->subopt_name);
+  else {
+    if (opt->short_opt)
+      opt_len = 2;		/* +1 for '-' */
+
+    if (opt->long_opt) {
+      opt_len = strlen(opt->long_opt) + 2; /* +2 for "--" */
+      if (short_opts)
+	opt_len += 4;		/* For "-s, " or "    " */
+    }
   }
 
   if (opt->has_arg) {
@@ -1086,13 +1314,16 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
 
     break;
 
+  case MU_OPT_SUBOPT:
+    break;
+
   default:
     fprintf(stderr, "%s: invalid option type (type code %u)\n",
 	    prog_name, opt->type);
     abort();
   }
 
-  if (opt->argstr)
+  if (opt->type != MU_OPT_SUBOPT && opt->argstr)
     *(opt->argstr) = NULL;
 
   return 0;
@@ -1105,8 +1336,15 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
 static int free_opt_args(const char *prog_name, const MU_OPT *options) {
   int ret = 0;
 
-  for (const MU_OPT *opt = options; !OPT_END(opt); opt++)
-    ret += free_opt_arg(prog_name, opt);
+  for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
+    if (opt->type == MU_OPT_SUBOPT) {
+      for (const MU_OPT *subopt = opt->subopts;
+	   !SUBOPT_END(subopt); subopt++)
+	ret += free_opt_arg(prog_name, subopt);
+    }
+    else
+      ret += free_opt_arg(prog_name, opt);
+  }
 
   return ret;
 }

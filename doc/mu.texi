@@ -268,6 +268,7 @@ This is a convenience macro which calls @code{mu_shift_args(&argc,
 * Option Structure::            The @code{MU_OPT} structure.
 * Option Arguments::            Arguments to options.
 * Option Callbacks::            Functions to be called when an option is found.
+* Parsing Suboptions::          Parsing options within options.
 * Freeing Options::             How and when to free option data.
 * Option Parsing Flags::        Flags to pass to @code{mu_parse_opts}.
 * Ordered Option Parsing::      If you care about the order in which you
@@ -293,13 +294,23 @@ the place to insert the help option (@pxref{Formatting Help}).
 @table @code
 @item char short_opt
 This is the short option character if any, or @samp{\0} if this option
-does not have a short option equivalent.
+does not have a short option equivalent. This field must not be used in
+suboptions (@pxref{Parsing Suboptions}).
 
 @item const char *long_opt
 This is the long option string (without leading dashes), or @code{NULL}
 if this option does not have a short option equivalent. The string must
 not contain the @samp{=} character, because that is used for passing
-arguments.
+arguments. This field must not be used in suboptions (@pxref{Parsing
+Suboptions}).
+
+When matching against @code{long_opt}, abbreviation is allowed as long
+as it is unambiguous.
+
+@item const char *subopt_name
+This is the name of the suboption. It must only be used in suboptions
+(@pxref{Parsing Suboptions}). Like @code{long_opt}, it may not contain
+the @samp{=} character.
 
 @item enum MU_OPT_HAS_ARG has_arg
 This specifies whether the option takes an argument or not, and whether
@@ -374,6 +385,10 @@ want any bounds, set @code{fbound.lower} to @code{-HUGE_VAL} and
 @item const char *file_mode
 The file mode to pass to @code{fopen} when opening a file argument when
 @code{type} is @code{MU_OPT_FILE}. @xref{Opening Streams,,, libc}.
+
+@item MU_OPT *subopts
+This is a list of valid suboptions for this option. @xref{Parsing
+Suboptions}.
 
 @item const char *arg_help
 This is a string which will be displayed in the help message as the
@@ -503,14 +518,17 @@ future. These types will automatically be processed from the string
 argument, and the processed argument will be returned in @code{*arg} if
 @code{arg} is not @code{NULL} (@pxref{Option Structure}). @code{arg}
 should be a pointer to a value of the type indicated by the @code{type}
-field, which must be one of the values in the table below. If an error
-occurs while processing an argument, an error message will be printed to
-standard error, and @code{mu_parse_opts} will return an error code
-(@pxref{Option Parsing Errors}).
+field, which must be one of the values in the table below. However, if
+@code{type} is @code{MU_OPT_SUBOPT}, @code{arg} must not be used
+(@pxref{Parsing Suboptions}). If an error occurs while processing an
+argument, an error message will be printed to standard error, and
+@code{mu_parse_opts} will return an error code (@pxref{Option Parsing
+Errors}).
 
 Unless otherwise specified, @code{*argstr} will be set to the
 unprocessed string argument if @code{argstr} is not @code{NULL}
-(@pxref{Option Structure}).
+(@pxref{Option Structure}). However, if @code{type} is
+@code{MU_OPT_SUBOPT}, @code{argstr} must not be used.
 
 You can also parse your own types using callbacks (@pxref{Option
 Callbacks}).
@@ -623,6 +641,12 @@ Structure}).
 If an error occurs while opening a directory, an error message will be
 printed to standard error and @code{mu_parse_opts} will return an error
 code (@pxref{Option Parsing Errors}).
+
+@cindex suboption arguments to options
+@cindex arguments, suboption, to options
+This indicates that the option takes suboptions as arguments. Suboptions
+may not take suboptions as arguments. @xref{Parsing Suboptions} for more
+information.
 @end table
 @end deftp
 
@@ -637,10 +661,13 @@ the special callback, @code{callback_none}, which is called for options
 which don't take arguments. All callback names mentioned are members of
 the @code{MU_OPT} structure.
 
-The callback names and prototypes for each argument type are listed
-below (although @code{MU_OPT_NONE} is not a type, and should be passed
-in the @code{has_arg} field of the @code{MU_OPT} structure, not the
-@code{type} field):
+The callback names and prototypes for each argument type@footnote{Except
+for @code{MU_OPT_SUBOPT}. Arguments which take suboptions cannot have
+callbacks, although the suboptions themselves can. @xref{Parsing
+Suboptions} for more information.} are listed below (although
+@code{MU_OPT_NONE} is not a type, and should be passed in the
+@code{has_arg} field of the @code{MU_OPT} structure, not the @code{type}
+field):
 
 @table @code
 @item MU_OPT_NONE
@@ -754,6 +781,81 @@ $ ./option-callback -s
 @error{} ./option-callback: '-s': option requires argument
 @end example
 
+@node Parsing Suboptions
+@section Parsing Suboptions
+@cindex parsing suboptions
+@cindex suboptions, parsing
+
+Sometimes, you may want to have an option which takes suboptions as
+arguments. You can do this through the @code{subopts} field of the
+@code{MU_OPT} structure. The @code{subopts} field is a list of
+@code{MU_OPT}s, terminated by a suboption with the @code{subopt_name}
+field equal to @code{NULL}. Suboptions are in every way like regular
+options, except that they may not have suboptions of their own, and they
+must use the @code{subopt_name} field instead of @code{short_opt} or
+@code{long_opt} (@pxref{Option Structure}).
+
+Suboptions, like long options, may be abbreviated as long as they are
+not ambiguous. Note that this is in contrast to @code{getsubopt}, which
+does not allow abbreviation (@pxref{Suboptions,,, libc}).
+
+Like regular options, suboptions should use the @code{help} field
+(@pxref{Option Structure}), which will be used in the help message
+(@pxref{Formatting Help}). They may also use the @code{arg_help} field
+if they take arguments (@pxref{Option Arguments}).
+
+@deftypefun int mu_parse_subopts (const char *@var{prog_name}, @
+  char *@var{suboptstr}, MU_OPT *@var{subopts})
+This function parses the string @var{suboptstr} for suboptions. The
+possible suboptions are passed in @var{subopts}. @var{prog_name} should
+be the name the program was invoked as (usually @code{argv[0]}), used
+for error reporting.
+
+Please note: you should not normally need to use this function unless
+you have strange suboption parsing needs, such as parsing a positional
+argument as suboptions. Instead, you should use the @code{subopts} field
+in a regular option. See above for more details.
+@end deftypefun
+
+The following example illustrates the use of suboptions:
+
+@cindex suboption parsing example
+@cindex example, suboption parsing
+@example
+@verbatiminclude examples/subopts.c
+@end example
+
+And here is the output of the example program (note, the @env{COLUMNS}
+environment variable is set to 65 so that the help message will look
+good in this manual):
+
+@cindex suboption parsing example, output
+@cindex example, suboption parsing, output
+@example
+$ COLUMNS=65
+$ export COLUMNS
+$ ./subopts -o none,opt=foo
+@print{} suboption found: none
+@print{} suboption found: opt
+@print{} argument: foo
+$ ./subopts -o req
+@error{} ./subopts: 'req': suboption requires argument
+$ ./subopts --help
+@print{} Usage: ./subopts [OPTION]...
+@print{} Parse suboptions.
+@print{}
+@print{} Mandatory arguments to long options are mandatory for short
+@print{} options too.
+@print{}   -o, --options=SUBOPTS
+@print{}                 a regular option which takes suboptions
+@print{}   -h, --help    print this help and exit
+@print{}
+@print{} Suboptions for -o, --options:
+@print{}   none          a suboption taking no arguments
+@print{}   opt[=STRING]  a suboption taking an optional argument
+@print{}   req=STRING    a suboption taking a required argument
+@end example
+
 @node Freeing Options
 @section Freeing Options
 @cindex options, freeing
@@ -764,6 +866,11 @@ usually handled by @code{mu_parse_opts} automatically. However, if you
 use the @code{MU_OPT_CONTINUE} flag (@pxref{Ordered Option Parsing}),
 you should call the @code{mu_free_opts} function on the same options you
 passed to @code{mu_parse_opts}.
+
+@cindex freeing suboptions
+@cindex suboptions, freeing
+Note: you should never call @code{mu_parse_subopts} more than once, and
+you should not call @code{mu_free_opts} on the suboptions.
 
 @deftypefun void mu_free_opts (MU_OPT *@var{options})
 This function frees all @code{data} fields in @var{options} for which
@@ -937,13 +1044,15 @@ automatically generating a usage message through the use of the
 @deftypefun void mu_create_help_option (MU_OPT *@var{options}, @
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, int @var{flags})
-
 This function inserts a help option at the first option in @var{options}
 that has a @code{short_opt} of @samp{\0} @emph{and} a @code{long_opt} of
 @code{NULL} (@pxref{Option Structure}). If the help option is found when
 parsing options, @code{mu_parse_opts} will print a help message to
 standard output and terminate the program with a zero status. The help
 message is formatted using @code{mu_format_help} (see below).
+
+Please note: this function should only be called on a list of regular
+options, not suboptions (@pxref{Parsing Suboptions}).
 
 @vindex MU_HELP_SHORT
 @vindex MU_HELP_LONG
@@ -1141,9 +1250,9 @@ $ ./option-help --foo
 @cindex error codes, option parsing
 @cindex codes, error, option parsing
 
-@code{mu_parse_opts} can fail for several reasons. On failure,
-@code{mu_parse_opts} will return an error code depending on the reason
-for failure. The error code can be one of the following:
+@code{mu_parse_opts} and @code{mu_parse_subopts} can fail for several
+reasons. On failure, these functions will return an error code depending
+on the reason for failure. The error code can be one of the following:
 
 @defvr Constant MU_OPT_ERR_PARSE
 An option parsing error. This indicates that the user made an error when
