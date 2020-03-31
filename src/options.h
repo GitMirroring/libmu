@@ -58,7 +58,10 @@ enum MU_OPT_HAS_ARG {
 };
 
 enum MU_OPT_ARG_TYPE {
-  MU_OPT_BOOL,
+  /* Start with 1 so that if this is not specified and it should be,
+     an error will be raised rather than just defaulting to
+     MU_OPT_BOOL. */
+  MU_OPT_BOOL = 1,
   MU_OPT_INT,
   MU_OPT_FLOAT,
   MU_OPT_STRING,
