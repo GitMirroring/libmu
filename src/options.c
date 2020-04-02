@@ -153,7 +153,14 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags, ...) {
 
     /* Stop if we see "--". */
     if (!strcmp(optstr, "--")) {
-      switch_args(argv, nonopt_index++, i);
+      /* Move "--" back with the other options, but only if
+	 MU_OPT_ALLOW_INVALID is *not* passed in `flags'. This is
+	 because if MU_OPT_ALLOW_INVALID is passed, we are probably
+	 going to get called again with a different set of
+	 options. And when we are, we want to see this "--" again so
+	 we don't continue parsing options. */
+      if (!(flags & MU_OPT_ALLOW_INVALID))
+	switch_args(argv, nonopt_index++, i);
       args_parsed++;
 
       /* Remember to stop parsing options if we're going to be called
@@ -723,16 +730,24 @@ static int parse_opt(const char *prog_name, char *optstr,
     /* Didn't work? Try to parse it as a long option. */
     ret = parse_long_opt(prog_name, optstr, argument, options, flags);
 
+  if (ret == 3) {
+    /* 3 means that MU_OPT_ALLOW_INVALID was passed in flags, so we
+       should treat invalid options as positional arguments. */
+    assert(flags & MU_OPT_ALLOW_INVALID);
+    ret = 2;
+  }
+
   return ret;
 }
 
 /*
  * Parse a short option, returning 0 on sucess if `argument' wasn't
  * used, 1 on success if `argument' was used, 2 if it's not a short
- * option, and an error code if a fatal error occured (in which case
- * an error message will be printed to `stderr'). `argument' and
- * `optstr' must be writable because we might pass them to
- * mu_parse_subopts().
+ * option, 3 if it's an invalid option and MU_OPT_ALLOW_INVALID was
+ * passed in `flags', and an error code if a fatal error occured (in
+ * which case an error message will be printed to
+ * `stderr'). `argument' and `optstr' must be writable because we
+ * might pass them to mu_parse_subopts().
  */
 static int parse_short_opt(const char *prog_name, char *optstr,
 			   char *argument, const MU_OPT *options,
@@ -755,6 +770,8 @@ static int parse_short_opt(const char *prog_name, char *optstr,
 
     if (OPT_END(opt)) {
       if (flags & MU_OPT_BUNDLE) {
+	if (flags & MU_OPT_ALLOW_INVALID)
+	  return 3;
 	fprintf(stderr, "%s: '-%c': invalid option\n", prog_name, c);
 	return MU_OPT_ERR_PARSE;
       }
@@ -788,9 +805,11 @@ static int parse_short_opt(const char *prog_name, char *optstr,
 /*
  * Parse a long option, returning 0 on sucess if `argument' wasn't
  * used, 1 on success if `argument' was used, 2 if it's not a long
- * option, and an error code if a fatal error occured (in which case
- * an error message will be printed to `stderr'). `argument' must be
- * writable because we might pass it to mu_parse_subopts().
+ * option, 3 if it's an invalid option and MU_OPT_ALLOW_INVALID was
+ * passed in `flags', and an error code if a fatal error occured (in
+ * which case an error message will be printed to
+ * `stderr'). `argument' must be writable because we might pass it to
+ * mu_parse_subopts().
  */
 static int parse_long_opt(const char *prog_name, const char *optstr,
 			  char *argument, const MU_OPT *options,
@@ -821,6 +840,8 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
 
   /* An option cannot start with ARG_SEPARATOR. */
   if (*optstr == ARG_SEPARATOR) {
+    /* Don't check if MU_OPT_ALLOW_INVALID is in `flags', because
+       ARG_SEPARATOR should *never* appear in a long option. */
     fprintf(stderr, "%s: '%s%s': invalid option\n", prog_name, dash, optstr);
     return MU_OPT_ERR_PARSE;
   }
@@ -828,6 +849,11 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   /* Search for the option. */
   n_matches = find_unambiguously(&matches, options, optstr, 0);
   if (n_matches != 1) {
+    if (flags & MU_OPT_ALLOW_INVALID) {
+      free(matches);
+      return 3;
+    }
+
     if (n_matches) {
       fprintf(stderr, "%s: '%s%s': option is ambiguous; possibilities:\n",
 	      prog_name, dash, optstr);

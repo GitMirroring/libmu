@@ -247,6 +247,11 @@ The @var{stop_parsing} parameter is only used if @code{MU_OPT_CONTINUE}
 is passed in @var{flags}. Otherwise, @var{stop_parsing} may be
 omitted. @xref{Ordered Option Parsing} for more information on how to
 use @var{stop_parsing}.
+
+If you want to use @code{mu_parse_opts} in a function which parses some
+options, but then leaves the rest for the caller to parse, consider
+using the @code{MU_OPT_ALLOW_INVALID} flag (@pxref{Option Parsing
+Flags}).
 @end deftypefun
 
 @deftypefun void mu_shift_args @
@@ -1045,6 +1050,15 @@ how to use this flag correctly.
 If this flag is passed, you must supply the @var{stop_parsing} parameter
 to @code{mu_parse_opts} (although it may be @code{NULL}). @xref{Ordered
 Option Parsing} and @ref{Parsing Options}.
+@end defvr
+
+@defvr Constant MU_OPT_ALLOW_INVALID
+This flag makes mu_parse_opts() treat invalid options as positional
+arguments. It can be useful if you are writing a function which parses
+some options, but then leaves the rest for the caller to parse. An
+example of a function which does this (although it does not use Mu) is
+@code{gtk_init} (see section @cite{Main loop and Events} in @cite{GTK+ 3
+Reference Manual}).
 @end defvr
 
 @node Ordered Option Parsing

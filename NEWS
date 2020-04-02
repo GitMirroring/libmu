@@ -65,8 +65,8 @@ Release info for Mu:
     * MU_OPT_ERR_MAX: The maximum length that can be written to the
       error string argument passed to option callbacks.
 
-    * MU_OPT_PERMUTE, MU_OPT_BUNDLE, MU_OPT_CONTINUE: Flags to be
-      passed to mu_parse_opts().
+    * MU_OPT_PERMUTE, MU_OPT_BUNDLE, MU_OPT_CONTINUE,
+      MU_OPT_ALLOW_INVALID: Flags to be passed to mu_parse_opts().
 
     * MU_HELP_SHORT, MU_HELP_LONG: Flags to be passed to
       mu_create_help_option().
