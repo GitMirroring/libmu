@@ -115,15 +115,30 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
  * (plus 'argv[0]') when we're done parsing. Otherwise, if
  * MU_OPT_PERMUTE is not passed in `flags' or the environment variable
  * POSIXLY_CORRECT is set, we will stop parsing at the first
- * non-option argument and '*argv' will be left alone. Returns the
+ * non-option argument and '*argv' will be left alone. If
+ * `MU_OPT_CONTINUE' is passed in `flags', an additional argument
+ * specifies a pointer to an integer which tells us whether we should
+ * stop parsing options (should be initialized to 0). Returns the
  * number of arguments parsed (options and arguments to those
  * options). on success. You should pass this value to
  * mu_shift_args(). On error, an error code is returned and an error
  * message will be printed to `stderr'. The last element of `options'
  * must have a `short_opt' of '\0' and a `long_opt' of NULL.
  */
-int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
+int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags, ...) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
+  int *stop_parsing;
+
+  if (flags & MU_OPT_CONTINUE) {
+    va_list ap;
+
+    va_start(ap, flags);
+    stop_parsing = va_arg(ap, int *);
+    va_end(ap);
+
+    if (stop_parsing && *stop_parsing)
+      return 0;
+  }
 
   init_opts(argv[0], options, 0);
 
@@ -140,6 +155,12 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags) {
     if (!strcmp(optstr, "--")) {
       switch_args(argv, nonopt_index++, i);
       args_parsed++;
+
+      /* Remember to stop parsing options if we're going to be called
+	 again. */
+      if (flags & MU_OPT_CONTINUE && stop_parsing)
+	*stop_parsing = 1;
+
       break;
     }
 

@@ -225,7 +225,7 @@ If you would like to use option parsing features, include
 @file{mu/options.h}.
 
 @deftypefun int mu_parse_opts (int @var{argc}, char **@var{argv}, @
-  MU_OPT *@var{options}, int @var{flags})
+  MU_OPT *@var{options}, int @var{flags}[, int *@var{stop_parsing}])
 This is the main option parsing function. @var{argv} is the list of
 arguments to be parsed. @code{@var{argv}[0]} should be the name the
 program was invoked as, and the rest of @var{argv} should be the
@@ -240,8 +240,13 @@ arguments (@pxref{Ordered Option Parsing}).
 @var{options} is the list of options that can occur in
 @var{argv}. @xref{Option Structure}.
 
-@var{flags} is a bitmask of flags that effect how options are
-parsed. @xref{Option Parsing Flags}.
+@var{flags} is a bitmask of flags that effect how options are parsed
+(@pxref{Option Parsing Flags}).
+
+The @var{stop_parsing} parameter is only used if @code{MU_OPT_CONTINUE}
+is passed in @var{flags}. Otherwise, @var{stop_parsing} may be
+omitted. @xref{Ordered Option Parsing} for more information on how to
+use @var{stop_parsing}.
 @end deftypefun
 
 @deftypefun void mu_shift_args @
@@ -1036,6 +1041,10 @@ that you can still write the @option{option} long option as
 This flag should be used if you are going to call @code{mu_parse_opts}
 more than once. @xref{Ordered Option Parsing} for more information on
 how to use this flag correctly.
+
+If this flag is passed, you must supply the @var{stop_parsing} parameter
+to @code{mu_parse_opts} (although it may be @code{NULL}). @xref{Ordered
+Option Parsing} and @ref{Parsing Options}.
 @end defvr
 
 @node Ordered Option Parsing
@@ -1061,6 +1070,14 @@ up. However, you must not call @code{mu_parse_opts} more than once
 unless you pass the @code{MU_OPT_CONTINUE} flag. Since you are using the
 @code{MU_OPT_CONTINUE} flag, you must free the options when you are done
 using @code{mu_free_opts} (@pxref{Freeing Options}).
+
+When you use the @code{MU_OPT_CONTINUE} flag, you must supply the
+@var{stop_parsing} parameter to @code{mu_parse_opts}. @var{stop_parsing}
+is a pointer to an integer which will be set to @code{1} when @samp{--}
+is found. The value @var{stop_parsing} points to should be initialized
+to @code{0}. If you pass @var{stop_parsing} as @code{NULL}, option
+parsing @strong{will not} stop at @samp{--}. This is highly
+unrecommended, as it will confuse your users.
 
 Here is an example illustrating how to parse options and positional
 arguments while preserving the order:

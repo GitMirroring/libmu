@@ -32,9 +32,11 @@ int main(int argc, char **argv) {
 
   while (argc > 1) {
     int ret;
+    static int stop_parsing = 0;
 
     /* Parse options. */
-    ret = mu_parse_opts(argc, argv, options, MU_OPT_CONTINUE);
+    ret = mu_parse_opts(argc, argv, options,
+                        MU_OPT_CONTINUE, &stop_parsing);
     if (MU_OPT_ERR(ret))
       return 1;
 
