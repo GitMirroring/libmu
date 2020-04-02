@@ -274,6 +274,30 @@ This is a convenience macro which calls @code{mu_shift_args(&argc,
 @code{argc} and @code{argv}.
 @end deftypefn
 
+@deftypefun size_t mu_concat_opts (MU_OPT **@var{res}, @
+  const MU_OPT *@var{a}, const MU_OPT *@var{b}, size_t @var{extra})
+Concatenate option lists @var{a} and @var{b}, returning the result in a
+dynamically allocated list of options, @code{*@var{res}}, which should
+be freed when you are done with it.@footnote{That is, you should free it
+with @code{free}, not @code{mu_free_opts}. If you are using the
+@code{MU_OPT_CONTINUE} flag, you should of course call
+@code{mu_free_opts} and then @code{free} (@pxref{Freeing Options}).}
+@var{extra} specifies extra space that will be available in
+@code{*@var{res}}. You can use this extra space for inserting help
+options with @code{mu_create_help_option}, for example
+(@pxref{Formatting Help}).
+
+Returns the length of @code{*@var{res}}, including @var{extra} and
+including the terminating empty option. The extra space in
+@code{*@var{res}} will be initialized to zero, as well as the
+terminating empty option. On failure, @code{0} is returned@footnote{If
+both @var{a} and @var{b} (and thus @code{*@var{res}}) are empty and
+@var{extra} is @code{0}, @code{1} will be returned because of the
+terminating empty option.} and the contents of @code{*@var{res}} is
+undefined (and should not be freed). Use @code{mu_xconcat_opts} for a
+version that does not return on failure (@pxref{Safety Functions}).
+@end deftypefun
+
 @menu
 * Option Structure::            The @code{MU_OPT} structure.
 * Option Arguments::            Arguments to options.
@@ -1059,6 +1083,14 @@ some options, but then leaves the rest for the caller to parse. An
 example of a function which does this (although it does not use Mu) is
 @code{gtk_init} (see section @cite{Main loop and Events} in @cite{GTK+ 3
 Reference Manual}).
+
+Note: if you use @code{mu_create_help_option}, the help option will only
+print the help for the options you called @code{mu_create_help_option}
+with. @code{mu_create_help_option} has no way of knowing what options
+will be parsed in the future. So if you are writing a function like that
+described above, you may wish instead to make your function take a list
+of options as a parameter, and then concatenate those with some standard
+ones using @code{mu_concat_opts} (@pxref{Parsing Options}).
 @end defvr
 
 @node Ordered Option Parsing
@@ -1675,6 +1707,13 @@ guaranteed to be available even if your system does not define
   const char *@var{format}, va_list @var{ap})
 These functions are like their non-@code{x} counterparts, except that
 they terminate the program on error. @xref{Formatting Text}.
+@end deftypefun
+
+@deftypefun size_t mu_xconcat_opts(MU_OPT **@var{res}, @
+  const MU_OPT *@var{a}, const MU_OPT *@var{b}, size_t @var{extra})
+Concatenate option lists @var{a} and @var{b}, returning the result in
+@code{*@var{res}}. Returns the length of
+@code{*@var{res}}. @xref{Parsing Options}.
 @end deftypefun
 
 @node Compatibility Functions

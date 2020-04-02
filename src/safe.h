@@ -31,6 +31,10 @@
 #include <stdlib.h>
 #include <stdarg.h>
 
+#include "compat.h"
+#include "format.h"
+#include "options.h"
+
 #define _MU_SAFE_TR_NAME(name) _##name##_line
 #define _MU_SAFE_DECL(name, ...)					\
   _MU_SAFE_TR_NAME(name)						\
@@ -57,6 +61,8 @@
   _MU_SAFE_DEF(mu_xvformat, stream, width, col, indent, subindent, fmt, ap)
 #define mu_xvformat_string(width, col, indent, subindent, fmt, ap)	\
   _MU_SAFE_DEF(mu_xvformat_string, width, col, indent, subindent, fmt, ap)
+#define mu_xconcat_opts(res, a, b, extra)		\
+  _MU_SAFE_DEF(mu_xconcat_opts, res, a, b, extra)
 
 void *_MU_SAFE_DECL(mu_xmalloc, size_t);
 void *_MU_SAFE_DECL(mu_xcalloc, size_t, size_t);
@@ -77,5 +83,7 @@ void _MU_SAFE_DECL(mu_xvformat,
 char *_MU_SAFE_DECL(mu_xvformat_string,
 		    unsigned short, unsigned short, unsigned short *,
 		    unsigned short, unsigned short, const char *, va_list);
+size_t _MU_SAFE_DECL(mu_xconcat_opts,
+		     MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
 
 #endif /* !_MU_SAFE_H */

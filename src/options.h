@@ -132,6 +132,7 @@ int mu_parse_opts(int, char **, MU_OPT *, int, ...);
 int mu_parse_subopts(const char *, char *, MU_OPT *);
 void mu_shift_args(int *, char ***, int);
 void mu_free_opts(MU_OPT *);
+size_t mu_concat_opts(MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
 void mu_create_help_option(MU_OPT *, const char *, const char *,
 			   const char *, const char *, int);
 int mu_format_help(FILE *, const char *, const char *,

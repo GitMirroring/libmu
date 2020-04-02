@@ -84,6 +84,7 @@ struct help_callback_data {
  * Static helper functions
  */
 static void switch_args(char **, int, int);
+static size_t get_opts_len(const MU_OPT *);
 static void init_opts(const char *, const MU_OPT *, int);
 static int parse_opt(const char *, char *, char *, const MU_OPT *, int);
 static int parse_short_opt(const char *, char *,
@@ -138,6 +139,13 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags, ...) {
 
     if (stop_parsing && *stop_parsing)
       return 0;
+  }
+  else {
+    /* Stifle -Wmaybe-uninitialized (GCC is smart enough to realize
+       that 'flags &= ~MU_OPT_PERMUTE' might cause 'flags &
+       MU_OPT_CONTINUE' to be 0, but it's not smart enough to realize
+       that it actually won't). */
+    stop_parsing = NULL;
   }
 
   init_opts(argv[0], options, 0);
@@ -297,6 +305,40 @@ void mu_free_opts(MU_OPT *options) {
       opt->free_data = 0;
     }
   }
+}
+
+/*
+ * Concatenate option lists `a' and `b', returning the result in
+ * '*res'. If `extra' is nonzero, extra space will be allocated for
+ * `extra' more options. Returns the size of '*res' on success, or 0
+ * on error.
+ */
+size_t mu_concat_opts(MU_OPT **res, const MU_OPT *a,
+		      const MU_OPT *b, size_t extra) {
+  size_t a_len, b_len, res_len, a_size, b_size, res_size;
+
+  /* Get the lengths and sizes of `a' and `b'. */
+  a_len = get_opts_len(a);
+  b_len = get_opts_len(b);
+  a_size = a_len * sizeof(*a);
+  b_size = b_len * sizeof(*b);
+
+  /* Get the length and size of '*res'. */
+  res_len = a_len + b_len + extra + 1; /* +1 for terminating option */
+  res_size = res_len * sizeof(**res);
+
+  /* Concatenate the options. */
+  *res = malloc(res_size);
+  if (!*res)
+    return 0;
+  memcpy(*res,		a, a_size);
+  memcpy(*res + a_len,	b, b_size);
+
+  /* Initialize the extra options and the terminating option to
+     zero. */
+  memset(*res + a_len + b_len, 0, res_size - a_size - b_size);
+
+  return res_len;
 }
 
 /*
@@ -621,6 +663,16 @@ static void switch_args(char **argv, int a, int b) {
     old_arg = argv[a];
     argv[a++] = tmp;
   }
+}
+
+/*
+ * Return the length of a list of options (not including the
+ * terminating empty option).
+ */
+static size_t get_opts_len(const MU_OPT *opts) {
+  size_t len;
+  for (len = 0; !OPT_END(opts + len); len++);
+  return len;
 }
 
 /*

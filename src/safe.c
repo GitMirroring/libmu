@@ -37,6 +37,7 @@
 
 #include "compat.h"
 #include "format.h"
+#include "options.h"
 #include "safe.h"
 
 #define SAFE_DIE(fmt, ...)					\
@@ -172,5 +173,14 @@ char *_MU_SAFE_DECL(mu_xvformat_string,
   char *ret = mu_vformat_string(goal, width, col, indent, subindent, fmt, ap);
   if (!ret)
     SAFE_DIE("failed to format a string with format \"%s\" to a string", fmt);
+  return ret;
+}
+
+size_t _MU_SAFE_DECL(mu_xconcat_opts,
+		     MU_OPT **res, const MU_OPT *a,
+		     const MU_OPT *b, size_t extra) {
+  size_t ret = mu_concat_opts(res, a, b, extra);
+  if (!ret)
+    SAFE_DIE("failed to concatenate two option lists: %p and %p", a, b);
   return ret;
 }
