@@ -299,10 +299,10 @@ void mu_free_opts(MU_OPT *options) {
   for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
     if (opt->arg_type == MU_OPT_SUBOPT)
       mu_free_opts(opt->subopts);
-    else if (opt->free_data) {
-      free(opt->data);
+    else if (opt->free_cb_data) {
+      free(opt->cb_data);
       /* Just in case we are accidentally called more than once. */
-      opt->free_data = 0;
+      opt->free_cb_data = 0;
     }
   }
 }
@@ -382,8 +382,8 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
     opt->long_opt	= "help";
   opt->has_arg		= MU_OPT_NONE;
   opt->callback_none	= format_help_callback;
-  opt->data		= data;
-  opt->free_data	= 1;
+  opt->cb_data		= data;
+  opt->free_cb_data	= 1;
   opt->help		= "print this help and exit";
 }
 
@@ -1138,37 +1138,39 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
     char err[MU_OPT_ERR_MAX] = { 0 };
 
     if (opt->has_arg == MU_OPT_NONE) {
-      cb_ret = opt->callback_none(opt->data, err);
+      cb_ret = opt->callback_none(opt->cb_data, err);
     }
     else {
       switch (opt->arg_type) {
       case MU_OPT_BOOL:
 	cb_ret =
-	  opt->callback_bool(!!argstr, p_arg->arg_bool, opt->data, err);
+	  opt->callback_bool(!!argstr, p_arg->arg_bool,
+			     opt->cb_data, err);
 	break;
       case MU_OPT_INT:
 	cb_ret =
-	  opt->callback_int(!!argstr, p_arg->arg_int, opt->data, err);
+	  opt->callback_int(!!argstr, p_arg->arg_int,
+			    opt->cb_data, err);
 	break;
       case MU_OPT_FLOAT:
 	cb_ret =
 	  opt->callback_float(!!argstr, p_arg->arg_float,
-			      opt->data, err);
+			      opt->cb_data, err);
 	break;
       case MU_OPT_STRING:
 	cb_ret =
 	  opt->callback_string(!!argstr, p_arg->arg_string,
-			       opt->data, err);
+			       opt->cb_data, err);
 	break;
       case MU_OPT_FILE:
 	cb_ret =
-	  opt->callback_file(!!argstr, argstr,
-			     p_arg->arg_file, opt->data, err);
+	  opt->callback_file(!!argstr, argstr, p_arg->arg_file,
+			     opt->cb_data, err);
 	break;
       case MU_OPT_DIRECTORY:
 	cb_ret =
-	  opt->callback_directory(!!argstr, argstr,
-				  p_arg->arg_directory, opt->data, err);
+	  opt->callback_directory(!!argstr, argstr, p_arg->arg_directory,
+				  opt->cb_data, err);
 	break;
       case MU_OPT_SUBOPT:
 	cb_ret = 0;	    /* Suboptions have there own callbacks. */

@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
      .arg_type      = MU_OPT_FILE,
      .file_mode     = "r",
      .callback_file = file_callback,
-     .data          = &file
+     .cb_data       = &file
     },
     { 0 }       /* So `mu_parse_opts' knows where to stop */
   };

@@ -109,8 +109,8 @@ typedef struct _mu_opt {
 	int (*callback_file)(int, const char *, FILE *, void *, char *);
 	int (*callback_directory)(int, const char *, DIR *, void *, char *);
       };
-      void *data;		/* Data to pass to that function */
-      int free_data;		/* Whether we should free() `data' */
+      void *cb_data;	      /* Data to pass to that function */
+      int free_cb_data;	      /* Whether we should free() `cb_data' */
       union {
 	struct {
 	  long lower, upper; /* Lower and upper bounds for integers */

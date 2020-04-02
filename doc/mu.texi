@@ -426,15 +426,15 @@ Note: only one of the callbacks may be set at a time.
 These fields must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions}).
 
-@item void *data
+@item void *cb_data
 The @var{data} argument to pass to the above callbacks. @xref{Option
 Callbacks}.
 
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions} and @ref{Option Argument Types}).
 
-@item int free_data
-Whether @code{data} was dynamically allocated and should be
+@item int free_cb_data
+Whether @code{cb_data} was dynamically allocated and should be
 freed. @xref{Freeing Options} and @ref{Ordered Option Parsing}.
 
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
@@ -805,12 +805,13 @@ to the name of the file or directory respectively.@footnote{However, for
 respectively. @xref{Option Argument Types}.}
 
 If you need to provide extra information to a callback, provide it in
-the @code{data} field of the @code{MU_OPT} structure. This will then be
-passed as the @var{data} parameter to a callback. Note: a callback
+the @code{cb_data} field of the @code{MU_OPT} structure. This will then
+be passed as the @var{data} parameter to a callback. Note: a callback
 should @emph{not} free this parameter even if it is dynamically
-allocated. In the case that you set the @code{data} field to a
-dynamically allocated pointer, you should also set the @code{free_data}
-field to a nonzero value. @xref{Freeing Options} for more information.
+allocated. In the case that you set the @code{cb_data} field to a
+dynamically allocated pointer, you should also set the
+@code{free_cb_data} field to a nonzero value. @xref{Freeing Options} for
+more information.
 
 @cindex files in callbacks
 @cindex directories in callbacks
@@ -822,16 +823,16 @@ returns if you leave the @code{arg} field of the @code{MU_OPT} structure
 as @code{NULL} (@pxref{Option Structure}). So you must not close the
 @var{file} or @var{directory} argument in the callback.
 
-You also must @strong{not} use the @code{data} field to get the opened
-file/directory. For example, the following code is @emph{wrong}:
+You also must @strong{not} use the @code{cb_data} field to get the
+opened file/directory. For example, the following code is @emph{wrong}:
 
 @smallexample
 @verbatiminclude examples/option-callback-wrong.c
 @end smallexample
 
 When this program is run, it invokes undefined behavior. The correct way
-to do this is to @emph{not} use the @code{data} field, and instead set
-the @code{arg} field to @code{&file}. This way, @code{mu_parse_opts}
+to do this is to @emph{not} use the @code{cb_data} field, and instead
+set the @code{arg} field to @code{&file}. This way, @code{mu_parse_opts}
 will not close the file or directory after the callback returns.
 
 @cindex returning error from callbacks
@@ -970,13 +971,13 @@ the same arguments, and you should not call @code{mu_free_opts} on the
 suboptions. @xref{Parsing Suboptions}.
 
 @deftypefun void mu_free_opts (MU_OPT *@var{options})
-This function frees all @code{data} fields in @var{options} for which
-the corresponding @code{free_data} field is nonzero. Currently, this is
-all that this function does, so you shouldn't need to call it unless you
-set any of the @code{data} fields to a dynamically allocated
-pointer@footnote{In which case you must also set the @code{free_data}
-field to a nonzero value.} or you use the @code{mu_create_help_option}
-function which dynamically allocates the @code{data} field
+This function frees all @code{cb_data} fields in @var{options} for which
+the corresponding @code{free_cb_data} field is nonzero. Currently, this
+is all that this function does, so you shouldn't need to call it unless
+you set any of the @code{cb_data} fields to a dynamically allocated
+pointer@footnote{In which case you must also set the @code{free_cb_data}
+field to a nonzero value.}  or you use the @code{mu_create_help_option}
+function which dynamically allocates the @code{cb_data} field
 (@pxref{Formatting Help}). However, since @code{mu_parse_opts} might
 dynamically allocate other data in the option structure in future
 releases, you should always call @code{mu_free_opts} after using the
@@ -988,11 +989,11 @@ error. Of course, if you are going to exit the program when
 @code{mu_parse_opts} returns error, you need not call
 @code{mu_free_opts}.
 
-When @code{mu_free_opts} is called, it sets all @code{free_data} fields
-in @var{options} to @code{0}. This means that you can call it more than
-once in a row with no negative effects. However, this is not a very
-clean thing to do, so you shouldn't normally call @code{mu_free_opts}
-more than once in a row.
+When @code{mu_free_opts} is called, it sets all @code{free_cb_data}
+fields in @var{options} to @code{0}. This means that you can call it
+more than once in a row with no negative effects. However, this is not a
+very clean thing to do, so you shouldn't normally call
+@code{mu_free_opts} more than once in a row.
 @end deftypefun
 
 @node Option Parsing Flags

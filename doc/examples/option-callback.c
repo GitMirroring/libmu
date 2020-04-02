@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
      .arg_type        = MU_OPT_STRING,
      .found_arg       = &found_sel,
      .callback_string = parse_selection,
-     .data            = &sel
+     .cb_data         = &sel
     },
     { 0 }       /* So `mu_parse_opts' knows where to stop */
   };
