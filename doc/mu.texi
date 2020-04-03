@@ -296,6 +296,10 @@ both @var{a} and @var{b} (and thus @code{*@var{res}}) are empty and
 terminating empty option.} and the contents of @code{*@var{res}} is
 undefined (and should not be freed). Use @code{mu_xconcat_opts} for a
 version that does not return on failure (@pxref{Safety Functions}).
+
+If either @var{a} or @var{b} is @code{NULL}, it will be treated as
+though it were empty. @var{a} and @var{b} are also allowed to both be
+@code{NULL} (in which case they will both be treated as empty).
 @end deftypefun
 
 @menu

@@ -309,13 +309,19 @@ void mu_free_opts(MU_OPT *options) {
 
 /*
  * Concatenate option lists `a' and `b', returning the result in
- * '*res'. If `extra' is nonzero, extra space will be allocated for
- * `extra' more options. Returns the size of '*res' on success, or 0
- * on error.
+ * '*res'. If either one is NULL, it will be treated as empty. If
+ * `extra' is nonzero, extra space will be allocated for `extra' more
+ * options. Returns the size of '*res' on success, or 0 on error.
  */
 size_t mu_concat_opts(MU_OPT **res, const MU_OPT *a,
 		      const MU_OPT *b, size_t extra) {
   size_t a_len, b_len, res_len, a_size, b_size, res_size;
+  const MU_OPT empty[] = { 0 };
+
+  if (!a)
+    a = empty;
+  if (!b)
+    b = empty;
 
   /* Get the lengths and sizes of `a' and `b'. */
   a_len = get_opts_len(a);
