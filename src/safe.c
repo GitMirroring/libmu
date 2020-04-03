@@ -47,6 +47,16 @@
     exit(-1);							\
   } while (0)
 
+/* Like SAFE_DIE, but only takes one argument. This is required
+   because it is not really possible to use __VA_ARGS__ portably when
+   there are no arguments. */
+#define SAFE_DIE_NOARGS(msg)					\
+  do {								\
+    fprintf(stderr, "%s:%d in function %s: " msg ": %s\n",	\
+	    file, line, func, strerror(errno));			\
+    exit(-1);							\
+  } while (0)
+
 /* Call another safe function from within one. */
 #define SAFE_CALL(name, ...)				\
   _MU_SAFE_TR_NAME(name)(file, line, func, __VA_ARGS__)
@@ -174,6 +184,14 @@ char *_MU_SAFE_DECL(mu_xvformat_string,
   if (!ret)
     SAFE_DIE("failed to format a string with format \"%s\" to a string", fmt);
   return ret;
+}
+
+void _MU_SAFE_DECL(mu_xformat_help,
+		   FILE *stream, const char *prog_name,
+		   const char *usage, const char *desc,
+		   const char *notes, const MU_OPT *options) {
+  if (mu_format_help(stream, prog_name, usage, desc, notes, options))
+    SAFE_DIE_NOARGS("cannot print help message");
 }
 
 size_t _MU_SAFE_DECL(mu_xconcat_opts,

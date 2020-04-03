@@ -61,6 +61,9 @@
   _MU_SAFE_DEF(mu_xvformat, stream, width, col, indent, subindent, fmt, ap)
 #define mu_xvformat_string(width, col, indent, subindent, fmt, ap)	\
   _MU_SAFE_DEF(mu_xvformat_string, width, col, indent, subindent, fmt, ap)
+#define mu_xformat_help(stream, prog_name, usage, desc, notes, options)	\
+  _MU_SAFE_DEF(mu_xformat_help, stream, prog_name,			\
+	       usage_desc, notes, options)
 #define mu_xconcat_opts(res, a, b, extra)		\
   _MU_SAFE_DEF(mu_xconcat_opts, res, a, b, extra)
 
@@ -83,6 +86,9 @@ void _MU_SAFE_DECL(mu_xvformat,
 char *_MU_SAFE_DECL(mu_xvformat_string,
 		    unsigned short, unsigned short, unsigned short *,
 		    unsigned short, unsigned short, const char *, va_list);
+void _MU_SAFE_DECL(mu_xformat_help,
+		   FILE *, const char *, const char *,
+		   const char *, const char *, const MU_OPT *);
 size_t _MU_SAFE_DECL(mu_xconcat_opts,
 		     MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
 

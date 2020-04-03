@@ -22,6 +22,8 @@ Release info for Mu:
     * mu_parse_subopts: Parse suboptions. Normally, you should not use
       this directly.
 
+    * mu_format_help: Format a help message from a list of options.
+
     * mu_concat_opts: Concatenate two option lists, optionally
       allocating some extra space as well.
 
@@ -37,8 +39,9 @@ Release info for Mu:
     * mu_xmalloc, mu_xcalloc, mu_xrealloc, mu_xreallocarray,
       mu_xstrdup, mu_xasprintf, mu_xvasprintf, mu_xformat,
       mu_xformat_string, mu_xvformat, mu_xvformat_string,
-      mu_xconcat_opts: Safe versions of their non-x equivalents. These
-      functions terminate the program on error rather than returning.
+      mu_xformat_help, mu_xconcat_opts: Safe versions of their non-x
+      equivalents. These functions terminate the program on error
+      rather than returning.
 
   * Variables added:
 

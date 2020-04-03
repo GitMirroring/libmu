@@ -1216,7 +1216,6 @@ This function dynamically allocates data, so if you use the
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, @
   const MU_OPT *@var{options})
-
 This function formats a help message, printing it to @var{stream}. If
 you'd like to automatically create a help option that does this, see
 @code{mu_create_help_option} above. You might also want to call this
@@ -1712,6 +1711,15 @@ guaranteed to be available even if your system does not define
   const char *@var{format}, va_list @var{ap})
 These functions are like their non-@code{x} counterparts, except that
 they terminate the program on error. @xref{Formatting Text}.
+@end deftypefun
+
+@deftypefun void mu_xformat_help (FILE *@var{stream}, @
+  const char *@var{name}, const char *@var{usage}, @
+  const char *@var{description}, const char *@var{notes}, @
+  const MU_OPT *@var{options})
+
+Format a help message for @var{options}, printing it to
+@var{stream}. @xref{Formatting Help}.
 @end deftypefun
 
 @deftypefun size_t mu_xconcat_opts(MU_OPT **@var{res}, @
