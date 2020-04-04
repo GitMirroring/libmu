@@ -848,7 +848,9 @@ success, it should return @code{0}. If a callback returns nonzero, you
 must write an error string to @var{err} which will then be used by
 @code{mu_parse_opts} to print an error message. You must not write more
 than @code{MU_OPT_ERR_MAX} characters to @var{err} (including the
-terminating null byte).
+terminating null byte). However, if you write exactly
+@code{MU_OPT_ERR_MAX} bytes to @var{err}, you need not terminate
+@var{err} with a null byte.
 
 Here is an example of how to use callbacks:
 

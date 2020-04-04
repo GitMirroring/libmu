@@ -30,7 +30,7 @@
 #include <dirent.h>
 
 /* The maximum length of an error message. */
-#define MU_OPT_ERR_MAX	256
+#define MU_OPT_ERR_MAX	255
 
 #define MU_OPT_PERMUTE		0b00000001
 #define MU_OPT_BUNDLE		0b00000010

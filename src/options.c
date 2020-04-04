@@ -1140,8 +1140,8 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
    */
   if (opt->callback_none) {
     /* Initialize to zeros in case the callback forgets to add a
-       terminating null byte. */
-    char err[MU_OPT_ERR_MAX] = { 0 };
+       terminating null byte. +1 for the terminating null byte. */
+    char err[MU_OPT_ERR_MAX + 1] = { 0 };
 
     if (opt->has_arg == MU_OPT_NONE) {
       cb_ret = opt->callback_none(opt->cb_data, err);
