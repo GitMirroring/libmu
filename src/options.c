@@ -1479,16 +1479,13 @@ static int free_opt_args(const char *prog_name, const MU_OPT *options) {
  */
 static int format_help_callback(void *data, char *err) {
   struct help_callback_data *d = data;
-  int ret = mu_format_help(stdout, d->prog_name, d->usage,
-			   d->desc, d->notes, d->options);
 
-  if (ret) {
-    /* So the error message doesn't mingle with what we've already
-       printed. */
-    fflush(stdout);
+  if (mu_format_help(stdout, d->prog_name, d->usage,
+		     d->desc, d->notes, d->options) ||
+      fflush(stdout) == EOF) {
     snprintf(err, MU_OPT_ERR_MAX, "cannot print help message: %s",
 	     strerror(errno));
-    return ret;
+    return 1;
   }
 
   /* We don't really need to do this since we're about to exit(), but
