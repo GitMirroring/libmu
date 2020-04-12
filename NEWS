@@ -7,36 +7,36 @@ Release info for Mu:
 
   * Functions added:
 
-    * asprintf, vasprintf, strchrnul, reallocarray: Compatibility
+    + asprintf, vasprintf, strchrnul, reallocarray: Compatibility
       functions in case the system doesn't provide these.
 
-    * mu_format, mu_format_string, mu_vformat, mu_vformat_string:
+    + mu_format, mu_format_string, mu_vformat, mu_vformat_string:
       Format text nicely. The v* variants take a 'va_list' argument
       rather than '...'. The *_string variants return a string with
       the formatted text rather than printing it to a file.
 
-    * mu_parse_opts: Parse options. Intended to be a replacement for
+    + mu_parse_opts: Parse options. Intended to be a replacement for
       GNU getopt_long() and getopt_long_only(). Supports both long and
       short options.
 
-    * mu_parse_subopts: Parse suboptions. Normally, you should not use
+    + mu_parse_subopts: Parse suboptions. Normally, you should not use
       this directly.
 
-    * mu_format_help: Format a help message from a list of options.
+    + mu_format_help: Format a help message from a list of options.
 
-    * mu_concat_opts: Concatenate two option lists, optionally
+    + mu_concat_opts: Concatenate two option lists, optionally
       allocating some extra space as well.
 
-    * mu_free_opts: Free data that needs to be freed. This will be
+    + mu_free_opts: Free data that needs to be freed. This will be
       called automatically by mu_parse_opts() unless the
       MU_OPT_CONTINUE flag is given.
 
-    * mu_shift_args: Shift the given arguments by the given amount.
+    + mu_shift_args: Shift the given arguments by the given amount.
 
-    * mu_create_help_option: Create an option that will print a help
+    + mu_create_help_option: Create an option that will print a help
       message and exit. Supports either '-h' or '--help'.
 
-    * mu_xmalloc, mu_xcalloc, mu_xrealloc, mu_xreallocarray,
+    + mu_xmalloc, mu_xcalloc, mu_xrealloc, mu_xreallocarray,
       mu_xstrdup, mu_xasprintf, mu_xvasprintf, mu_xformat,
       mu_xformat_string, mu_xvformat, mu_xvformat_string,
       mu_xformat_help, mu_xconcat_opts: Safe versions of their non-x
@@ -45,43 +45,43 @@ Release info for Mu:
 
   * Variables added:
 
-    * mu_format_tab_stop: The tab stop to be used when converting tabs
+    + mu_format_tab_stop: The tab stop to be used when converting tabs
       to spaces in mu_format() and friends.
 
   * Types added:
 
-    * enum MU_OPT_HAS_ARG: Whether an option takes an argument and
+    + enum MU_OPT_HAS_ARG: Whether an option takes an argument and
       whether it is optional or required.
 
-    * enum MU_OPT_ARG_TYPE: The type of the argument that the option
+    + enum MU_OPT_ARG_TYPE: The type of the argument that the option
       takes (e.g., int, string, etc.).
 
-    * MU_OPT: The option structure; pass a list of these to
+    + MU_OPT: The option structure; pass a list of these to
       mu_parse_opts().
 
   * Function-like macros added:
 
-    * MU_SHIFT_ARGS: Call mu_shift_args() on '&argc' and '&argv'.
+    + MU_SHIFT_ARGS: Call mu_shift_args() on '&argc' and '&argv'.
 
-    * MU_OPT_ERR: Check if a value returned from mu_parse_opts() is an
+    + MU_OPT_ERR: Check if a value returned from mu_parse_opts() is an
       error.
 
   * Variable-like macros added:
 
-    * MU_OPT_ERR_MAX: The maximum length that can be written to the
+    + MU_OPT_ERR_MAX: The maximum length that can be written to the
       error string argument passed to option callbacks.
 
-    * MU_OPT_PERMUTE, MU_OPT_BUNDLE, MU_OPT_CONTINUE,
+    + MU_OPT_PERMUTE, MU_OPT_BUNDLE, MU_OPT_CONTINUE,
       MU_OPT_ALLOW_INVALID: Flags to be passed to mu_parse_opts().
 
-    * MU_HELP_SHORT, MU_HELP_LONG: Flags to be passed to
+    + MU_HELP_SHORT, MU_HELP_LONG: Flags to be passed to
       mu_create_help_option().
 
-    * MU_HELP_BOTH: Alias for 'MU_HELP_SHORT | MU_HELP_LONG'.
+    + MU_HELP_BOTH: Alias for 'MU_HELP_SHORT | MU_HELP_LONG'.
 
-    * MU_FORMAT_TAB_STOP: The default value for `mu_format_tab_stop'.
+    + MU_FORMAT_TAB_STOP: The default value for `mu_format_tab_stop'.
 
-    * MU_OPT_ERR_PARSE, MU_OPT_ERR_IO, MU_OPT_ERR_CALLBACK: Error
+    + MU_OPT_ERR_PARSE, MU_OPT_ERR_IO, MU_OPT_ERR_CALLBACK: Error
       codes for mu_parse_opts().
 
 
