@@ -19,7 +19,7 @@
 ######################################################################
 
 lib_LTLIBRARIES = libmu.la
-libmu_la_SOURCES = compat.c compat.h format.c format.h io.c io.h \
+libmu_la_SOURCES = compat.c compat.h format.c format.h \
 		   options.c options.h safe.c safe.h
 libmu_la_LDFLAGS = -version-info $(VERSION_INFO) \
 		   -export-symbols-regex '^_?mu_'

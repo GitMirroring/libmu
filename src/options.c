@@ -39,7 +39,6 @@
 #include <assert.h>
 
 #include "safe.h"
-#include "io.h"
 #include "format.h"
 #include "compat.h"
 #include "error.h"
@@ -1084,17 +1083,46 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
       break;
 
     case MU_OPT_FILE:
-      p_arg->arg_file = file_open(argstr, opt->file_mode);
+      if (strcmp(argstr, "-"))
+	p_arg->arg_file = fopen(argstr, opt->file_mode);
+      else {
+	char c;
+	const char *mode = opt->file_mode;
+
+	/* Handle stdin/stdout. */
+	c = *(mode++);
+	if (*mode == 'b')
+	  mode++;
+	if (*mode) {
+	  /* Even if it's '+', it's still not valid for
+	     stdin/stdout. */
+	  errno = EINVAL;
+	  p_arg->arg_file = NULL;
+	}
+
+	switch (c) {
+	case 'r':
+	  p_arg->arg_file = stdin;
+	  argstr = "<stdin>";
+	  break;
+
+	case 'w':
+	case 'a':
+	  p_arg->arg_file = stdout;
+	  argstr = "<stdout>";
+	  break;
+
+	default:
+	  errno = EINVAL;
+	  p_arg->arg_file = NULL;
+	}
+      }
+
       if (!p_arg->arg_file) {
 	fprintf(stderr, "%s: cannot open %s: %s\n",
 		prog_name, argstr, strerror(errno));
 	return MU_OPT_ERR_IO;
       }
-
-      if (p_arg->arg_file == stdin)
-	argstr = "<stdin>";
-      else if (p_arg->arg_file == stdout)
-	argstr = "<stdout>";
 
       break;
 
@@ -1194,34 +1222,20 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
   else
     cb_ret = 0;
 
-  if (argstr) {
-    /*
-     * If we're not going to return the file/directory we opened, we
-     * should close it now.
-     */
-    if (!opt->arg) {
-      switch (opt->arg_type) {
-      case MU_OPT_FILE:
-	if (file_close(p_arg->arg_file)) {
-	  fprintf(stderr, "%s: cannot close %s: %s\n",
-		  prog_name, argstr, strerror(errno));
-	  return MU_OPT_ERR_IO;
-	}
-	break;
+  if (argstr && !opt->arg) {
+    /* So we can modify the `arg' and `argstr' fields. */
+    MU_OPT mutable_opt = *opt;
+    const char *const_argstr = argstr;
+    int ret;
 
-      case MU_OPT_DIRECTORY:
-	if (closedir(p_arg->arg_directory)) {
-	  fprintf(stderr, "%s: cannot close directory %s: %s\n",
-		  prog_name, argstr, strerror(errno));
-	  return MU_OPT_ERR_IO;
-	}
-	break;
+    mutable_opt.arg = p_arg;
+    mutable_opt.argstr = &const_argstr;
 
-      default:
-	/* Don't warn on -Wswitch */
-	break;
-      }
-    }
+    /* We're not going to return the file/directory we opened, so we
+       should close it now. */
+    ret = free_opt_arg(prog_name, &mutable_opt);
+    if (ret)
+      return ret;
   }
 
   return cb_ret ? MU_OPT_ERR_CALLBACK : 0;
@@ -1375,8 +1389,9 @@ static size_t get_min_indent(const MU_OPT *opt, int is_subopt, ...) {
 
 /*
  * Release resources (currently just opened files/directories)
- * associated with 'opt->arg'. Returns zero on success or 1 on error,
- * in which case an error message will be printed to `stderr'.
+ * associated with 'opt->arg'. Returns zero on success or an error
+ * code on error, in which case an error message will be printed to
+ * `stderr'.
  */
 static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
   OPT_ARG *arg = opt->arg;
@@ -1400,10 +1415,11 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
 
   case MU_OPT_FILE:
     if (arg->arg_file) {
-      if (file_close(arg->arg_file)) {
+      if (arg->arg_file != stdin && arg->arg_file != stdout &&
+	  fclose(arg->arg_file)) {
 	fprintf(stderr, "%s: cannot close %s: %s\n", prog_name,
 		opt->argstr ? *(opt->argstr) : "file", strerror(errno));
-	return 1;
+	return MU_OPT_ERR_IO;
       }
       arg->arg_file = NULL;
     }
@@ -1415,7 +1431,7 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
 	fprintf(stderr, "%s: cannot close directory%s%s: %s\n", prog_name,
 		opt->argstr ? " " : "", opt->argstr ? *(opt->argstr) : "",
 		strerror(errno));
-	return 1;
+	return MU_OPT_ERR_IO;
       }
       arg->arg_directory = NULL;
     }
