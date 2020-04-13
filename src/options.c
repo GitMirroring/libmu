@@ -257,7 +257,7 @@ int mu_parse_subopts(const char *prog_name,
 	   do in the help message. */
 	qsort(matches, n_matches, sizeof(*matches), index_sort);
 	for (unsigned i = 0; i < n_matches; i++)
-	  fprintf(stderr, "  %s", subopts[matches[i]].subopt_name);
+	  fprintf(stderr, "  %s\n", subopts[matches[i]].subopt_name);
       }
       else
 	fprintf(stderr, "%s: '%s': invalid suboption\n",
