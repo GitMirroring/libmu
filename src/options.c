@@ -1287,6 +1287,13 @@ static unsigned find_unambiguously(unsigned **matches,
 
       opt = haystack + (*matches)[j];
       check = subopts ? opt->subopt_name : opt->long_opt;
+      if (i + 1 == needle_size && !check[i + 1]) {
+	/* There is only one possibility, so it's not ambiguous
+	   (e.g. "foo" matches "foo" unambiguously out of "foo" and
+	   "foo-bar"). */
+	**matches = (*matches)[j];
+	return 1;
+      }
       if (check[i] != needle[i])
 	(*matches)[j] = (*matches)[--n_matches];
       else
