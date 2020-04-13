@@ -454,9 +454,13 @@ Callbacks}.
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions} and @ref{Option Argument Types}).
 
-@item int free_cb_data
-Whether @code{cb_data} was dynamically allocated and should be
-freed. @xref{Freeing Options} and @ref{Ordered Option Parsing}.
+@item void (*cb_data_destructor)(void *)
+If @code{cb_data} contains dynamically allocated data, set
+@code{cb_data_destructor} to a function which will free all of that
+data, including @code{cb_data} itself if it was dynamically allocated as
+well. As a simple example, if @code{cb_data} was dynamically allocated
+but does not contain dynamically allocated data, you can set this to
+@code{free}. @xref{Freeing Options} and @ref{Ordered Option Parsing}.
 
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions} and @ref{Option Argument Types}).
@@ -829,9 +833,10 @@ If you need to provide extra information to a callback, provide it in
 the @code{cb_data} field of the @code{MU_OPT} structure. This will then
 be passed as the @var{data} parameter to a callback. Note: a callback
 should @emph{not} free this parameter even if it is dynamically
-allocated. In the case that you set the @code{cb_data} field to a
-dynamically allocated pointer, you should also set the
-@code{free_cb_data} field to a nonzero value. @xref{Freeing Options} for
+allocated. In the case that @code{cb_data} is dynamically allocated
+and/or contains dynamically allocated data, you should also set the
+@code{cb_data_destructor} field to a function which will free all
+dynamically allocated data in @code{cb_data}. @xref{Freeing Options} for
 more information.
 
 @cindex files in callbacks
@@ -995,28 +1000,30 @@ suboptions. @xref{Parsing Suboptions}.
 
 @deftypefun void mu_free_opts (MU_OPT *@var{options})
 This function frees all @code{cb_data} fields in @var{options} for which
-the corresponding @code{free_cb_data} field is nonzero. Currently, this
-is all that this function does, so you shouldn't need to call it unless
-you set any of the @code{cb_data} fields to a dynamically allocated
-pointer@footnote{In which case you must also set the @code{free_cb_data}
-field to a nonzero value.}  or you use the @code{mu_create_help_option}
-function which dynamically allocates the @code{cb_data} field
-(@pxref{Formatting Help}). However, since @code{mu_parse_opts} might
-dynamically allocate other data in the option structure in future
-releases, you should always call @code{mu_free_opts} after using the
-@code{MU_OPT_CONTINUE} flag (@pxref{Ordered Option Parsing}).
+the corresponding @code{cb_data_destructor} field is not
+@code{NULL}. Currently, this is all that this function does, so you
+shouldn't need to call it unless any of the @code{cb_data} fields are
+dynamically allocated or contain dynamically allocated data@footnote{In
+which case you must also set the @code{cb_data_destructor} field to an
+appropriate destructor function.} or you use the
+@code{mu_create_help_option} function which dynamically allocates the
+@code{cb_data} field (@pxref{Formatting Help}). However, since
+@code{mu_parse_opts} might dynamically allocate other data in the option
+structure in future releases, you should always call @code{mu_free_opts}
+after using the @code{MU_OPT_CONTINUE} flag (@pxref{Ordered Option
+Parsing}).
 
-@strong{Note:} if you use the @code{MU_OPT_CONTINUE} flag, you must
+@strong{Note:} if you use the @code{MU_OPT_CONTINUE} flag, you should
 still call @code{mu_free_opts} even if @code{mu_parse_opts} returns
 error. Of course, if you are going to exit the program when
 @code{mu_parse_opts} returns error, you need not call
 @code{mu_free_opts}.
 
-When @code{mu_free_opts} is called, it sets all @code{free_cb_data}
-fields in @var{options} to @code{0}. This means that you can call it
-more than once in a row with no negative effects. However, this is not a
-very clean thing to do, so you shouldn't normally call
-@code{mu_free_opts} more than once in a row.
+When @code{mu_free_opts} is called, it sets all @code{cb_data} fields in
+@var{options} to @code{NULL} after it frees them (if needed). This means
+that you can call @code{mu_free_opts} more than once in a row with no
+negative effects. However, this is not a very clean thing to do, so you
+shouldn't normally call @code{mu_free_opts} more than once in a row.
 @end deftypefun
 
 @node Option Parsing Flags

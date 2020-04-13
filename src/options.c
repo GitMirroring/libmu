@@ -298,10 +298,10 @@ void mu_free_opts(MU_OPT *options) {
   for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
     if (opt->arg_type == MU_OPT_SUBOPT)
       mu_free_opts(opt->subopts);
-    else if (opt->free_cb_data) {
-      free(opt->cb_data);
+    else if (opt->cb_data && opt->cb_data_destructor) {
+      opt->cb_data_destructor(opt->cb_data);
       /* Just in case we are accidentally called more than once. */
-      opt->free_cb_data = 0;
+      opt->cb_data = NULL;
     }
   }
 }
@@ -388,7 +388,7 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
   opt->has_arg		= MU_OPT_NONE;
   opt->callback_none	= format_help_callback;
   opt->cb_data		= data;
-  opt->free_cb_data	= 1;
+  opt->cb_data_destructor = free;
   opt->help		= "print this help and exit";
 }
 
