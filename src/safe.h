@@ -35,6 +35,11 @@
 #include "format.h"
 #include "options.h"
 
+/* For use in __attribute__(). Offset by 3 for `file', `line',
+   `func'. */
+#define _mu_safe_format_attr(archetype, fmt_ind, first)		\
+  format(archetype, (fmt_ind) + 3, (first) ? (first) + 3 : 0)
+
 #define _MU_SAFE_TR_NAME(name) _##name##_line
 #define _MU_SAFE_DECL(name, ...)					\
   _MU_SAFE_TR_NAME(name)						\
@@ -67,25 +72,32 @@
 #define mu_xconcat_opts(res, a, b, extra)		\
   _MU_SAFE_DEF(mu_xconcat_opts, res, a, b, extra)
 
-void *_MU_SAFE_DECL(mu_xmalloc, size_t);
-void *_MU_SAFE_DECL(mu_xcalloc, size_t, size_t);
+void *_MU_SAFE_DECL(mu_xmalloc, size_t) __attribute__((malloc));
+void *_MU_SAFE_DECL(mu_xcalloc, size_t, size_t)
+  __attribute__((malloc));
 void *_MU_SAFE_DECL(mu_xrealloc, void *, size_t);
 void *_MU_SAFE_DECL(mu_xreallocarray, void *, size_t, size_t);
-char *_MU_SAFE_DECL(mu_xstrdup, const char *);
-unsigned _MU_SAFE_DECL(mu_xasprintf, char **, const char *, ...);
-unsigned _MU_SAFE_DECL(mu_xvasprintf, char **, const char *, va_list);
+char *_MU_SAFE_DECL(mu_xstrdup, const char *) __attribute__((malloc));
+unsigned _MU_SAFE_DECL(mu_xasprintf, char **, const char *, ...)
+  __attribute__((_mu_safe_format_attr(printf, 2, 3)));
+unsigned _MU_SAFE_DECL(mu_xvasprintf, char **, const char *, va_list)
+  __attribute__((_mu_safe_format_attr(printf, 2, 0)));
 void _MU_SAFE_DECL(mu_xformat,
 		   FILE *, unsigned short, unsigned short, unsigned short *,
-		   unsigned short, unsigned short, const char *, ...);
+		   unsigned short, unsigned short, const char *, ...)
+  __attribute__((_mu_safe_format_attr(printf, 7, 8)));
 char *_MU_SAFE_DECL(mu_xformat_string,
 		    unsigned short, unsigned short, unsigned short *,
-		    unsigned short, unsigned short, const char *, ...);
+		    unsigned short, unsigned short, const char *, ...)
+  __attribute__((_mu_safe_format_attr(printf, 6, 7)));
 void _MU_SAFE_DECL(mu_xvformat,
 		   FILE *, unsigned short, unsigned short, unsigned short *,
-		   unsigned short, unsigned short, const char *, va_list);
+		   unsigned short, unsigned short, const char *, va_list)
+  __attribute__((_mu_safe_format_attr(printf, 7, 0)));
 char *_MU_SAFE_DECL(mu_xvformat_string,
 		    unsigned short, unsigned short, unsigned short *,
-		    unsigned short, unsigned short, const char *, va_list);
+		    unsigned short, unsigned short, const char *, va_list)
+  __attribute__((_mu_safe_format_attr(printf, 6, 0)));
 void _MU_SAFE_DECL(mu_xformat_help,
 		   FILE *, const char *, const char *,
 		   const char *, const char *, const MU_OPT *);
