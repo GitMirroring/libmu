@@ -1272,7 +1272,7 @@ For a description of @var{name}, @var{usage}, @var{description}, and
 @var{notes}, see the table below.
 @end deftypefun
 
-@deftypefun {char *} mu_format_help_string(const char *@var{name}, @
+@deftypefun {char *} mu_format_help_string (const char *@var{name}, @
   const char *@var{usage}, const char *@var{description}, @
   const char *@var{notes}, const MU_OPT *@var{options}, @
   unsigned short @var{goal}, unsigned short @var{width})
@@ -1448,7 +1448,7 @@ a nonzero value (@pxref{Option Callbacks}). You can have your callback
 set an error flag if you want more details.
 @end defvr
 
-@deftypefn Macro int MU_OPT_ERR(int @var{retval})
+@deftypefn Macro int MU_OPT_ERR (int @var{retval})
 This macro returns true if @var{retval} indicates an error when returned
 from @code{mu_parse_opts}. All error codes are less than zero, and
 calling this macro is equivalent to @code{@var{retval} < 0}.
@@ -1807,7 +1807,7 @@ Format a help message for @var{options}, printing it to
 @var{stream}. @xref{Formatting Help}.
 @end deftypefun
 
-@deftypefun size_t mu_xconcat_opts(MU_OPT **@var{res}, @
+@deftypefun size_t mu_xconcat_opts (MU_OPT **@var{res}, @
   const MU_OPT *@var{a}, const MU_OPT *@var{b}, size_t @var{extra})
 Concatenate option lists @var{a} and @var{b}, returning the result in
 @code{*@var{res}}. Returns the length of
