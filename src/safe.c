@@ -40,26 +40,83 @@
 #include "options.h"
 #include "safe.h"
 
-#define SAFE_DIE(fmt, ...)					\
-  do {								\
-    fprintf(stderr, "%s:%d in function %s: " fmt ": %s\n",	\
-	    file, line, func, __VA_ARGS__, strerror(errno));	\
-    exit(-1);							\
-  } while (0)
+#define SAFE_DIE(fmt, ...)					     \
+  SAFE_CALL(mu_die, -1, fmt ": %s\n", __VA_ARGS__, strerror(errno));
 
 /* Like SAFE_DIE, but only takes one argument. This is required
    because it is not really possible to use __VA_ARGS__ portably when
    there are no arguments. */
 #define SAFE_DIE_NOARGS(msg)					\
-  do {								\
-    fprintf(stderr, "%s:%d in function %s: " msg ": %s\n",	\
-	    file, line, func, strerror(errno));			\
-    exit(-1);							\
-  } while (0)
+  SAFE_CALL(mu_die, -1, msg ": %s\n" , strerror(errno));
 
 /* Call another safe function from within one. */
 #define SAFE_CALL(name, ...)				\
   _MU_SAFE_TR_NAME(name)(file, line, func, __VA_ARGS__)
+
+/*
+ * Static helper functions
+ */
+static int _MU_SAFE_DECL(print_err, const char *, va_list)
+  __attribute__((_mu_safe_format_attr(printf, 1, 0)));
+
+/*
+ * Call mu_vdie(); see below.
+ */
+void _MU_SAFE_DECL(mu_die, int status, const char *fmt, ...) {
+  va_list ap;
+
+  /* Check `status' here so that we can report that it was mu_die()
+     that was called erroneously, not mu_vdie(). */
+  if (!status)
+    SAFE_CALL(mu_die, -1, "mu_die() called with 0 status");
+
+  va_start(ap, fmt);
+  SAFE_CALL(mu_vdie, status, fmt, ap);
+  va_end(ap);
+}
+
+/*
+ * Call mu_vwarn(); see below.
+ */
+int _MU_SAFE_DECL(mu_warn, const char *fmt, ...) {
+  va_list ap;
+  int ret;
+
+  va_start(ap, fmt);
+  ret = SAFE_CALL(mu_vwarn, fmt, ap);
+  va_end(ap);
+
+  return ret;
+}
+
+/*
+ * Print the printf-style format string `fmt' to standard error and
+ * die with status `status'. If `status' is negative, abort()
+ * instead. `status' must not be 0. If you want to print a warning
+ * without exiting, see mu_warn() and mu_vwarn().
+ */
+void _MU_SAFE_DECL(mu_vdie, int status, const char *fmt, va_list ap) {
+  /* If we failed to print to standard error, there's no point in
+     trying again, so simply abort(). We should also abort if `status'
+     is negative. */
+  if (SAFE_CALL(print_err, fmt, ap) || status < 0)
+    abort();
+  exit(status);
+}
+
+/*
+ * Like mu_vdie() (see above) except that it returns instead of
+ * exiting/aborting. Returns zero if we could successfully print the
+ * message, or nonzero if we couldn't.
+ */
+int _MU_SAFE_DECL(mu_vwarn, const char *fmt, va_list ap) {
+  return SAFE_CALL(print_err, fmt, ap);
+}
+
+/*
+ * The functions that follow are safe versions of the non-mu_x
+ * functions.
+ */
 
 void *_MU_SAFE_DECL(mu_xmalloc, size_t size) {
   void *ptr = malloc(size);
@@ -200,5 +257,42 @@ size_t _MU_SAFE_DECL(mu_xconcat_opts,
   size_t ret = mu_concat_opts(res, a, b, extra);
   if (!ret)
     SAFE_DIE("failed to concatenate two option lists: %p and %p", a, b);
+  return ret;
+}
+
+/*
+ * Print a message for mu_{v,}{die,warn}(). Like perl(1), if `fmt'
+ * (after expansion) does not end in a newline, print information
+ * about where mu_vdie() was called, and add a newline. Otherwise, the
+ * message is printed verbatim.
+ *
+ * Returns zero if we could successfully print the message, or nonzero
+ * if we couldn't.
+ */
+static int _MU_SAFE_DECL(print_err, const char *fmt, va_list ap) {
+  char *msg;
+  size_t len;
+  int ret;
+
+  /* We need to expand `fmt' into a temporary string so we can check
+     if it ends in a newline. */
+  len = SAFE_CALL(mu_xvasprintf, &msg, fmt, ap);
+  if (!len) {
+    free(msg);
+    /* Generic error message in case none was supplied. */
+    msg = SAFE_CALL(mu_xstrdup, "an error occurred");
+    len = strlen(msg);
+  }
+
+  /* Print the message. */
+  assert(len > 0);
+  if (msg[len - 1] == '\n')
+    ret = fputs(msg, stderr) == EOF;
+  else
+    ret = fprintf(stderr, "%s:%d in function %s: %s\n",
+		  file, line, func, msg) < 0;
+
+  free(msg);
+
   return ret;
 }

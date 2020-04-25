@@ -1656,8 +1656,52 @@ report the exact line in your source where the error occurred, which
 might be able to help you find where your program is using a lot of
 memory (or where it causes a different type of error to occur).
 
+In addition, Mu provides several convenience functions for error and
+warning reporting.
+
 The functions described in this chapter are declared in
 @file{mu/safe.h}.
+
+@cindex dying
+@cindex die
+@cindex error reporting
+@cindex reporting errors
+@deftypefun void mu_die @
+  (int @var{status}, const char *@var{format}, @dots{})
+This function prints a formatted error message, specified by
+@var{format}, to standard error and exits the program. If @var{status}
+is negative, @code{mu_die} will exit the program by calling @code{abort}
+(@pxref{Aborting a Program,,, libc}). Otherwise, @code{mu_die} will pass
+@var{status} to @code{exit} (@pxref{Normal Termination,,,
+libc}). @var{status} must not be @code{0}.
+
+If the string to be printed, i.e., the expansion of @var{format}, ends
+in a newline (@samp{\n}), the expanded string will be printed
+verbatim. Otherwise, if the expanded string does not end in a newline,
+context information will be prepended to the string when it is printed.
+
+If an error occurred while printing the error message, @code{mu_die}
+will terminate by calling @code{abort} regardless of the value of
+@var{status}.
+@end deftypefun
+
+@cindex warning
+@cindex reporting warnings
+@deftypefun int mu_warn (const char *@var{format}, @dots{})
+This function prints a formatted message to standard error in the exact
+same way as @code{mu_die} specified above, but it returns instead of
+calling @code{exit} or @code{abort}. If @code{mu_warn} could
+successfully print a message to standard error, @code{mu_warn} will
+return @code{0}. Otherwise, @code{mu_warn} will return a nonzero value.
+@end deftypefun
+
+@deftypefun void mu_vdie @
+  (int @var{status}, const char *@var{format}, va_list @var{ap})
+@deftypefunx int mu_vwarn (const char *@var{format}, va_list @var{ap})
+Like @code{mu_die} and @code{mu_warn} respectively (see above), except
+that these functions take a @code{va_list} argument, @var{ap}, instead
+of variable arguments. @xref{Variable Arguments Output,,, libc}.
+@end deftypefun
 
 @deftypefun {void *} mu_xmalloc (size_t @var{size})
 Returns a pointer to dynamically allocated memory of size

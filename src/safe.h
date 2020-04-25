@@ -47,14 +47,19 @@
 #define _MU_SAFE_DEF(name, ...)						\
   _MU_SAFE_TR_NAME(name)(__FILE__, __LINE__, __func__, __VA_ARGS__)
 
+/* Format is part of the '...' so there is always at least one
+   __VA_ARGS__ for a valid call of mu_die(). */
+#define mu_die(stat, ...)	_MU_SAFE_DEF(mu_die, stat, __VA_ARGS__)
+#define mu_warn(...)		_MU_SAFE_DEF(mu_warn, __VA_ARGS__)
+#define mu_vdie(stat, fmt, ap)	_MU_SAFE_DEF(mu_vdie, stat, fmt, ap)
+#define mu_vwarn(fmt, ap)	_MU_SAFE_DEF(mu_vwarn, fmt, ap)
+
 #define mu_xmalloc(size)	_MU_SAFE_DEF(mu_xmalloc, size)
 #define mu_xcalloc(nmemb, size)	_MU_SAFE_DEF(mu_xcalloc, nmemb, size)
 #define mu_xrealloc(ptr, size)	_MU_SAFE_DEF(mu_xrealloc, ptr, size)
 #define mu_xreallocarray(ptr, nmemb, size)		\
   _MU_SAFE_DEF(mu_xreallocarray, ptr, nmemb, size)
 #define mu_xstrdup(str)		_MU_SAFE_DEF(mu_xstrdup, str)
-/* Format is part of the '...' so there is always at least one
-   __VA_ARGS__ for a valid call of mu_xasprintf(). */
 #define mu_xasprintf(strp, ...)	_MU_SAFE_DEF(mu_xasprintf, strp, __VA_ARGS__)
 #define mu_xvasprintf(strp, fmt, ap)		\
   _MU_SAFE_DEF(mu_xvasprintf, strp, fmt, ap)
@@ -71,6 +76,15 @@
 	       usage_desc, notes, options)
 #define mu_xconcat_opts(res, a, b, extra)		\
   _MU_SAFE_DEF(mu_xconcat_opts, res, a, b, extra)
+
+void _MU_SAFE_DECL(mu_die, int, const char *, ...)
+  __attribute__((_mu_safe_format_attr(printf, 2, 3), noreturn));
+int _MU_SAFE_DECL(mu_warn, const char *, ...)
+  __attribute__((_mu_safe_format_attr(printf, 1, 2)));
+void _MU_SAFE_DECL(mu_vdie, int, const char *, va_list)
+  __attribute__((_mu_safe_format_attr(printf, 2, 0), noreturn));
+int _MU_SAFE_DECL(mu_vwarn, const char *, va_list)
+  __attribute__((_mu_safe_format_attr(printf, 1, 0)));
 
 void *_MU_SAFE_DECL(mu_xmalloc, size_t) __attribute__((malloc));
 void *_MU_SAFE_DECL(mu_xcalloc, size_t, size_t)
