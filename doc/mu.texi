@@ -1272,8 +1272,23 @@ For a description of @var{name}, @var{usage}, @var{description}, and
 @var{notes}, see the table below.
 @end deftypefun
 
-Parameters common to both @code{mu_create_help_option} and
-@code{mu_format_help}:
+@deftypefun {char *} mu_format_help_string(const char *@var{name}, @
+  const char *@var{usage}, const char *@var{description}, @
+  const char *@var{notes}, const MU_OPT *@var{options}, @
+  unsigned short @var{goal}, unsigned short @var{width})
+This function is like @code{mu_format_help} (see above), except that it
+returns the usage message rather than printing it. If an error occurs,
+@code{NULL} will be returned. If the returned string is not @code{NULL},
+it will by dynamically allocated and must be freed when you are done
+with it (@pxref{Freeing after Malloc,,, libc}).
+
+Unlike @code{mu_format_help}, @code{mu_format_help_string} is unable to
+determine the @var{goal} and @var{width} to use, so you must specify
+these parameters yourself. @xref{Formatting Text} for the meanings of
+@var{goal} and @var{width}.
+@end deftypefun
+
+Parameters common to all the functions described above:
 
 @table @var
 @item name

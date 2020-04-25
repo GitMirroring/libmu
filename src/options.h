@@ -137,5 +137,8 @@ void mu_create_help_option(MU_OPT *, const char *, const char *,
 			   const char *, const char *, int);
 int mu_format_help(FILE *, const char *, const char *,
 		   const char *, const char *, const MU_OPT *);
+char *mu_format_help_string(const char *, const char *, const char *,
+			    const char *, const MU_OPT *,
+			    unsigned short, unsigned short);
 
 #endif /* !_MU_OPTIONS_H */

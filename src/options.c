@@ -73,7 +73,22 @@ typedef union opt_arg {
   DIR *arg_directory;
 } OPT_ARG;
 
-/* This is for formatting the usage message. */
+/* A callback to pass to format_help_internal(). It should return zero
+   on success or nonzero on error, in which case `errno' should be set
+   to indicate the error. */
+typedef int FORMAT_HELP_CALLBACK(void *, unsigned short,
+				 unsigned short, unsigned short *,
+				 unsigned short, unsigned short,
+				 const char *, ...);
+
+/* A list of strings. */
+struct string_list {
+  char *str;
+  struct string_list *next;
+};
+
+/* This is for formatting the usage message with
+   help_option_callback(). */
 struct help_callback_data {
   const char *prog_name, *usage, *desc, *notes;
   MU_OPT *options;
@@ -99,7 +114,15 @@ static const char *get_arg_help(const MU_OPT *);
 static size_t get_min_indent(const MU_OPT *, int, ...);
 static int free_opt_arg(const char *, const MU_OPT *);
 static int free_opt_args(const char *, const MU_OPT *);
-static int format_help_callback(void *, char *);
+static int format_help_internal(const char *, const char *,
+				const char *, const char *,
+				const MU_OPT *,
+				FORMAT_HELP_CALLBACK, void *,
+				unsigned short, unsigned short);
+static FORMAT_HELP_CALLBACK format_help_str_callback;
+static void free_string_list(struct string_list *,
+			     struct string_list *);
+static int help_option_callback(void *, char *);
 
 /* Shift arguments while keeping argv[0] in place. */
 void mu_shift_args(int *argc, char ***argv, int amount) {
@@ -386,7 +409,7 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
   if (flags & MU_HELP_LONG)
     opt->long_opt	= "help";
   opt->has_arg		= MU_OPT_NONE;
-  opt->callback_none	= format_help_callback;
+  opt->callback_none	= help_option_callback;
   opt->cb_data		= data;
   opt->cb_data_destructor = free;
   opt->help		= "print this help and exit";
@@ -400,9 +423,7 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
 int mu_format_help(FILE *file, const char *prog_name, const char *usage,
 		   const char *desc, const char *notes,
 		   const MU_OPT *options) {
-  unsigned short goal, width, indent, offset, max_indent, cur_col = 0;
-  int long_required_arg, short_opts;
-  const MU_OPT *opt;
+  unsigned short goal, width;
   char *columns_str;
   int columns;
 #ifdef TIOCGWINSZ
@@ -440,205 +461,74 @@ int mu_format_help(FILE *file, const char *prog_name, const char *usage,
     goal = USAGE_MAX_WIDTH;
 #endif
 
-  /* The amount we should indent beyond the indentation of the first
-     line for following lines. */
-  offset = 2;
+  /* Finally format the help message. */
+  return format_help_internal(prog_name, usage, desc, notes, options,
+			      /* We need the cast because the first
+				 argument of mu_format() is a 'FILE
+				 *', not a 'void *'. */
+			      (FORMAT_HELP_CALLBACK *)mu_format,
+			      file, goal, width);
+}
 
-  /* Give the help text at least 5/8 of the screen (so the options get
-     3/8). */
-  max_indent = (goal * 3) / 8;
-  /* This is possible for very small goals/widths. */
-  if (max_indent + offset >= width - 1) {
-    if (max_indent >= width)
-      max_indent = width - 1;
-    if (width - max_indent - 2 >= 0)
-      offset = width - max_indent - 2; /* Allow for a continuing '-' */
-    else {
-      offset = width - max_indent - 1;
-      /* Allow for a continuing '-' if there's room. */
-      if (max_indent > 0)
-	max_indent--;
-    }
+/*
+ * Format help output from `usage' and `options'. Returns the
+ * formatted help (a dynamically allocated string which must be freed)
+ * on success or NULL on error, in which case `errno' will be set to
+ * indicate the error.
+ */
+char *mu_format_help_string(const char *prog_name, const char *usage,
+			    const char *desc, const char *notes,
+			    const MU_OPT *options,
+			    unsigned short goal,
+			    unsigned short width) {
+  struct string_list *first, *last;
+  size_t size;
+  char *str;
+  int ret;
+
+  first = last = malloc(sizeof(*first));
+  if (!first)
+    return NULL;
+
+  /* Format the help message. */
+  ret = format_help_internal(prog_name, usage, desc, notes,
+			     options, format_help_str_callback,
+			     &last, goal, width);
+  if (ret) {
+    free_string_list(first, last);
+    return NULL;
   }
 
-  if (usage) {
-    if (!*usage)
-      /* I guess the user really wants no usage message? */
-      usage = NULL;
-  }
-  else if (!OPT_END(options))
-    usage = "[OPTION]...";
+  /* Get the size of the strings when concatenated. */
+  size = 0;
+  for (struct string_list *s = first; s != last; s = s->next)
+    size += strlen(s->str);
+  size++;			/* For '\0'. */
 
-  assert(prog_name);
-
-  if (mu_format(file, goal, width, &cur_col, 0, 0, "Usage: %s", prog_name) ||
-      (usage && mu_format(file, goal, width, &cur_col, 0, 0, " %s", usage)) ||
-      (desc && mu_format(file, goal, width, &cur_col, 0, 0, "\n%s", desc)) ||
-      mu_format(file, goal, width, &cur_col, 0, 0, "\n%s",
-	     OPT_END(options) ? "" : "\n"))
-    return 1;
-
-  /*
-   * Check whether there are long options with requried arguments that
-   * have equivalent short options and whether there are short options
-   * at all.
-   */
-  long_required_arg = short_opts = 0;
-  for (opt = options; !OPT_END(opt); opt++) {
-    if (opt->short_opt) {
-      short_opts = 1;
-      if (opt->long_opt && opt->has_arg == MU_OPT_REQUIRED) {
-	long_required_arg = 1;
-	break;
-      }
-    }
+  str = malloc(sizeof(*str) * size);
+  if (!str) {
+    free_string_list(first, last);
+    return NULL;
   }
 
-  /* Get the amount we should indent. */
-  indent = 0;
-  for (opt = options; !OPT_END(opt); opt++) {
-    unsigned short opt_len = get_min_indent(opt, 0, short_opts);
+  /* Concatenate all of the strings. */
+  str[0] = '\0';
+  while (first != last) {
+    struct string_list *old = first;
 
-    /* Don't count it if it's more than the maximum indent. */
-    if (opt_len > indent && opt_len <= max_indent)
-      indent = opt_len;
+    /* This assertion is fairly expensive, but assertions can be
+       turned off by defining NDEBUG, so I think we should keep it. */
+    assert(strlen(str) + strlen(first->str) < size);
+    strcat(str, first->str);
 
-    if (opt->arg_type == MU_OPT_SUBOPT) {
-      /* Don't forget the suboptions. */
-      for (const MU_OPT *subopt = opt->subopts;
-	   !SUBOPT_END(subopt); subopt++) {
-	opt_len = get_min_indent(subopt, 1);
-
-	/* Don't count it if it's more than the maximum indent. */
-	if (opt_len > indent && opt_len <= max_indent)
-	  indent = opt_len;
-      }
-    }
+    first = first->next;
+    free(old->str);
+    free(old);
   }
+  free(last);
 
-  /* The indent should be at least 4. */
-  if (indent < 4) {
-    indent = 4;
-    /* Unless, of course, it's greater than the maximum indent. */
-    if (indent > max_indent)
-      indent = max_indent;
-  }
-
-  if (long_required_arg &&
-      mu_format(file, goal, width, &cur_col, 0, 0,
-"Mandatory arguments to long options are mandatory for short options too.\n"))
-    return 1;
-
-  /* Print the help for each option. */
-  for (opt = options; !OPT_END(opt); opt++) {
-    const char *help =
-      opt->help ? opt->help : "TODO: add help for this option";
-
-    /* Use 0 for the goal and width when printing the options, because
-       we don't want to wrap these. */
-    if (opt->short_opt) {
-      if (mu_format(file, 0, 0, &cur_col, 0, 0, "  -%c", opt->short_opt))
-	return 1;
-    }
-    else if (short_opts) {
-      if (mu_format(file, 0, 0, &cur_col, 0, 0, "    "))
-	return 1;
-    }
-
-    if (opt->long_opt) {
-      if (mu_format(file, 0, 0, &cur_col, 0, 0, "%c --%s",
-		 opt->short_opt ? ',' : ' ', opt->long_opt))
-	return 1;
-    }
-
-    if (opt->has_arg) {
-      const char *arg_separator, *space, *open_bracket, *close_bracket;
-
-      if (opt->long_opt) {
-	arg_separator = "=";
-	space="";
-      }
-      else {
-	arg_separator = "";
-	space = " ";
-      }
-
-      if (opt->has_arg == MU_OPT_REQUIRED)
-	open_bracket = close_bracket = "";
-      else {
-	open_bracket = "[";
-	close_bracket = "]";
-      }
-
-      /* Print the argument (e.g. "FILE", "=[WxH]", etc.). */
-      if (mu_format(file, 0, 0, &cur_col, 0, 0, "%s%s%s%s%s",
-		 space, open_bracket, arg_separator,
-		 get_arg_help(opt), close_bracket))
-	return 1;
-    }
-
-    /* Put the help on a new line if there's no room on the current
-       line. */
-    if (get_min_indent(opt, 0, short_opts) > indent &&
-	mu_format(file, 0, 0, &cur_col, 0, 0, "\n"))
-      return 1;
-
-    if (mu_format(file, goal, width, &cur_col,
-	       indent, indent + offset, "%s\n", help))
-      return 1;
-  }
-
-  /* Print suboption help after regular options. */
-  for (opt = options; !OPT_END(opt); opt++) {
-    if (opt->arg_type == MU_OPT_SUBOPT) {
-      if (mu_format(file, goal, width, &cur_col, 0, 0,
-		    "\nSuboptions for ") ||
-	  (opt->short_opt &&
-	   mu_format(file, goal, width, &cur_col, 0, 0, "-%c%s",
-		     opt->short_opt, opt->long_opt ? ", " : "")) ||
-	  (opt->long_opt &&
-	   mu_format(file, goal, width, &cur_col, 0, 0,
-		     "--%s", opt->long_opt)) ||
-	  mu_format(file, goal, width, &cur_col, 0, 0, ":\n")) {
-	return 1;
-      }
-
-      for (const MU_OPT *subopt = opt->subopts;
-	   !SUBOPT_END(subopt); subopt++) {
-	const char *help = subopt->help ? subopt->help :
-	  "TODO: add help for this suboption";
-
-	/* Use 0 for the goal and width when printing the suboption
-	   names, because we don't want to wrap these. */
-	if (mu_format(file, 0, 0, &cur_col, 0, 0, "  %s",
-		      subopt->subopt_name))
-	  return 1;
-
-	if (subopt->has_arg &&
-	    /* Print the argument to the suboption. */
-	    mu_format(file, 0, 0, &cur_col, 0, 0,
-		      (subopt->has_arg == MU_OPT_REQUIRED) ?
-		      "=%s" : "[=%s]", get_arg_help(subopt))) {
-	  return 1;
-	}
-
-	/* Put the help on a new line if there's no room on the current
-	   line. */
-	if (get_min_indent(subopt, 1) > indent &&
-	    mu_format(file, 0, 0, &cur_col, 0, 0, "\n"))
-	  return 1;
-
-	if (mu_format(file, goal, width, &cur_col,
-		      indent, indent + offset, "%s\n", help))
-	  return 1;
-      }
-    }
-  }
-
-  if (notes && mu_format(file, goal, width, &cur_col, 0, 0, "\n%s\n", notes))
-    return 1;
-
-  return 0;
+  /* Return the result. */
+  return str;
 }
 
 /***************************\
@@ -1464,10 +1354,273 @@ static int free_opt_args(const char *prog_name, const MU_OPT *options) {
 }
 
 /*
+ * Format help output from `usage' and `options', using `format' to
+ * format the message. `data' will be passed to `format' as the first
+ * argument. Returns zero on success, nonzero on error in which case
+ * `errno' will be set to indicate the error.
+ */
+static int format_help_internal(const char *prog_name,
+				const char *usage, const char *desc,
+				const char *notes,
+				const MU_OPT *options,
+				FORMAT_HELP_CALLBACK format,
+				void *data, unsigned short goal,
+				unsigned short width) {
+  unsigned short indent, offset, max_indent, cur_col = 0;
+  int long_required_arg, short_opts;
+  const MU_OPT *opt;
+
+  /* The amount we should indent beyond the indentation of the first
+     line for following lines. */
+  offset = 2;
+
+  /* Give the help text at least 5/8 of the screen (so the options get
+     3/8). */
+  max_indent = (goal * 3) / 8;
+  /* This is possible for very small goals/widths. */
+  if (max_indent + offset >= width - 1) {
+    if (max_indent >= width)
+      max_indent = width - 1;
+    if (width - max_indent - 2 >= 0)
+      offset = width - max_indent - 2; /* Allow for a continuing '-' */
+    else {
+      offset = width - max_indent - 1;
+      /* Allow for a continuing '-' if there's room. */
+      if (max_indent > 0)
+	max_indent--;
+    }
+  }
+
+  if (usage) {
+    if (!*usage)
+      /* I guess the user really wants no usage message? */
+      usage = NULL;
+  }
+  else if (!OPT_END(options))
+    usage = "[OPTION]...";
+
+  assert(prog_name);
+
+  if (format(data, goal, width, &cur_col, 0, 0, "Usage: %s", prog_name) ||
+      (usage && format(data, goal, width, &cur_col, 0, 0, " %s", usage)) ||
+      (desc && format(data, goal, width, &cur_col, 0, 0, "\n%s", desc)) ||
+      format(data, goal, width, &cur_col, 0, 0, "\n%s",
+	     OPT_END(options) ? "" : "\n"))
+    return 1;
+
+  /*
+   * Check whether there are long options with requried arguments that
+   * have equivalent short options and whether there are short options
+   * at all.
+   */
+  long_required_arg = short_opts = 0;
+  for (opt = options; !OPT_END(opt); opt++) {
+    if (opt->short_opt) {
+      short_opts = 1;
+      if (opt->long_opt && opt->has_arg == MU_OPT_REQUIRED) {
+	long_required_arg = 1;
+	break;
+      }
+    }
+  }
+
+  /* Get the amount we should indent. */
+  indent = 0;
+  for (opt = options; !OPT_END(opt); opt++) {
+    unsigned short opt_len = get_min_indent(opt, 0, short_opts);
+
+    /* Don't count it if it's more than the maximum indent. */
+    if (opt_len > indent && opt_len <= max_indent)
+      indent = opt_len;
+
+    if (opt->arg_type == MU_OPT_SUBOPT) {
+      /* Don't forget the suboptions. */
+      for (const MU_OPT *subopt = opt->subopts;
+	   !SUBOPT_END(subopt); subopt++) {
+	opt_len = get_min_indent(subopt, 1);
+
+	/* Don't count it if it's more than the maximum indent. */
+	if (opt_len > indent && opt_len <= max_indent)
+	  indent = opt_len;
+      }
+    }
+  }
+
+  /* The indent should be at least 4. */
+  if (indent < 4) {
+    indent = 4;
+    /* Unless, of course, it's greater than the maximum indent. */
+    if (indent > max_indent)
+      indent = max_indent;
+  }
+
+  if (long_required_arg &&
+      format(data, goal, width, &cur_col, 0, 0,
+"Mandatory arguments to long options are mandatory for short options too.\n"))
+    return 1;
+
+  /* Print the help for each option. */
+  for (opt = options; !OPT_END(opt); opt++) {
+    const char *help =
+      opt->help ? opt->help : "TODO: add help for this option";
+
+    /* Use 0 for the goal and width when printing the options, because
+       we don't want to wrap these. */
+    if (opt->short_opt) {
+      if (format(data, 0, 0, &cur_col, 0, 0, "  -%c", opt->short_opt))
+	return 1;
+    }
+    else if (short_opts) {
+      if (format(data, 0, 0, &cur_col, 0, 0, "    "))
+	return 1;
+    }
+
+    if (opt->long_opt) {
+      if (format(data, 0, 0, &cur_col, 0, 0, "%c --%s",
+		 opt->short_opt ? ',' : ' ', opt->long_opt))
+	return 1;
+    }
+
+    if (opt->has_arg) {
+      const char *arg_separator, *space, *open_bracket, *close_bracket;
+
+      if (opt->long_opt) {
+	arg_separator = "=";
+	space="";
+      }
+      else {
+	arg_separator = "";
+	space = " ";
+      }
+
+      if (opt->has_arg == MU_OPT_REQUIRED)
+	open_bracket = close_bracket = "";
+      else {
+	open_bracket = "[";
+	close_bracket = "]";
+      }
+
+      /* Print the argument (e.g. "FILE", "=[WxH]", etc.). */
+      if (format(data, 0, 0, &cur_col, 0, 0, "%s%s%s%s%s",
+		 space, open_bracket, arg_separator,
+		 get_arg_help(opt), close_bracket))
+	return 1;
+    }
+
+    /* Put the help on a new line if there's no room on the current
+       line. */
+    if (get_min_indent(opt, 0, short_opts) > indent &&
+	format(data, 0, 0, &cur_col, 0, 0, "\n"))
+      return 1;
+
+    if (format(data, goal, width, &cur_col,
+	       indent, indent + offset, "%s\n", help))
+      return 1;
+  }
+
+  /* Print suboption help after regular options. */
+  for (opt = options; !OPT_END(opt); opt++) {
+    if (opt->arg_type == MU_OPT_SUBOPT) {
+      if (format(data, goal, width, &cur_col, 0, 0,
+		 "\nSuboptions for ") ||
+	  (opt->short_opt &&
+	   format(data, goal, width, &cur_col, 0, 0, "-%c%s",
+		  opt->short_opt, opt->long_opt ? ", " : "")) ||
+	  (opt->long_opt &&
+	   format(data, goal, width, &cur_col, 0, 0,
+		  "--%s", opt->long_opt)) ||
+	  format(data, goal, width, &cur_col, 0, 0, ":\n")) {
+	return 1;
+      }
+
+      for (const MU_OPT *subopt = opt->subopts;
+	   !SUBOPT_END(subopt); subopt++) {
+	const char *help = subopt->help ? subopt->help :
+	  "TODO: add help for this suboption";
+
+	/* Use 0 for the goal and width when printing the suboption
+	   names, because we don't want to wrap these. */
+	if (format(data, 0, 0, &cur_col, 0, 0, "  %s",
+		   subopt->subopt_name))
+	  return 1;
+
+	if (subopt->has_arg &&
+	    /* Print the argument to the suboption. */
+	    format(data, 0, 0, &cur_col, 0, 0,
+		   (subopt->has_arg == MU_OPT_REQUIRED) ?
+		   "=%s" : "[=%s]", get_arg_help(subopt))) {
+	  return 1;
+	}
+
+	/* Put the help on a new line if there's no room on the current
+	   line. */
+	if (get_min_indent(subopt, 1) > indent &&
+	    format(data, 0, 0, &cur_col, 0, 0, "\n"))
+	  return 1;
+
+	if (format(data, goal, width, &cur_col,
+		   indent, indent + offset, "%s\n", help))
+	  return 1;
+      }
+    }
+  }
+
+  if (notes && format(data, goal, width, &cur_col, 0, 0, "\n%s\n", notes))
+    return 1;
+
+  return 0;
+}
+
+/*
+ * Format a string and add the result to the string list pointed to by
+ * `data'. Returns zero on success or nonzero on error, in which case
+ * `errno' will be set to indicate the error.
+ */
+static int format_help_str_callback(void *data, unsigned short goal,
+				    unsigned short width,
+				    unsigned short *col,
+				    unsigned short indent,
+				    unsigned short subindent,
+				    const char *fmt, ...) {
+  struct string_list **list_ptr = data, *list = *list_ptr;
+  va_list ap;
+
+  va_start(ap, fmt);
+  list->str =
+    mu_vformat_string(goal, width, col, indent, subindent, fmt, ap);
+  va_end(ap);
+
+  if (!list->str)
+    return 1;
+
+  list->next = malloc(sizeof(*(list->next)));
+  list = list->next;
+  if (!list)
+    return 1;
+
+  *list_ptr = list;
+  return 0;
+}
+
+/*
+ * Free a list of strings.
+ */
+static void free_string_list(struct string_list *first,
+			     struct string_list *last) {
+  while (first != last) {
+    struct string_list *old = first;
+    first = first->next;
+    free(old->str);
+    free(old);
+  }
+  free(last);
+}
+
+/*
  * Format and print a help message to `stdout'. Does not return on
  * success.
  */
-static int format_help_callback(void *data, char *err) {
+static int help_option_callback(void *data, char *err) {
   struct help_callback_data *d = data;
 
   if (mu_format_help(stdout, d->prog_name, d->usage,
