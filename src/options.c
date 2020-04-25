@@ -76,7 +76,7 @@ typedef union opt_arg {
 /* This is for formatting the usage message. */
 struct help_callback_data {
   const char *prog_name, *usage, *desc, *notes;
-  const MU_OPT *options;
+  MU_OPT *options;
 };
 
 /*
@@ -1480,7 +1480,7 @@ static int format_help_callback(void *data, char *err) {
 
   /* We don't really need to do this since we're about to exit(), but
      it makes valgrind happy. */
-  free(d);
+  mu_free_opts(d->options);
 
   exit(0);
 }
