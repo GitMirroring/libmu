@@ -688,34 +688,26 @@ static size_t get_opts_len(const MU_OPT *opts) {
 static void init_opts(const char *prog_name,
 		      const MU_OPT *options, int subopts) {
   for (const MU_OPT *opt = options; !ANYOPT_END(opt, subopts); opt++) {
-    if (opt->long_opt && !*opt->long_opt) {
-      fprintf(stderr, "%s: \"\" is not a valid long option name\n",
-	      prog_name);
-      abort();
-    }
+    if (opt->long_opt && !*opt->long_opt)
+      mu_die(-1, "%s: \"\" is not a valid long option name\n",
+	     prog_name);
 
     /* Make sure there are no duplicates of this option. */
     for (const MU_OPT *check_opt = opt + 1;
 	 !ANYOPT_END(check_opt, subopts); check_opt++) {
       if (subopts) {
-	if (!strcmp(opt->subopt_name, check_opt->subopt_name)) {
-	  fprintf(stderr, "%s: duplicate suboption: '%s'\n",
-		  prog_name, opt->subopt_name);
-	  abort();
-	}
+	if (!strcmp(opt->subopt_name, check_opt->subopt_name))
+	  mu_die(-1, "%s: duplicate suboption: '%s'\n",
+		 prog_name, opt->subopt_name);
       }
       else {
-	if (opt->short_opt && opt->short_opt == check_opt->short_opt) {
-	  fprintf(stderr, "%s: duplicate option: '-%c'\n",
-		  prog_name, opt->short_opt);
-	  abort();
-	}
+	if (opt->short_opt && opt->short_opt == check_opt->short_opt)
+	  mu_die(-1, "%s: duplicate option: '-%c'\n",
+		 prog_name, opt->short_opt);
 	if (opt->long_opt && check_opt->long_opt &&
-	    !strcmp(opt->long_opt, check_opt->long_opt)) {
-	  fprintf(stderr, "%s: duplicate option: '--%s'\n",
-		  prog_name, opt->long_opt);
-	  abort();
-	}
+	    !strcmp(opt->long_opt, check_opt->long_opt))
+	  mu_die(-1, "%s: duplicate option: '--%s'\n",
+		 prog_name, opt->long_opt);
       }
     }
 
@@ -748,17 +740,14 @@ static void init_opts(const char *prog_name,
 	  arg->arg_directory = opt->dir_default;
 	  break;
 	case MU_OPT_SUBOPT:
-	  if (subopts) {
-	    fprintf(stderr, "%s: cannot have subsuboptions\n", prog_name);
-	    abort();
-	  }
+	  if (subopts)
+	    mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
 	  else
 	    init_opts(prog_name, opt->subopts, 1);
 	  break;
 	default:
-	  fprintf(stderr, "%s: invalid option type (type code %u)\n",
-		  prog_name, opt->arg_type);
-	  abort();
+	  mu_die(-1, "%s: invalid option type (type code %u)\n",
+		 prog_name, opt->arg_type);
 	}
       }
 
@@ -1137,10 +1126,8 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
       break;
 
     case MU_OPT_SUBOPT:
-      if (opt_type == OPT_TYPE_SUBOPT) {
-	fprintf(stderr, "%s: cannot have subsuboptions\n", prog_name);
-	abort();
-      }
+      if (opt_type == OPT_TYPE_SUBOPT)
+	mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
 
       ret = mu_parse_subopts(prog_name, argstr, opt->subopts);
       if (ret)
@@ -1149,9 +1136,8 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
       break;
 
     default:
-      fprintf(stderr, "%s: invalid option type (type code %u)\n",
-	      prog_name, opt->arg_type);
-      abort();
+      mu_die(-1, "%s: invalid option type (type code %u)\n",
+	     prog_name, opt->arg_type);
     }
   }
 
@@ -1210,9 +1196,8 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
 	cb_ret = 0;	    /* Suboptions have there own callbacks. */
 	break;
       default:
-	fprintf(stderr, "%s: invalid option type (type code %u)\n",
-		prog_name, opt->arg_type);
-	abort();
+	mu_die(-1, "%s: invalid option type (type code %u)\n",
+	       prog_name, opt->arg_type);
       }
     }
 
@@ -1346,8 +1331,7 @@ static const char *get_arg_help(const MU_OPT *opt) {
   case MU_OPT_SUBOPT:
     return "SUBOPTS";
   default:
-    fprintf(stderr, "Invalid option type (type code %u)\n", opt->arg_type);
-    abort();
+    mu_die(-1, "Invalid option type (type code %u)\n", opt->arg_type);
   }
 }
 
@@ -1449,9 +1433,8 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
     break;
 
   default:
-    fprintf(stderr, "%s: invalid option type (type code %u)\n",
-	    prog_name, opt->arg_type);
-    abort();
+    mu_die(-1, "%s: invalid option type (type code %u)\n",
+	   prog_name, opt->arg_type);
   }
 
   if (opt->arg_type != MU_OPT_SUBOPT && opt->argstr)
