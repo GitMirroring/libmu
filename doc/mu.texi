@@ -1802,9 +1802,16 @@ they terminate the program on error. @xref{Formatting Text}.
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, @
   const MU_OPT *@var{options})
-
 Format a help message for @var{options}, printing it to
 @var{stream}. @xref{Formatting Help}.
+@end deftypefun
+
+@deftypefun {char *} mu_xformat_help_string (const char *@var{name}, @
+  const char *@var{usage}, const char *@var{description}, @
+  const char *@var{notes}, const MU_OPT *@var{options}, @
+  unsigned short @var{goal}, unsigned short @var{width})
+Format a help message for @var{options}, returning it as a dynamically
+allocated string. @xref{Formatting Help}.
 @end deftypefun
 
 @deftypefun size_t mu_xconcat_opts (MU_OPT **@var{res}, @

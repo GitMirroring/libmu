@@ -251,6 +251,18 @@ void _MU_SAFE_DECL(mu_xformat_help,
     SAFE_DIE_NOARGS("cannot print help message");
 }
 
+char *_MU_SAFE_DECL(mu_xformat_help_string,
+		    const char *prog_name, const char *usage,
+		    const char *desc, const char *notes,
+		    const MU_OPT *options,
+		    unsigned short goal, unsigned short width) {
+  char *str = mu_format_help_string(prog_name, usage, desc, notes,
+				    options, goal, width);
+  if (!str)
+    SAFE_DIE_NOARGS("cannot format help message");
+  return str;
+}
+
 size_t _MU_SAFE_DECL(mu_xconcat_opts,
 		     MU_OPT **res, const MU_OPT *a,
 		     const MU_OPT *b, size_t extra) {

@@ -63,17 +63,18 @@
 #define mu_xasprintf(strp, ...)	_MU_SAFE_DEF(mu_xasprintf, strp, __VA_ARGS__)
 #define mu_xvasprintf(strp, fmt, ap)		\
   _MU_SAFE_DEF(mu_xvasprintf, strp, fmt, ap)
-#define mu_xformat(stream, width, col, indent, subindent, ...)		\
-  _MU_SAFE_DEF(mu_xformat, stream, width, col, indent, subindent, __VA_ARGS__)
-#define mu_xformat_string(width, col, indent, subindent, ...)		\
-  _MU_SAFE_DEF(mu_xformat, width, col, indent, subindent, __VA_ARGS__)
-#define mu_xvformat(stream, width, col, indent, subindent, fmt, ap)	\
-  _MU_SAFE_DEF(mu_xvformat, stream, width, col, indent, subindent, fmt, ap)
-#define mu_xvformat_string(width, col, indent, subindent, fmt, ap)	\
-  _MU_SAFE_DEF(mu_xvformat_string, width, col, indent, subindent, fmt, ap)
-#define mu_xformat_help(stream, prog_name, usage, desc, notes, options)	\
-  _MU_SAFE_DEF(mu_xformat_help, stream, prog_name,			\
-	       usage_desc, notes, options)
+#define mu_xformat(s, w, c, i, si, ...)			\
+  _MU_SAFE_DEF(mu_xformat, s, w, c, i, si, __VA_ARGS__)
+#define mu_xformat_string(w, c, i, s, ...)		\
+  _MU_SAFE_DEF(mu_xformat, w, c, i, s, __VA_ARGS__)
+#define mu_xvformat(s, w, c, i, si, f, a)		\
+  _MU_SAFE_DEF(mu_xvformat, s, w, c, i, si, f, a)
+#define mu_xvformat_string(w, c, i, s, f, a)		\
+  _MU_SAFE_DEF(mu_xvformat_string, w, c, i, s, f, a)
+#define mu_xformat_help(s, n, u, d, nt, o)		\
+  _MU_SAFE_DEF(mu_xformat_help, s, n, u, d, nt, o)
+#define mu_xformat_help_string(n, u, d, nt, o, g, w)		\
+  _MU_SAFE_DEF(mu_xformat_help_string, n, u, d, nt, o, g, w)
 #define mu_xconcat_opts(res, a, b, extra)		\
   _MU_SAFE_DEF(mu_xconcat_opts, res, a, b, extra)
 
@@ -115,6 +116,10 @@ char *_MU_SAFE_DECL(mu_xvformat_string,
 void _MU_SAFE_DECL(mu_xformat_help,
 		   FILE *, const char *, const char *,
 		   const char *, const char *, const MU_OPT *);
+char *_MU_SAFE_DECL(mu_xformat_help_string,
+		    const char *, const char *, const char *,
+		    const char *, const MU_OPT *,
+		    unsigned short, unsigned short);
 size_t _MU_SAFE_DECL(mu_xconcat_opts,
 		     MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
 
