@@ -71,7 +71,7 @@ Documentation License'' (@pxref{GNU Free Documentation License}).
 
 @menu
 * Introduction::                An introduction to Mu.
-* Parsing Options::             Parsing command line options with Mu.
+* Parsing Options and Environment::  Parsing command line options with Mu.
 * Formatting Text::             Making text look nice.
 * Safety Functions::            Functions which terminate the program on error.
 * Compatibility Functions::     Providing extensions on systems that don't.
@@ -79,7 +79,7 @@ Documentation License'' (@pxref{GNU Free Documentation License}).
 Appendices
 
 * GNU General Public License::  Distribution is allowed under this license@dots{}
-* GNU Free Documentation License:: @dots{}or this one.
+* GNU Free Documentation License::  @dots{}or this one.
 * Concept Index::               Index of concepts described in this manual.
 * Function Index::              Index of exported functions and macros.
 * Type Index::                  Index of types defined by this library.
@@ -177,8 +177,8 @@ to Report Bugs Effectively}}
 You can also send bug reports for the manual itself to
 @email{AsDaGo@@posteo.net}.
 
-@node Parsing Options
-@chapter Parsing Options
+@node Parsing Options and Environment
+@chapter Parsing Options and Environment
 @cindex options, command line, parsing
 @cindex command line options, parsing
 @cindex parsing command line options
@@ -189,6 +189,9 @@ by a letter, e.g., @option{-s}) and long options (two dashes followed by
 a multi-letter word, e.g., @option{--long}). Long options may also be
 specified with a single @samp{-} as long as the flag
 @code{MU_OPT_PERMUTE} is not set (@pxref{Option Parsing Flags}).
+
+Despite its name, @code{mu_parse_opts} also supports parsing the
+environment. @xref{Parsing the Environment} for more information.
 
 @cindex designated initializers
 @cindex initializers, designated
@@ -242,13 +245,22 @@ If you would like to use option parsing features, include
 @file{mu/options.h}.
 
 @deftypefun int mu_parse_opts (int @var{argc}, char **@var{argv}, @
-  MU_OPT *@var{options}, int @var{flags}[, int *@var{stop_parsing}])
+  char **@var{environment} MU_OPT *@var{options}, @
+  int @var{flags}[, MU_OPT_DATA *@var{data}])
 This is the main option parsing function. @var{argv} is the list of
 arguments to be parsed. @code{@var{argv}[0]} should be the name the
 program was invoked as, and the rest of @var{argv} should be the
 arguments given on the command line. @var{argc} is the length of
 @var{argv}. Normally, @var{argc} and @var{argv} should be used directly
 from @code{main}.
+
+@var{mu_parse_opts} also supports parsing environment variables through
+the @code{env_var} field of the option structure (@pxref{Option
+Structure}). @var{environment} is a list of environment variables, with
+the same structure as the external @code{environ} variable
+(@pxref{Environment Access,,, libc}). If @var{environment} is
+@code{NULL}, the program environment (i.e., the external @code{environ}
+variable) will be used instead. @var{environment} is never modified.
 
 This function parses all arguments at once, and should only be called
 once unless you care about the order in which you receive options and
@@ -260,16 +272,27 @@ arguments (@pxref{Ordered Option Parsing}).
 @var{flags} is a bitmask of flags that effect how options are parsed
 (@pxref{Option Parsing Flags}).
 
-The @var{stop_parsing} parameter is only used if @code{MU_OPT_CONTINUE}
-is passed in @var{flags}. Otherwise, @var{stop_parsing} may be
-omitted. @xref{Ordered Option Parsing} for more information on how to
-use @var{stop_parsing}.
+The @var{data} parameter is only used if @code{MU_OPT_CONTINUE} is
+passed in @var{flags}. Otherwise, @var{data} may be
+omitted. @xref{Ordered Option Parsing} and the definition of the
+@code{MU_OPT_DATA} type below for more information.
 
 If you want to use @code{mu_parse_opts} in a function which parses some
 options, but then leaves the rest for the caller to parse, consider
 using the @code{MU_OPT_ALLOW_INVALID} flag (@pxref{Option Parsing
 Flags}).
 @end deftypefun
+
+@deftp {Data Type} MU_OPT_DATA
+This is an opaque data type. You should pass a pointer to an instance of
+this type as the @var{data} argument to @code{mu_parse_opts} (see
+above). However, you need only pass the @var{data} parameter when
+@code{MU_OPT_CONTINUE} is passed in the @var{flags} parameter.
+
+This structure is used to hold persistent data across calls to
+@code{mu_parse_opts} when it is being called multiple times
+(@pxref{Ordered Option Parsing}).
+@end deftp
 
 @deftypefun void mu_shift_args @
   (int *@var{p_argc}, char ***@var{p_argv}, int @var{amount})
@@ -324,6 +347,7 @@ though it were empty. @var{a} and @var{b} are also allowed to both be
 * Option Arguments::            Arguments to options.
 * Option Callbacks::            Functions to be called when an option is found.
 * Parsing Suboptions::          Parsing options within options.
+* Parsing the Environment::     Parsing environment variables.
 * Freeing Options::             How and when to free option data.
 * Option Parsing Flags::        Flags to pass to @code{mu_parse_opts}.
 * Ordered Option Parsing::      If you care about the order in which you
@@ -340,9 +364,10 @@ though it were empty. @var{a} and @var{b} are also allowed to both be
 @deftp {Data Type} MU_OPT
 This structure specifies a single option, the arguments the option
 takes, and the actions to perform when the option is found. If the
-@code{short_opt} field is @samp{\0} and the @code{long_opt} field is
-@code{NULL}, when passed to @code{mu_parse_opts} that will indicate that
-this is the end of the options list (@pxref{Parsing Options}).  Or, when
+@code{short_opt} field is @samp{\0}, the @code{long_opt} field is
+@code{NULL}, and the @code{env_var} field is also @code{NULL}, when
+passed to @code{mu_parse_opts} that will indicate that this is the end
+of the options list (@pxref{Parsing Options and Environment}).  Or, when
 passed to @code{mu_create_help_option}, it will indicate that this is
 the place to insert the help option (@pxref{Formatting Help}).
 
@@ -362,14 +387,30 @@ This field must not be used in suboptions (@pxref{Parsing Suboptions}).
 
 @item const char *long_opt
 This is the long option string (without leading dashes), or @code{NULL}
-if this option does not have a short option equivalent. The string must
-not contain the @samp{=} character, because that is used for passing
-arguments.
+if this option does not have a short option equivalent. @code{long_opt}
+must not contain the @samp{=} character, because that is used for
+passing arguments.
 
 This field must not be used in suboptions (@pxref{Parsing Suboptions}).
 
 When matching against @code{long_opt}, abbreviation is allowed as long
 as it is unambiguous.
+
+@item const char *env_var
+This is the name of an environment variable. Environment variables act
+exactly like options, except that they are passed in the environment
+rather than on the command line. Like @code{long_opt}, @code{env_var}
+must not contain the @samp{=} character, because that is used for
+indicating the value of an environment variable.
+
+This field must not be used in suboptions (@pxref{Parsing Suboptions}).
+
+Unlike @code{long_opt} (above) and @code{subopt_name} (below),
+abbreviation is @strong{not} allowed.
+
+@xref{Parsing the Environment} for more information about parsing the
+environment with @code{mu_parse_opts} and @ref{Environment Variables,,,
+libc} for more information on environment variables in general.
 
 @item const char *subopt_name
 This is the name of the suboption. Like @code{long_opt}, it may not
@@ -909,9 +950,10 @@ arguments. You can do this through the @code{subopts} field of the
 @code{MU_OPT} structure. The @code{subopts} field is a list of
 @code{MU_OPT}s, terminated by a suboption with the @code{subopt_name}
 field equal to @code{NULL}. Suboptions are in every way like regular
-options, except that they may not have suboptions of their own, and they
+options, except that they may not have suboptions of their own, they
 must use the @code{subopt_name} field instead of @code{short_opt} or
-@code{long_opt}. @xref{Option Structure}.
+@code{long_opt}, and they may not use the @code{env_var} field (although
+environment variables may have suboptions). @xref{Option Structure}.
 
 Suboptions are specified as a comma-separated list, with @samp{=} used
 to specify arguments. The commas must not contain spaces around them,
@@ -981,6 +1023,88 @@ $ ./subopts --help
 @print{}   req=STRING    a suboption taking a required argument
 @end smallexample
 
+@node Parsing the Environment
+@section Parsing the Environment
+@cindex environment, parsing
+@cindex parsing environment
+
+In addition to parsing options, @code{mu_parse_opts} supports parsing
+environment variables as well. The way that environment variables are
+specified is nearly identical to the way long options are specified,
+except that you must use the @code{env_var} field instead of the
+@code{long_opt} field (@pxref{Option Structure}).
+
+Unlike options, environment variables are parsed in the
+@var{environment} argument to @code{mu_parse_opts}, rather than in
+@var{argv} (@pxref{Parsing Options and Environment}). And unlike long
+options and suboptions, environment variables may @strong{not} be
+abbreviated. And whereas an invalid @emph{option} will cause an error,
+an invalid @emph{environment variable} will be ignored.
+
+Environment variables and long/short options may be specified in the
+same option. If this is the case, the command line option(s) will take
+precedence over the environment variable, i.e., the environment
+variables will be parsed first, and the command line options will be
+parsed last.
+
+Another thing to note is that if you have an environment variable with a
+@code{has_arg} value of @code{MU_OPT_NONE}, then if that environment
+variable is encountered, and it has a value other than the empty string,
+that will cause an error. This is not very user-friendly behavior, and
+you might consider using a @code{has_arg} of @code{MU_OPT_OPTIONAL} and
+an @code{arg_type} of @code{MU_OPT_BOOL}. Then, if the environment
+variable has no value, you can default to true. This is more
+user-friendly, because things like @code{@env{ENV_VAR}=yes} or
+@code{@env{ENV_VAR}=no} will do what is expected (assuming your
+environment variable is called @env{ENV_VAR}).
+
+Traditionally, environment variable names are in ALL CAPS.
+
+Here is an example of how environment variables can be parsed:
+
+@cindex environment variable parsing example
+@cindex variable, environment, parsing example
+@cindex example, environment variable parsing
+@smallexample
+@verbatiminclude examples/environ.c
+@end smallexample
+
+And here is the output of the above program (note, the @env{COLUMNS}
+environment variable is set to 65 so that the help message will look
+good in this manual):
+
+@cindex environment variable parsing example, output
+@cindex variable, environment, parsing example, output
+@cindex example, environment variable parsing, output
+@smallexample
+$ COLUMNS=65
+$ export COLUMNS
+$ AN_ENV_VAR=foo ANOTHER_ENV_VAR=bar \
+> ./environ --an-option=baz --another-option=qux
+@print{} Found an option/environment variable 'another env var' with an argument 'bar'
+@print{} Found an option/environment variable 'an option' with an argument 'foo'
+@print{} Found an option/environment variable 'an option' with an argument 'baz'
+@print{} Found an option/environment variable 'another option' with an argument 'qux'
+$ ./environ --help
+@print{} Usage: ./environ [OPTION]...
+@print{} Parse options and environment variables.
+@print{}
+@print{}   -a, --an-option[=STRING]
+@print{}               an option with an equivalent environment variable
+@print{}   -b, --another-option[=STRING]
+@print{}               an option without an equivalent environment
+@print{}                 variable
+@print{}   -h, --help  print this help and exit
+@print{}
+@print{} ENVIRONMENT
+@print{}
+@print{}   AN_ENV_VAR[=STRING]
+@print{}               an option with an equivalent environment variable
+@print{}   ANOTHER_ENV_VAR[=STRING]
+@print{}               an environment variable without an equivalent
+@print{}                 option
+@end smallexample
+
 @node Freeing Options
 @section Freeing Options
 @cindex options, freeing
@@ -1033,7 +1157,7 @@ shouldn't normally call @code{mu_free_opts} more than once in a row.
 
 There are several flags which affect option parsing in different
 ways. These flags are passed in the @var{flags} parameter to
-@code{mu_parse_opts} (@pxref{Parsing Options}).
+@code{mu_parse_opts} (@pxref{Parsing Options and Environment}).
 
 @defvr Constant MU_OPT_PERMUTE
 This flag indicates that @code{mu_parse_opts} should rearrange
@@ -1102,9 +1226,9 @@ This flag should be used if you are going to call @code{mu_parse_opts}
 more than once. @xref{Ordered Option Parsing} for more information on
 how to use this flag correctly.
 
-If this flag is passed, you must supply the @var{stop_parsing} parameter
-to @code{mu_parse_opts} (although it may be @code{NULL}). @xref{Ordered
-Option Parsing} and @ref{Parsing Options}.
+If this flag is passed, you must supply the @var{data} parameter to
+@code{mu_parse_opts}, and it may not be @code{NULL}. @xref{Ordered
+Option Parsing} and @ref{Parsing Options and Environment}.
 @end defvr
 
 @defvr Constant MU_OPT_ALLOW_INVALID
@@ -1121,7 +1245,8 @@ with. @code{mu_create_help_option} has no way of knowing what options
 will be parsed in the future. So if you are writing a function like that
 described above, you may wish instead to make your function take a list
 of options as a parameter, and then concatenate those with some standard
-ones using @code{mu_concat_opts} (@pxref{Parsing Options}).
+ones using @code{mu_concat_opts} (@pxref{Parsing Options and
+Environment}).
 @end defvr
 
 @node Ordered Option Parsing
@@ -1149,12 +1274,15 @@ unless you pass the @code{MU_OPT_CONTINUE} flag. Since you are using the
 using @code{mu_free_opts} (@pxref{Freeing Options}).
 
 When you use the @code{MU_OPT_CONTINUE} flag, you must supply the
-@var{stop_parsing} parameter to @code{mu_parse_opts}. @var{stop_parsing}
-is a pointer to an integer which will be set to @code{1} when @samp{--}
-is found. The value @var{stop_parsing} points to should be initialized
-to @code{0}. If you pass @var{stop_parsing} as @code{NULL}, option
-parsing @strong{will not} stop at @samp{--}. This is highly
-unrecommended, as it will confuse your users.
+@var{data} parameter to @code{mu_parse_opts}. The structure that
+@var{data} points to should be initialized to all zeros. You can
+accomplish this by initializing it as @code{@{ 0 @}}, or using
+@code{memset} if you prefer. You may not pass @code{NULL} for
+@var{data}.
+
+All the environment variables will be parsed on the first call of
+@code{mu_parse_opts}. They will not be parsed again in subsequent
+calls. @xref{Parsing the Environment} for more information.
 
 Here is an example illustrating how to parse options and positional
 arguments while preserving the order:
@@ -1202,11 +1330,12 @@ automatically generating a usage message through the use of the
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, int @var{flags})
 This function inserts a help option at the first option in @var{options}
-that has a @code{short_opt} of @samp{\0} @emph{and} a @code{long_opt} of
-@code{NULL} (@pxref{Option Structure}). If the help option is found when
-parsing options, @code{mu_parse_opts} will print a help message to
-standard output and terminate the program with a zero status. The help
-message is formatted using @code{mu_format_help} (see below).
+that has a @code{short_opt} of @samp{\0}, a @code{long_opt} of
+@code{NULL}, @emph{and} a @code{env_var} of @code{NULL} (@pxref{Option
+Structure}). If the help option is found when parsing options,
+@code{mu_parse_opts} will print a help message to standard output and
+terminate the program with a zero status. The help message is formatted
+using @code{mu_format_help} (see below).
 
 Please note: this function should only be called on a list of regular
 options, not suboptions (@pxref{Parsing Suboptions}).
@@ -1246,8 +1375,8 @@ This function formats a help message, printing it to @var{stream}. If
 you'd like to automatically create a help option that does this, see
 @code{mu_create_help_option} above. You might also want to call this
 function manually, for example, if your program receives no arguments or
-if @code{mu_parse_opts} returns an error code (@pxref{Parsing Options}
-and @ref{Option Parsing Errors}).
+if @code{mu_parse_opts} returns an error code (@pxref{Parsing Options
+and Environment} and @ref{Option Parsing Errors}).
 
 None of the strings passed to this function should contain newlines
 unless you want to explicitly insert a line break there. This also
@@ -1818,7 +1947,7 @@ allocated string. @xref{Formatting Help}.
   const MU_OPT *@var{a}, const MU_OPT *@var{b}, size_t @var{extra})
 Concatenate option lists @var{a} and @var{b}, returning the result in
 @code{*@var{res}}. Returns the length of
-@code{*@var{res}}. @xref{Parsing Options}.
+@code{*@var{res}}. @xref{Parsing Options and Environment}.
 @end deftypefun
 
 @node Compatibility Functions

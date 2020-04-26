@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
                         "Parse suboptions.", NULL, MU_HELP_BOTH);
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
+  ret = mu_parse_opts(argc, argv, NULL, options, MU_OPT_PERMUTE);
   if (MU_OPT_ERR(ret))
     return 1;
 

@@ -24,6 +24,7 @@ EXAMPLES = examples/option-callback.c \
 	   examples/option-ordered.c \
 	   examples/option-help.c \
 	   examples/subopts.c \
+	   examples/environ.c \
 	   examples/format.c
 
 info_TEXINFOS = mu.texi

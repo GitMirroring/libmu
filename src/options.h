@@ -71,6 +71,11 @@ enum MU_OPT_ARG_TYPE {
   MU_OPT_SUBOPT
 };
 
+/* An opaque data structure to pass to mu_parse_opts(). */
+typedef struct _mu_opt_data {
+  char stop_parsing, skip_env;
+} MU_OPT_DATA;
+
 typedef struct _mu_opt {
   enum MU_OPT_HAS_ARG has_arg; /* Whether the option has an argument */
   enum MU_OPT_ARG_TYPE arg_type; /* The type of the argument */
@@ -80,6 +85,8 @@ typedef struct _mu_opt {
     struct {
       char short_opt;		/* The short option (if any) */
       const char *long_opt;	/* The long option (if any) */
+      const char *env_var;	/* The equivalent environment variable
+				   (if any) */
     };
     const char *subopt_name;	/* The suboption name (if any) */
   };
@@ -128,7 +135,7 @@ typedef struct _mu_opt {
   const char *help;	/* Description of the option */
 } MU_OPT;
 
-int mu_parse_opts(int, char **, MU_OPT *, int, ...);
+int mu_parse_opts(int, char **, char **, MU_OPT *, int, ...);
 int mu_parse_subopts(const char *, char *, MU_OPT *);
 void mu_shift_args(int *, char ***, int);
 void mu_free_opts(MU_OPT *);

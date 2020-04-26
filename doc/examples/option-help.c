@@ -59,7 +59,7 @@ int main(int argc, char **argv) {
                         DESCRIPTION, NOTES, MU_HELP_BOTH);
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, options,
+  ret = mu_parse_opts(argc, argv, NULL, options,
                       MU_OPT_BUNDLE | MU_OPT_PERMUTE);
   if (MU_OPT_ERR(ret)) {
     /* Error! If the error was an option parsing error, print a

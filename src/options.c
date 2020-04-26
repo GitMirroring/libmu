@@ -44,12 +44,17 @@
 #include "error.h"
 #include "options.h"
 
-#define OPT_END(opt)	((opt)->short_opt == '\0' && (opt)->long_opt == NULL)
+extern char **environ;
+
+#define OPT_END(opt)					\
+  ((opt)->short_opt == '\0' &&				\
+   (opt)->long_opt == NULL && (opt)->env_var == NULL)
 #define SUBOPT_END(opt) ((opt)->subopt_name == NULL)
 #define ANYOPT_END(opt, is_subopt)			\
   ((is_subopt) ? SUBOPT_END(opt) : OPT_END(opt))
 
-/* The argument separator for long options and suboptions with. */
+/* The argument separator for long options, suboptions, and
+   environment variables. */
 #define ARG_SEPARATOR '='
 /* The separator for suboptions. */
 #define SUBOPT_SEPARATOR ','
@@ -62,7 +67,8 @@
 #define USAGE_DEFAULT_WIDTH	USAGE_MAX_WIDTH
 
 /* Types to pass to handle_option(). */
-enum opt_type { OPT_TYPE_SHORT, OPT_TYPE_LONG, OPT_TYPE_SUBOPT };
+enum opt_type
+  { OPT_TYPE_SHORT, OPT_TYPE_LONG, OPT_TYPE_ENV, OPT_TYPE_SUBOPT };
 
 typedef union opt_arg {
   int arg_bool;
@@ -105,13 +111,15 @@ static int parse_short_opt(const char *, char *,
 			   char *, const MU_OPT *, int);
 static int parse_long_opt(const char *, const char *,
 			  char *, const MU_OPT *, int);
+static int parse_env_var(const char *, const char *,
+			 const MU_OPT *, int);
 static int handle_option(const char *, enum opt_type,
 			 const MU_OPT *, char *, ...);
 static unsigned find_unambiguously(unsigned **, const MU_OPT *,
 				   const char *, int);
 static int index_sort(const void *, const void *);
 static const char *get_arg_help(const MU_OPT *);
-static size_t get_min_indent(const MU_OPT *, int, ...);
+static size_t get_min_indent(const MU_OPT *, enum opt_type, int);
 static int free_opt_arg(const char *, const MU_OPT *);
 static int free_opt_args(const char *, const MU_OPT *);
 static int format_help_internal(const char *, const char *,
@@ -119,6 +127,11 @@ static int format_help_internal(const char *, const char *,
 				const MU_OPT *,
 				FORMAT_HELP_CALLBACK, void *,
 				unsigned short, unsigned short);
+static int format_opt_help(const MU_OPT *, enum opt_type, int,
+			   FORMAT_HELP_CALLBACK, void *,
+			   unsigned short, unsigned short,
+			   unsigned short *, unsigned short,
+			   unsigned short, unsigned short);
 static FORMAT_HELP_CALLBACK format_help_str_callback;
 static void free_string_list(struct string_list *,
 			     struct string_list *);
@@ -141,25 +154,36 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
  * non-option argument and '*argv' will be left alone. If
  * `MU_OPT_CONTINUE' is passed in `flags', an additional argument
  * specifies a pointer to an integer which tells us whether we should
- * stop parsing options (should be initialized to 0). Returns the
- * number of arguments parsed (options and arguments to those
- * options). on success. You should pass this value to
+ * stop parsing options (should be initialized to 0).
+ *
+ * `env' is the environment used for parsing environment variables. If
+ * it is passed as NULL, the program environment is used.
+ *
+ * Returns the number of arguments parsed (options and arguments to
+ * those options). on success. You should pass this value to
  * mu_shift_args(). On error, an error code is returned and an error
  * message will be printed to `stderr'. The last element of `options'
- * must have a `short_opt' of '\0' and a `long_opt' of NULL.
+ * must have a `short_opt' of '\0', a `long_opt' of NULL, and an
+ * `env_var' of NULL.
  */
-int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags, ...) {
+int mu_parse_opts(int argc, char **argv, char **env,
+		  MU_OPT *options, int flags, ...) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
-  int *stop_parsing;
+  MU_OPT_DATA *data;
+
+  if (!env)
+    env = environ;
 
   if (flags & MU_OPT_CONTINUE) {
     va_list ap;
 
     va_start(ap, flags);
-    stop_parsing = va_arg(ap, int *);
+    data = va_arg(ap, MU_OPT_DATA *);
     va_end(ap);
 
-    if (stop_parsing && *stop_parsing)
+    assert(data);
+
+    if (data->stop_parsing)
       return 0;
   }
   else {
@@ -167,7 +191,7 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags, ...) {
        that 'flags &= ~MU_OPT_PERMUTE' might cause 'flags &
        MU_OPT_CONTINUE' to be 0, but it's not smart enough to realize
        that it actually won't). */
-    stop_parsing = NULL;
+    data = NULL;
   }
 
   init_opts(argv[0], options, 0);
@@ -177,6 +201,21 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags, ...) {
   if (flags & MU_OPT_PERMUTE && getenv("POSIXLY_CORRECT"))
     flags &= ~MU_OPT_PERMUTE;
 
+  /* Parse the environment first (because command line options should
+     take precedence). */
+  if (!(flags & MU_OPT_CONTINUE && data->skip_env)) {
+    for (; *env; env++) {
+      ret = parse_env_var(argv[0], *env, options, flags);
+      if (MU_OPT_ERR(ret)) {
+	/* Error! */
+	free_opt_args(argv[0], options);
+	args_parsed = ret;
+	goto done;
+      }
+    }
+  }
+
+  /* Parse the command line options. */
   for (int i = 1; i < argc; i++) {
     char *optstr = argv[i];
     char *arg = (i + 1 < argc) ? argv[i + 1] : NULL;
@@ -195,8 +234,8 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags, ...) {
 
       /* Remember to stop parsing options if we're going to be called
 	 again. */
-      if (flags & MU_OPT_CONTINUE && stop_parsing)
-	*stop_parsing = 1;
+      if (flags & MU_OPT_CONTINUE)
+	data->stop_parsing = 1;
 
       break;
     }
@@ -231,6 +270,7 @@ int mu_parse_opts(int argc, char **argv, MU_OPT *options, int flags, ...) {
     }
   }
 
+ done:
   /* Free the `data' field of all options that we need to but only if
      we're not going to be run again. */
   if (!(flags & MU_OPT_CONTINUE))
@@ -598,6 +638,10 @@ static void init_opts(const char *prog_name,
 	    !strcmp(opt->long_opt, check_opt->long_opt))
 	  mu_die(-1, "%s: duplicate option: '--%s'\n",
 		 prog_name, opt->long_opt);
+	if (opt->env_var && check_opt->env_var &&
+	    !strcmp(opt->env_var, check_opt->env_var))
+	  mu_die(-1, "%s: duplicate environment variable: '%s'\n",
+		 prog_name, opt->env_var);
       }
     }
 
@@ -825,6 +869,43 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
 }
 
 /*
+ * Parse an environment variable. Note that, unlike options, if an
+ * unknown environment variable is encountered, it is not treated as
+ * an error. Also note that, unlike long options and suboptions,
+ * abbreviation is not allowed.
+ */
+static int parse_env_var(const char *prog_name, const char *env_var,
+			 const MU_OPT *options, int flags) {
+  char *var;
+  char *equals;
+  size_t eq_ind;
+  int ret = 0;
+
+  /* Make a copy of `env_var', because if there are suboptions, we
+     don't want to actually modify the environment. */
+  var = mu_xstrdup(env_var);
+
+  equals = strchr(var, ARG_SEPARATOR);
+  eq_ind = equals - var;
+  if (!equals || !eq_ind)
+    mu_die(-1, "invalid environment variable: '%s'\n", var);
+
+  for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
+    if (opt->env_var && strlen(opt->env_var) == eq_ind &&
+	!strncmp(opt->env_var, var, eq_ind)) {
+      /* We've found a match. */
+      equals++;
+      ret = handle_option(prog_name, OPT_TYPE_ENV, opt,
+			  *equals ? equals : NULL);
+      break;
+    }
+  }
+
+  free(var);
+  return ret;
+}
+
+/*
  * Handle an option. Returns zero on success, or an error code on
  * error (in which case an error message will be printed to `stderr').
  */
@@ -852,9 +933,15 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
       fprintf(stderr, "%s: '%s%s': option requires argument\n",
 	      prog_name, dash, opt->long_opt);
       break;
+    case OPT_TYPE_ENV:
+      fprintf(stderr,
+	      "%s: environment variable '%s' requires value\n",
+	      prog_name, opt->env_var);
+      break;
     case OPT_TYPE_SUBOPT:
       fprintf(stderr, "%s: '%s': suboption requires argument\n",
 	      prog_name, opt->subopt_name);
+      break;
     }
 
     return MU_OPT_ERR_PARSE;
@@ -874,9 +961,15 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
 	fprintf(stderr, "%s: '%s%s': option does not take argument\n",
 		prog_name, dash, opt->long_opt);
 	break;
+      case OPT_TYPE_ENV:
+	fprintf(stderr,
+		"%s: environment variable '%s' cannot have value\n",
+		prog_name, opt->env_var);
+	break;
       case OPT_TYPE_SUBOPT:
 	fprintf(stderr, "%s: '%s': suboption does not take argument\n",
 		prog_name, opt->subopt_name);
+	break;
       }
 
       return MU_OPT_ERR_PARSE;
@@ -1230,28 +1323,31 @@ static const char *get_arg_help(const MU_OPT *opt) {
  * this option. Set `short_opts' to nonzero if some of the options are
  * short.
  */
-static size_t get_min_indent(const MU_OPT *opt, int is_subopt, ...) {
+static size_t get_min_indent(const MU_OPT *opt, enum opt_type type,
+			     int has_short_opts) {
   size_t opt_len;
-  int short_opts;
 
-  if (!is_subopt) {
-    va_list ap;
-    va_start(ap, is_subopt);
-    short_opts = va_arg(ap, int);
-    va_end(ap);
-  }
-
-  if (is_subopt)
-    opt_len = strlen(opt->subopt_name);
-  else {
+  switch (type) {
+  case OPT_TYPE_SHORT:
+  case OPT_TYPE_LONG:
     if (opt->short_opt)
       opt_len = 2;		/* +1 for '-' */
 
     if (opt->long_opt) {
       opt_len = strlen(opt->long_opt) + 2; /* +2 for "--" */
-      if (short_opts)
+      if (has_short_opts)
 	opt_len += 4;		/* For "-s, " or "    " */
     }
+
+    break;
+
+  case OPT_TYPE_ENV:
+    opt_len = strlen(opt->env_var);
+    break;
+
+  case OPT_TYPE_SUBOPT:
+    opt_len = strlen(opt->subopt_name);
+    break;
   }
 
   if (opt->has_arg) {
@@ -1367,7 +1463,7 @@ static int format_help_internal(const char *prog_name,
 				void *data, unsigned short goal,
 				unsigned short width) {
   unsigned short indent, offset, max_indent, cur_col = 0;
-  int long_required_arg, short_opts;
+  int long_required_arg, short_opts, env_vars;
   const MU_OPT *opt;
 
   /* The amount we should indent beyond the indentation of the first
@@ -1410,18 +1506,18 @@ static int format_help_internal(const char *prog_name,
 
   /*
    * Check whether there are long options with requried arguments that
-   * have equivalent short options and whether there are short options
-   * at all.
+   * have equivalent short options, and also whether there are short
+   * options and environment variables at all.
    */
-  long_required_arg = short_opts = 0;
+  long_required_arg = short_opts = env_vars = 0;
   for (opt = options; !OPT_END(opt); opt++) {
     if (opt->short_opt) {
       short_opts = 1;
-      if (opt->long_opt && opt->has_arg == MU_OPT_REQUIRED) {
+      if (opt->long_opt && opt->has_arg == MU_OPT_REQUIRED)
 	long_required_arg = 1;
-	break;
-      }
     }
+    if (opt->env_var)
+      env_vars = 1;
   }
 
   /* Get the amount we should indent. */
@@ -1437,7 +1533,7 @@ static int format_help_internal(const char *prog_name,
       /* Don't forget the suboptions. */
       for (const MU_OPT *subopt = opt->subopts;
 	   !SUBOPT_END(subopt); subopt++) {
-	opt_len = get_min_indent(subopt, 1);
+	opt_len = get_min_indent(subopt, OPT_TYPE_SUBOPT, 0);
 
 	/* Don't count it if it's more than the maximum indent. */
 	if (opt_len > indent && opt_len <= max_indent)
@@ -1461,61 +1557,11 @@ static int format_help_internal(const char *prog_name,
 
   /* Print the help for each option. */
   for (opt = options; !OPT_END(opt); opt++) {
-    const char *help =
-      opt->help ? opt->help : "TODO: add help for this option";
-
-    /* Use 0 for the goal and width when printing the options, because
-       we don't want to wrap these. */
-    if (opt->short_opt) {
-      if (format(data, 0, 0, &cur_col, 0, 0, "  -%c", opt->short_opt))
-	return 1;
-    }
-    else if (short_opts) {
-      if (format(data, 0, 0, &cur_col, 0, 0, "    "))
-	return 1;
-    }
-
-    if (opt->long_opt) {
-      if (format(data, 0, 0, &cur_col, 0, 0, "%c --%s",
-		 opt->short_opt ? ',' : ' ', opt->long_opt))
-	return 1;
-    }
-
-    if (opt->has_arg) {
-      const char *arg_separator, *space, *open_bracket, *close_bracket;
-
-      if (opt->long_opt) {
-	arg_separator = "=";
-	space="";
-      }
-      else {
-	arg_separator = "";
-	space = " ";
-      }
-
-      if (opt->has_arg == MU_OPT_REQUIRED)
-	open_bracket = close_bracket = "";
-      else {
-	open_bracket = "[";
-	close_bracket = "]";
-      }
-
-      /* Print the argument (e.g. "FILE", "=[WxH]", etc.). */
-      if (format(data, 0, 0, &cur_col, 0, 0, "%s%s%s%s%s",
-		 space, open_bracket, arg_separator,
-		 get_arg_help(opt), close_bracket))
-	return 1;
-    }
-
-    /* Put the help on a new line if there's no room on the current
-       line. */
-    if (get_min_indent(opt, 0, short_opts) > indent &&
-	format(data, 0, 0, &cur_col, 0, 0, "\n"))
+    if (format_opt_help(opt, OPT_TYPE_LONG, short_opts,
+			format, data, goal, width, &cur_col,
+			indent, offset, max_indent)) {
       return 1;
-
-    if (format(data, goal, width, &cur_col,
-	       indent, indent + offset, "%s\n", help))
-      return 1;
+    }
   }
 
   /* Print suboption help after regular options. */
@@ -1535,37 +1581,117 @@ static int format_help_internal(const char *prog_name,
 
       for (const MU_OPT *subopt = opt->subopts;
 	   !SUBOPT_END(subopt); subopt++) {
-	const char *help = subopt->help ? subopt->help :
-	  "TODO: add help for this suboption";
-
-	/* Use 0 for the goal and width when printing the suboption
-	   names, because we don't want to wrap these. */
-	if (format(data, 0, 0, &cur_col, 0, 0, "  %s",
-		   subopt->subopt_name))
-	  return 1;
-
-	if (subopt->has_arg &&
-	    /* Print the argument to the suboption. */
-	    format(data, 0, 0, &cur_col, 0, 0,
-		   (subopt->has_arg == MU_OPT_REQUIRED) ?
-		   "=%s" : "[=%s]", get_arg_help(subopt))) {
+	if (format_opt_help(subopt, OPT_TYPE_SUBOPT, 0, format,
+			    data, goal, width, &cur_col,
+			    indent, offset, max_indent)) {
 	  return 1;
 	}
-
-	/* Put the help on a new line if there's no room on the current
-	   line. */
-	if (get_min_indent(subopt, 1) > indent &&
-	    format(data, 0, 0, &cur_col, 0, 0, "\n"))
-	  return 1;
-
-	if (format(data, goal, width, &cur_col,
-		   indent, indent + offset, "%s\n", help))
-	  return 1;
       }
     }
   }
 
-  if (notes && format(data, goal, width, &cur_col, 0, 0, "\n%s\n", notes))
+  /* Finally, print environment variable help. */
+  if (env_vars) {
+    if (format(data, goal, width, &cur_col, 0, 0,
+	       "\nENVIRONMENT\n\n"))
+      return 1;
+
+    for (opt = options; !OPT_END(opt); opt++) {
+      if (format_opt_help(opt, OPT_TYPE_ENV, 0, format,
+			  data, goal, width, &cur_col,
+			  indent, offset, max_indent)) {
+	return 1;
+      }
+    }
+  }
+
+  if (notes &&
+      format(data, goal, width, &cur_col, 0, 0, "\n%s\n", notes))
+    return 1;
+
+  return 0;
+}
+
+/*
+ * Format help for a single option. Returns zero on success or nonzero
+ * on error, in which case `errno' will be set to indicate the error.
+ */
+static int format_opt_help(const MU_OPT *opt, enum opt_type type,
+			   int has_short_opts,
+			   FORMAT_HELP_CALLBACK format, void *data,
+			   unsigned short goal, unsigned short width,
+			   unsigned short *col, unsigned short indent,
+			   unsigned short offset,
+			   unsigned short max_indent) {
+  const char *help = opt->help;
+
+  /* Use 0 for the goal and width when printing the name, because we
+     don't want to wrap this. */
+  switch (type) {
+  case OPT_TYPE_SHORT:
+  case OPT_TYPE_LONG:
+    if (opt->short_opt == '\0' && opt->long_opt == NULL)
+      return 0;
+
+    if (!help)
+      help = "TODO: add help for this option";
+
+    if (opt->short_opt) {
+      if (format(data, 0, 0, col, 0, 0, "  -%c", opt->short_opt))
+	return 1;
+    }
+    else if (has_short_opts) {
+      if (format(data, 0, 0, col, 0, 0, "    "))
+	return 1;
+    }
+
+    if (opt->long_opt) {
+      if (format(data, 0, 0, col, 0, 0, "%c --%s",
+		 opt->short_opt ? ',' : ' ', opt->long_opt))
+	return 1;
+    }
+
+    break;
+
+  case OPT_TYPE_ENV:
+    if (opt->env_var == NULL)
+      return 0;
+
+    if (!help)
+      help = "TODO: add help for this environment variable";
+
+    if (format(data, 0, 0, col, 0, 0, "  %s", opt->env_var))
+      return 1;
+
+    break;
+
+  case OPT_TYPE_SUBOPT:
+    if (!help)
+      help = "TODO: add help for this suboption";
+
+    if (format(data, 0, 0, col, 0, 0, "  %s", opt->subopt_name))
+      return 1;
+
+    break;
+  }
+
+  if (opt->has_arg &&
+      /* Print the argument/value. We don't want to wrap this
+	 either. */
+      format(data, 0, 0, col, 0, 0,
+	     (opt->has_arg == MU_OPT_REQUIRED) ? "=%s" : "[=%s]",
+	     get_arg_help(opt))) {
+    return 1;
+  }
+
+  /* Put the help on a new line if there's no room on the current
+     line. */
+  if (get_min_indent(opt, type, has_short_opts) > indent &&
+      format(data, 0, 0, col, 0, 0, "\n"))
+    return 1;
+
+  if (format(data, goal, width, col,
+	     indent, indent + offset, "%s\n", help))
     return 1;
 
   return 0;
