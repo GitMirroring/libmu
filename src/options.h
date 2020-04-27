@@ -83,15 +83,17 @@ typedef struct _mu_opt {
   int *found_arg;	/* Whether or not we found an argument */
   union {
     struct {
+      /* Regular option. */
       char short_opt;		/* The short option (if any) */
       const char *long_opt;	/* The long option (if any) */
-      const char *env_var;	/* The equivalent environment variable
-				   (if any) */
     };
+    /* Suboption. */
     const char *subopt_name;	/* The suboption name (if any) */
   };
+  const char *env_var;	       /* The environment variable (if any) */
   union {
     struct {
+      /* Simple arguments. */
       void *arg;	     /* Option argument (if any) */
       const char **argstr;   /* The string form of the argument */
       /* The default values for '*arg'. */
@@ -128,6 +130,7 @@ typedef struct _mu_opt {
 	const char *file_mode;	/* Mode to pass to fopen() */
       };
     };
+    /* Suboption arguments. */
     struct _mu_opt *subopts;	/* The suboptions themselves */
   };
   const char *arg_help;	/* Format of the argument (e.g. "FILE", "WxH",

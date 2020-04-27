@@ -16,6 +16,20 @@ int print_opt(int has_arg, const char *arg,
 
 int main(int argc, char **argv) {
   int ret;
+  MU_OPT suboptions[] = {
+    {
+     .subopt_name     = "subopt",
+     /* Suboptions can have environment variables as well. */
+     .env_var         = "ENV_SUBOPT",
+     .has_arg         = MU_OPT_OPTIONAL,
+     .arg_type        = MU_OPT_STRING,
+     .callback_string = print_opt,
+     .cb_data         = "a suboption",
+     .help            =
+     "a suboption with an equivalent environment variable"
+    },
+    { 0 }       /* So `mu_parse_opts' knows where to stop */
+  };
   MU_OPT options[] = {
     {
      .short_opt       = 'a',
@@ -40,12 +54,13 @@ int main(int argc, char **argv) {
     },
     {
      .env_var         = "ANOTHER_ENV_VAR",
-     .has_arg         = MU_OPT_OPTIONAL,
-     .arg_type        = MU_OPT_STRING,
-     .callback_string = print_opt,
-     .cb_data         = "another env var",
+     .has_arg         = MU_OPT_REQUIRED,
+     /* Environment variables can have suboptions as well. */
+     .arg_type        = MU_OPT_SUBOPT,
+     .subopts         = suboptions,
      .help            =
-     "an environment variable without an equivalent option"
+     "an environment variable (which takes "
+     "suboptions) without an equivalent option"
     },
     /* So mu_create_help_option knows where to insert the help
        option. */

@@ -397,6 +397,13 @@ This field must not be used in suboptions (@pxref{Parsing Suboptions}).
 When matching against @code{long_opt}, abbreviation is allowed as long
 as it is unambiguous.
 
+@item const char *subopt_name
+This is the name of the suboption. Like @code{long_opt}, it may not
+contain the @samp{=} character. Also like @code{long_opt}, matching
+allows abbreviation as long as it is not ambiguous.
+
+This field must only be used in suboptions (@pxref{Parsing Suboptions}).
+
 @item const char *env_var
 This is the name of an environment variable. Environment variables act
 exactly like options, except that they are passed in the environment
@@ -404,21 +411,12 @@ rather than on the command line. Like @code{long_opt}, @code{env_var}
 must not contain the @samp{=} character, because that is used for
 indicating the value of an environment variable.
 
-This field must not be used in suboptions (@pxref{Parsing Suboptions}).
-
-Unlike @code{long_opt} (above) and @code{subopt_name} (below),
-abbreviation is @strong{not} allowed.
+Unlike @code{long_opt} and @code{subopt_name} (above), abbreviation is
+@strong{not} allowed.
 
 @xref{Parsing the Environment} for more information about parsing the
 environment with @code{mu_parse_opts} and @ref{Environment Variables,,,
 libc} for more information on environment variables in general.
-
-@item const char *subopt_name
-This is the name of the suboption. Like @code{long_opt}, it may not
-contain the @samp{=} character. Also like @code{long_opt}, matching
-allows abbreviation as long as it is not ambiguous.
-
-This field must only be used in suboptions (@pxref{Parsing Suboptions}).
 
 @item enum MU_OPT_HAS_ARG has_arg
 This specifies whether the option takes an argument or not, and whether
@@ -953,10 +951,20 @@ arguments. You can do this through the @code{subopts} field of the
 @code{MU_OPT} structure. The @code{subopts} field is a list of
 @code{MU_OPT}s, terminated by a suboption with the @code{subopt_name}
 field equal to @code{NULL}. Suboptions are in every way like regular
-options, except that they may not have suboptions of their own, they
+options, except that they may not have suboptions of their own and they
 must use the @code{subopt_name} field instead of @code{short_opt} or
-@code{long_opt}, and they may not use the @code{env_var} field (although
-environment variables may have suboptions). @xref{Option Structure}.
+@code{long_opt}. @xref{Option Structure}.
+
+Suboptions may also specify the @code{env_var} field for an equivalent
+environment variables as well. Environment variables may also take
+suboptions as a value. @xref{Parsing the Environment}.
+
+@strong{Note:} even though environment variables may be specified for
+suboptions, you may not have a suboption which @emph{only} specifies an
+environment variable. I.e., you may not have a suboption which has no
+@code{subopt_name} field (such an option will be considered as a
+terminator for the suboption list). If you want to do this, use a
+regular option instead.
 
 Suboptions are specified as a comma-separated list, with @samp{=} used
 to specify arguments. The commas must not contain spaces around them,
@@ -1044,6 +1052,18 @@ options and suboptions, environment variables may @strong{not} be
 abbreviated. And whereas an invalid @emph{option} will cause an error,
 an invalid @emph{environment variable} will be ignored.
 
+Environment variables may be specified for suboptions, and environment
+variables may take suboptions as a value as well. For example, you might
+have an environment variable, @env{ENV}, which takes a suboption
+@option{foo}, which itself takes an optional string argument, say. And
+suppose @option{foo} has an equivalent environment variable,
+@env{ENV_FOO}. Then you might specify a value @samp{bar} to the
+@option{foo} suboption either by specifying a value to @env{ENV} like
+this: @code{@env{ENV}=foo=bar}, or by specifying a value directly to
+@env{ENV_FOO} like this: @code{@env{ENV_FOO}=bar}. The example shows how
+to do this as well. @xref{Parsing Suboptions} for more information on
+suboptions.
+
 Environment variables are always parsed before command line
 options. Environment variables and long/short options may be specified
 in the same option, but if this is the case, the command line option(s)
@@ -1082,30 +1102,41 @@ good in this manual):
 @smallexample
 $ COLUMNS=65
 $ export COLUMNS
-$ AN_ENV_VAR=foo ANOTHER_ENV_VAR=bar \
-> ./environ --an-option=baz --another-option=qux
-@print{} Found an option/environment variable 'another env var' with an argument 'bar'
+$ AN_ENV_VAR=foo ./environ --an-option=bar --another-option=baz
 @print{} Found an option/environment variable 'an option' with an argument 'foo'
-@print{} Found an option/environment variable 'an option' with an argument 'baz'
-@print{} Found an option/environment variable 'another option' with an argument 'qux'
+@print{} Found an option/environment variable 'an option' with an argument 'bar'
+@print{} Found an option/environment variable 'another option' with an argument 'baz'
+$ ANOTHER_ENV_VAR=subopt=foo ./environ
+@print{} Found an option/environment variable 'a suboption' with an argument 'foo'
+$ ENV_SUBOPT=foo ./environ
+@print{} Found an option/environment variable 'a suboption' with an argument 'foo'
 $ ./environ --help
 @print{} Usage: ./environ [OPTION]...
 @print{} Parse options and environment variables.
 @print{}
 @print{}   -a, --an-option[=STRING]
-@print{}               an option with an equivalent environment variable
+@print{}                    an option with an equivalent environment
+@print{}                      variable
 @print{}   -b, --another-option[=STRING]
-@print{}               an option without an equivalent environment
-@print{}                 variable
-@print{}   -h, --help  print this help and exit
+@print{}                    an option without an equivalent environment
+@print{}                      variable
+@print{}   -h, --help       print this help and exit
+@print{}
+@print{} Suboptions for ANOTHER_ENV_VAR:
+@print{}   subopt[=STRING]  a suboption with an equivalent environment
+@print{}                      variable
 @print{}
 @print{} ENVIRONMENT
 @print{}
 @print{}   AN_ENV_VAR[=STRING]
-@print{}               an option with an equivalent environment variable
-@print{}   ANOTHER_ENV_VAR[=STRING]
-@print{}               an environment variable without an equivalent
-@print{}                 option
+@print{}                    an option with an equivalent environment
+@print{}                      variable
+@print{}   ANOTHER_ENV_VAR=SUBOPTS
+@print{}                    an environment variable (which takes
+@print{}                      suboptions) without an equivalent option
+@print{}   ENV_SUBOPT[=STRING]
+@print{}                    a suboption with an equivalent environment
+@print{}                      variable
 @end smallexample
 
 @node Freeing Options

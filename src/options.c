@@ -113,6 +113,8 @@ static int parse_long_opt(const char *, const char *,
 			  char *, const MU_OPT *, int);
 static int parse_env_var(const char *, const char *,
 			 const MU_OPT *, int);
+static int check_env_var(const char *, const MU_OPT *,
+			 const char *, size_t);
 static int handle_option(const char *, enum opt_type,
 			 const MU_OPT *, char *, ...);
 static unsigned find_unambiguously(unsigned **, const MU_OPT *,
@@ -358,7 +360,7 @@ int mu_parse_subopts(const char *prog_name,
  */
 void mu_free_opts(MU_OPT *options) {
   for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (opt->arg_type == MU_OPT_SUBOPT)
+    if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT)
       mu_free_opts(opt->subopts);
     else if (opt->cb_data && opt->cb_data_destructor) {
       opt->cb_data_destructor(opt->cb_data);
@@ -875,33 +877,61 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
  */
 static int parse_env_var(const char *prog_name, const char *env_var,
 			 const MU_OPT *options, int flags) {
-  char *var;
-  char *equals;
+  const char *equals;
   size_t eq_ind;
   int ret = 0;
 
-  /* Make a copy of `env_var', because if there are suboptions, we
-     don't want to actually modify the environment. */
-  var = mu_xstrdup(env_var);
+  equals = strchr(env_var, ARG_SEPARATOR);
+  if (!equals || equals == env_var)
+    mu_die(-1, "invalid environment variable: '%s'\n", env_var);
+  eq_ind = equals - env_var;
 
-  equals = strchr(var, ARG_SEPARATOR);
-  eq_ind = equals - var;
-  if (!equals || !eq_ind)
-    mu_die(-1, "invalid environment variable: '%s'\n", var);
+  for (const MU_OPT *opt = options; !(ret || OPT_END(opt)); opt++) {
+    ret = check_env_var(prog_name, opt, env_var, eq_ind);
 
-  for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (opt->env_var && strlen(opt->env_var) == eq_ind &&
-	!strncmp(opt->env_var, var, eq_ind)) {
-      /* We've found a match. */
-      equals++;
-      ret = handle_option(prog_name, OPT_TYPE_ENV, opt,
-			  *equals ? equals : NULL);
-      break;
+    if (!ret && opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
+      /* Search the suboptions as well. */
+      for (const MU_OPT *subopt = opt->subopts;
+	   !(ret || SUBOPT_END(subopt)); subopt++)
+	ret = check_env_var(prog_name, subopt, env_var, eq_ind);
     }
   }
 
-  free(var);
-  return ret;
+  return MU_OPT_ERR(ret) ? ret : 0;
+}
+
+/*
+ * Check if `opt' matches the environment variable `env', and call
+ * handle_option if it does. `eq_ind' is the index of the argument
+ * separator ('=') in `env_var', so we don't have to search for it
+ * every time we're called. Returs zero if it doesn't match, one if it
+ * does match, or an error code if an error occured.
+ */
+static int check_env_var(const char *prog_name, const MU_OPT *opt,
+			 const char *env_var, size_t eq_ind) {
+  if (opt->env_var && strlen(opt->env_var) == eq_ind &&
+      !strncmp(opt->env_var, env_var, eq_ind)) {
+    const char *arg;
+    char *arg_copy;
+    int ret;
+
+    arg = env_var + eq_ind + 1;
+    if (*arg)
+      /* Make a copy because if there are suboptions, we don't want to
+	 actually modify the environment. */
+      arg_copy = mu_xstrdup(arg);
+    else
+      arg_copy = NULL;
+
+    ret = handle_option(prog_name, OPT_TYPE_ENV, opt, arg_copy);
+
+    if (arg_copy)
+      free(arg_copy);
+
+    return MU_OPT_ERR(ret) ? ret : 1;
+  }
+
+  return 0;
 }
 
 /*
@@ -1436,7 +1466,7 @@ static int free_opt_args(const char *prog_name, const MU_OPT *options) {
   int ret = 0;
 
   for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (opt->arg_type == MU_OPT_SUBOPT) {
+    if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
       for (const MU_OPT *subopt = opt->subopts;
 	   !SUBOPT_END(subopt); subopt++)
 	ret += free_opt_arg(prog_name, subopt);
@@ -1463,7 +1493,7 @@ static int format_help_internal(const char *prog_name,
 				unsigned short width) {
   unsigned short indent, offset, max_indent, cur_col = 0;
   int long_required_arg, short_opts, env_vars;
-  const MU_OPT *opt;
+  const MU_OPT *opt, *subopt;
 
   /* The amount we should indent beyond the indentation of the first
      line for following lines. */
@@ -1515,8 +1545,21 @@ static int format_help_internal(const char *prog_name,
       if (opt->long_opt && opt->has_arg == MU_OPT_REQUIRED)
 	long_required_arg = 1;
     }
+
     if (opt->env_var)
       env_vars = 1;
+    if (!env_vars && opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
+      for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
+	if (subopt->env_var) {
+	  env_vars = 1;
+	  break;
+	}
+      }
+    }
+
+    if (short_opts && long_required_arg && env_vars)
+      /* We have all the info we need. */
+      break;
   }
 
   /* Get the amount we should indent. */
@@ -1528,10 +1571,9 @@ static int format_help_internal(const char *prog_name,
     if (opt_len > indent && opt_len <= max_indent)
       indent = opt_len;
 
-    if (opt->arg_type == MU_OPT_SUBOPT) {
+    if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
       /* Don't forget the suboptions. */
-      for (const MU_OPT *subopt = opt->subopts;
-	   !SUBOPT_END(subopt); subopt++) {
+      for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	opt_len = get_min_indent(subopt, OPT_TYPE_SUBOPT, 0);
 
 	/* Don't count it if it's more than the maximum indent. */
@@ -1565,21 +1607,24 @@ static int format_help_internal(const char *prog_name,
 
   /* Print suboption help after regular options. */
   for (opt = options; !OPT_END(opt); opt++) {
-    if (opt->arg_type == MU_OPT_SUBOPT) {
+    if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
       if (format(data, goal, width, &cur_col, 0, 0,
 		 "\nSuboptions for ") ||
 	  (opt->short_opt &&
-	   format(data, goal, width, &cur_col, 0, 0, "-%c%s",
-		  opt->short_opt, opt->long_opt ? ", " : "")) ||
-	  (opt->long_opt &&
 	   format(data, goal, width, &cur_col, 0, 0,
-		  "--%s", opt->long_opt)) ||
+		  "-%c%s", opt->short_opt,
+		  (opt->long_opt || opt->env_var) ? ", " : "")) ||
+	  (opt->long_opt &&
+	   format(data, goal, width, &cur_col, 0, 0, "--%s%s",
+		  opt->long_opt, opt->env_var ? ", " : "")) ||
+	  (opt->env_var &&
+	   format(data, goal, width, &cur_col, 0, 0,
+		  "%s", opt->env_var)) ||
 	  format(data, goal, width, &cur_col, 0, 0, ":\n")) {
 	return 1;
       }
 
-      for (const MU_OPT *subopt = opt->subopts;
-	   !SUBOPT_END(subopt); subopt++) {
+      for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	if (format_opt_help(subopt, OPT_TYPE_SUBOPT, 0, format,
 			    data, goal, width, &cur_col,
 			    indent, offset, max_indent)) {
@@ -1600,6 +1645,17 @@ static int format_help_internal(const char *prog_name,
 			  data, goal, width, &cur_col,
 			  indent, offset, max_indent)) {
 	return 1;
+      }
+
+      if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
+	/* Print environment variables for suboptions as well. */
+	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
+	  if (format_opt_help(subopt, OPT_TYPE_ENV, 0, format,
+			      data, goal, width, &cur_col,
+			      indent, offset, max_indent)) {
+	    return 1;
+	  }
+	}
       }
     }
   }
