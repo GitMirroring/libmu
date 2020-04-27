@@ -113,8 +113,9 @@ passed on the command line; and parameters passed to functions. When we
 refer to arguments passed to command line options, we will use the term
 @dfn{argument} on its own. When we refer to non-option, positional
 arguments passed on the command line, we will use the term
-@dfn{positional argument}. When we refer to parameters passed to
-functions, we will use the term @dfn{parameter}.
+@dfn{positional argument}. When we refer to the value of an environment
+variable, we will use the term @dfn{value}. When we refer to parameters
+passed to functions, we will use the term @dfn{parameter}.
 
 When referring to a field in a C @code{struct} or @code{union}, we will
 use the term @dfn{field}.
@@ -254,7 +255,7 @@ arguments given on the command line. @var{argc} is the length of
 @var{argv}. Normally, @var{argc} and @var{argv} should be used directly
 from @code{main}.
 
-@var{mu_parse_opts} also supports parsing environment variables through
+@code{mu_parse_opts} also supports parsing environment variables through
 the @code{env_var} field of the option structure (@pxref{Option
 Structure}). @var{environment} is a list of environment variables, with
 the same structure as the external @code{environ} variable
@@ -568,11 +569,13 @@ will default to @samp{TODO: add help for this option}.
 @cindex arguments, to options, optional
 @cindex arguments, to options, required
 
-Options can take arguments. Some options require arguments, while others
-may optionally take arguments, while still others might take no
-arguments at all. Mu supports all of these types of options through the
-@code{has_arg} field of the @code{MU_OPT} structure (@pxref{Option
-Structure}).
+Options can take arguments and environment variables can have values
+(@pxref{Parsing the Environment}). Some options and environment
+variables require arguments or values, while others may optionally take
+arguments or have values, while still others might take no arguments at
+all or not allow any values. Mu supports all of these types of options
+and environment variables through the @code{has_arg} field of the
+@code{MU_OPT} structure (@pxref{Option Structure}).
 
 @deftp {Enumerated Type} {enum MU_OPT_HAS_ARG}
 @table @code
@@ -1029,10 +1032,10 @@ $ ./subopts --help
 @cindex parsing environment
 
 In addition to parsing options, @code{mu_parse_opts} supports parsing
-environment variables as well. The way that environment variables are
-specified is nearly identical to the way long options are specified,
-except that you must use the @code{env_var} field instead of the
-@code{long_opt} field (@pxref{Option Structure}).
+environment variables as well. Environment variables are specified using
+the @code{env_var} field (@pxref{Option Structure}). Values of
+environment variables are specified in the same way as arguments are
+specified to options (@pxref{Option Arguments}).
 
 Unlike options, environment variables are parsed in the
 @var{environment} argument to @code{mu_parse_opts}, rather than in
@@ -1041,11 +1044,11 @@ options and suboptions, environment variables may @strong{not} be
 abbreviated. And whereas an invalid @emph{option} will cause an error,
 an invalid @emph{environment variable} will be ignored.
 
-Environment variables and long/short options may be specified in the
-same option. If this is the case, the command line option(s) will take
-precedence over the environment variable, i.e., the environment
-variables will be parsed first, and the command line options will be
-parsed last.
+Environment variables are always parsed before command line
+options. Environment variables and long/short options may be specified
+in the same option, but if this is the case, the command line option(s)
+will take precedence over the environment variable, since the
+environment variables will always be parsed first.
 
 Another thing to note is that if you have an environment variable with a
 @code{has_arg} value of @code{MU_OPT_NONE}, then if that environment
@@ -1353,7 +1356,7 @@ synonym for @code{MU_HELP_SHORT | MU_HELP_LONG}.
 
 For a description of @var{name}, @var{usage}, @var{description}, and
 @var{notes}, see the table below the definition of
-@code{mu_format_help}.
+@code{mu_format_help_string}.
 
 This function dynamically allocates data, so if you use the
 @code{MU_OPT_CONTINUE} flag to @code{mu_parse_opts}, you must call
@@ -1398,7 +1401,8 @@ must not be suboptions (although @var{options} is allowed to contain
 options which take suboptions as arguments).
 
 For a description of @var{name}, @var{usage}, @var{description}, and
-@var{notes}, see the table below.
+@var{notes}, see the table below the definition of
+@code{mu_format_help_string}.
 @end deftypefun
 
 @deftypefun {char *} mu_format_help_string (const char *@var{name}, @
@@ -1415,6 +1419,9 @@ Unlike @code{mu_format_help}, @code{mu_format_help_string} is unable to
 determine the @var{goal} and @var{width} to use, so you must specify
 these parameters yourself. @xref{Formatting Text} for the meanings of
 @var{goal} and @var{width}.
+
+For a description of @var{name}, @var{usage}, @var{description}, and
+@var{notes}, see the table below.
 @end deftypefun
 
 Parameters common to all the functions described above:
