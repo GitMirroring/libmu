@@ -51,7 +51,7 @@ int _mu_asprintf(char **, const char *, ...)
   __attribute__((format(printf, 2, 3)));
 int _mu_vasprintf(char **, const char *, va_list)
   __attribute__((format(printf, 2, 0)));
-char *_mu_strchrnul(const char *, int);
+char *_mu_strchrnul(const char *, int) __attribute__((pure));
 void *_mu_reallocarray(void *, size_t, size_t);
 
 #endif /* !_MU_COMPAT_H */

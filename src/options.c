@@ -85,7 +85,9 @@ typedef union opt_arg {
 typedef int FORMAT_HELP_CALLBACK(void *, unsigned short,
 				 unsigned short, unsigned short *,
 				 unsigned short, unsigned short,
-				 const char *, ...);
+				 const char *, ...)
+/* Yep, we can put attributes on function typedefs. */
+  __attribute__((format(printf, 7, 8)));
 
 /* A list of strings. */
 struct string_list {
@@ -118,8 +120,9 @@ static int handle_option(const char *, enum opt_type,
 static unsigned find_unambiguously(unsigned **, const MU_OPT *,
 				   const char *, int);
 static int index_sort(const void *, const void *);
-static const char *get_arg_help(const MU_OPT *);
-static size_t get_min_indent(const MU_OPT *, enum opt_type, int);
+static const char *get_arg_help(const MU_OPT *) __attribute__((pure));
+static size_t get_min_indent(const MU_OPT *, enum opt_type, int)
+  __attribute__((pure));
 static int free_opt_arg(const char *, const MU_OPT *);
 static int free_opt_args(const char *, const MU_OPT *);
 static int format_help_internal(const char *, const char *,

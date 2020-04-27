@@ -104,13 +104,20 @@ AC_ARG_ENABLE([Wall],
 	      [AS_HELP_STRING([--disable-Wall],
 	      [disable warnings enabled by -Wall])],
 
-	      [AS_IF([test "x$enableval" = xyes],
-	       [AX_CFLAGS_WARN_ALL([AM_CFLAGS])],
-	      [test "x$enableval" != xno],
+	      [AS_IF([test "x$enableval" != xyes && test "x$enableval" != xno],
 	       [AC_MSG_ERROR(
 		[unsupported argument for --enable-Wall: \`$enableval'])])],
 
-	      [AX_CFLAGS_WARN_ALL([AM_CFLAGS])])
+	      [enable_Wall=yes])
+
+AS_IF([test "x$enable_Wall" = xyes],
+      [AX_CFLAGS_WARN_ALL([AM_CFLAGS])
+       AX_APPEND_COMPILE_FLAGS([-Wsuggest-attribute=pure	\
+				-Wsuggest-attribute=const	\
+				-Wsuggest-attribute=noreturn	\
+				-Wsuggest-attribute=format	\
+				-Wsuggest-attribute=cold	\
+				-Wsuggest-attribute=malloc])])
 
 # Make all warnings fatal
 AC_ARG_ENABLE([Werror],
