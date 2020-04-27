@@ -28,7 +28,7 @@ EXAMPLES = examples/option-callback.c \
 	   examples/format.c
 
 info_TEXINFOS = mu.texi
-mu_TEXINFOS = gpl.texi $(EXAMPLES)
+mu_TEXINFOS = gpl.texi gfdl.texi $(EXAMPLES)
 
 # TODO: Installation of examples. The following (commented out) works,
 # but I don't want examples to be installed by default. It would be
