@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <mu/options.h>
 
+extern char **environ;
+
 /* Callbacks to print a message when we find an option. */
 
 int print_example(void *data, char *err) {
@@ -35,7 +37,7 @@ int main(int argc, char **argv) {
     static MU_OPT_DATA data = { 0 };
 
     /* Parse options. */
-    ret = mu_parse_opts(argc, argv, NULL, options,
+    ret = mu_parse_opts(argc, argv, environ, options,
                         MU_OPT_CONTINUE, &data);
     if (MU_OPT_ERR(ret))
       return 1;

@@ -260,8 +260,8 @@ the @code{env_var} field of the option structure (@pxref{Option
 Structure}). @var{environment} is a list of environment variables, with
 the same structure as the external @code{environ} variable
 (@pxref{Environment Access,,, libc}). If @var{environment} is
-@code{NULL}, the program environment (i.e., the external @code{environ}
-variable) will be used instead. @var{environment} is never modified.
+@code{NULL}, no environment variable parsing will be
+performed. @var{environment} is never modified.
 
 This function parses all arguments at once, and should only be called
 once unless you care about the order in which you receive options and

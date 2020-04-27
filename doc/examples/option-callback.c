@@ -2,6 +2,8 @@
 #include <string.h>
 #include <mu/options.h>
 
+extern char **environ;
+
 enum selection {FOO, BAR, BAZ};
 
 /* Parse a selection. `has_arg' will always be true because the option
@@ -50,7 +52,7 @@ int main(int argc, char **argv) {
   };
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, NULL, options, MU_OPT_PERMUTE);
+  ret = mu_parse_opts(argc, argv, environ, options, MU_OPT_PERMUTE);
   if (MU_OPT_ERR(ret))
     return 1; /* `mu_parse_opts' will print an error message for us */
 

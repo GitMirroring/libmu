@@ -44,8 +44,6 @@
 #include "error.h"
 #include "options.h"
 
-extern char **environ;
-
 #define OPT_END(opt)					\
   ((opt)->short_opt == '\0' &&				\
    (opt)->long_opt == NULL && (opt)->env_var == NULL)
@@ -160,7 +158,8 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
  * stop parsing options (should be initialized to 0).
  *
  * `env' is the environment used for parsing environment variables. If
- * it is passed as NULL, the program environment is used.
+ * it is passed as NULL, no environment variable parsing will be
+ * performed.
  *
  * Returns the number of arguments parsed (options and arguments to
  * those options). on success. You should pass this value to
@@ -173,9 +172,6 @@ int mu_parse_opts(int argc, char **argv, char **env,
 		  MU_OPT *options, int flags, ...) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
   MU_OPT_DATA *data;
-
-  if (!env)
-    env = environ;
 
   if (flags & MU_OPT_CONTINUE) {
     va_list ap;
@@ -206,7 +202,7 @@ int mu_parse_opts(int argc, char **argv, char **env,
 
   /* Parse the environment first (because command line options should
      take precedence). */
-  if (!(flags & MU_OPT_CONTINUE && data->skip_env)) {
+  if (env && !(flags & MU_OPT_CONTINUE && data->skip_env)) {
     for (; *env; env++) {
       ret = parse_env_var(argv[0], *env, options, flags);
       if (MU_OPT_ERR(ret)) {
