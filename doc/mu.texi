@@ -1177,11 +1177,9 @@ error. Of course, if you are going to exit the program when
 @code{mu_parse_opts} returns error, you need not call
 @code{mu_free_opts}.
 
-When @code{mu_free_opts} is called, it sets all @code{cb_data} fields in
-@var{options} to @code{NULL} after it frees them (if needed). This means
-that you can call @code{mu_free_opts} more than once in a row with no
-negative effects. However, this is not a very clean thing to do, so you
-shouldn't normally call @code{mu_free_opts} more than once in a row.
+Just like @code{free} (@pxref{Freeing after Malloc,,, libc}),
+@code{mu_free_opts} should not be called more than once on the same
+options.
 @end deftypefun
 
 @node Option Parsing Flags

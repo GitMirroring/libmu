@@ -291,12 +291,12 @@ int mu_parse_subopts(const char *prog_name,
 		     char *suboptstr, MU_OPT *subopts) {
   int ret = 0;
   char *next;
+  const MU_OPT *subopt;
 
   init_opts(prog_name, subopts, 1);
 
   for (char *str = suboptstr; str; str = next) {
     unsigned *matches, n_matches;
-    const MU_OPT *subopt;
     char *argstr;
 
     next = strchr(str, SUBOPT_SEPARATOR);
@@ -346,11 +346,9 @@ int mu_parse_subopts(const char *prog_name,
 
   if (ret) {
     /* An error occurred; clean up. */
-    for (const MU_OPT *subopt = subopts; !SUBOPT_END(subopt); subopt++)
+    for (subopt = subopts; !SUBOPT_END(subopt); subopt++)
       free_opt_arg(prog_name, subopt);
   }
-
-  mu_free_opts(subopts);
 
   return ret;
 }
@@ -362,11 +360,8 @@ void mu_free_opts(MU_OPT *options) {
   for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
     if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT)
       mu_free_opts(opt->subopts);
-    else if (opt->cb_data && opt->cb_data_destructor) {
+    else if (opt->cb_data && opt->cb_data_destructor)
       opt->cb_data_destructor(opt->cb_data);
-      /* Just in case we are accidentally called more than once. */
-      opt->cb_data = NULL;
-    }
   }
 }
 
