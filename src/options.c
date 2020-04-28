@@ -135,6 +135,7 @@ static int format_opt_help(const MU_OPT *, enum opt_type, int,
 			   unsigned short, unsigned short,
 			   unsigned short *, unsigned short,
 			   unsigned short, unsigned short);
+static FORMAT_HELP_CALLBACK format_help_file_callback;
 static FORMAT_HELP_CALLBACK format_help_str_callback;
 static void free_string_list(struct string_list *,
 			     struct string_list *);
@@ -498,11 +499,8 @@ int mu_format_help(FILE *file, const char *prog_name, const char *usage,
 #endif
 
   /* Finally format the help message. */
-  return format_help_internal(prog_name, usage, desc, notes, options,
-			      /* We need the cast because the first
-				 argument of mu_format() is a 'FILE
-				 *', not a 'void *'. */
-			      (FORMAT_HELP_CALLBACK *)mu_format,
+  return format_help_internal(prog_name, usage, desc, notes,
+			      options, format_help_file_callback,
 			      file, goal, width);
 }
 
@@ -1745,6 +1743,28 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
     return 1;
 
   return 0;
+}
+
+/*
+ * A wrapper around mu_format() to be passed as a callback to
+ * format_help_internal().
+ */
+static int format_help_file_callback(void *data, unsigned short goal,
+				     unsigned short width,
+				     unsigned short *col,
+				     unsigned short indent,
+				     unsigned short subindent,
+				     const char *fmt, ...) {
+  FILE *file = data;
+  int ret;
+  va_list ap;
+
+  va_start(ap, fmt);
+  ret = mu_vformat(file, goal, width, col,
+		   indent, subindent, fmt, ap);
+  va_end(ap);
+
+  return ret;
 }
 
 /*
