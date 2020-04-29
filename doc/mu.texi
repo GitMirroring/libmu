@@ -895,7 +895,7 @@ You also must @strong{not} use the @code{cb_data} field to get the
 opened file/directory. For example, the following code is @emph{wrong}:
 
 @smallexample
-@verbatiminclude examples/option-callback-wrong.c
+@include examples/option-callback-wrong.c.texi
 @end smallexample
 
 When this program is run, it invokes undefined behavior. The correct way
@@ -921,7 +921,7 @@ Here is an example of how to use callbacks:
 @cindex callback example
 @cindex example, callback
 @smallexample
-@verbatiminclude examples/option-callback.c
+@include examples/option-callback.c.texi
 @end smallexample
 
 Here is what the output of the example program looks like:
@@ -1000,7 +1000,7 @@ The following example illustrates the use of suboptions:
 @cindex suboption parsing example
 @cindex example, suboption parsing
 @smallexample
-@verbatiminclude examples/subopts.c
+@include examples/subopts.c.texi
 @end smallexample
 
 And here is the output of the example program (note, the @env{COLUMNS}
@@ -1089,7 +1089,7 @@ Here is an example of how environment variables can be parsed:
 @cindex variable, environment, parsing example
 @cindex example, environment variable parsing
 @smallexample
-@verbatiminclude examples/environ.c
+@include examples/environ.c.texi
 @end smallexample
 
 And here is the output of the above program (note, the @env{COLUMNS}
@@ -1322,7 +1322,7 @@ arguments while preserving the order:
 @cindex ordered option parsing example
 @cindex example, option parsing, ordered
 @smallexample
-@verbatiminclude examples/option-ordered.c
+@include examples/option-ordered.c.texi
 @end smallexample
 
 Here is the output of the example program:
@@ -1535,7 +1535,7 @@ Here is an example illustrating the usage of both
 @cindex example, help option
 @cindex example, option, help
 @smallexample
-@verbatiminclude examples/option-help.c
+@include examples/option-help.c.texi
 @end smallexample
 
 This is what the output looks like (note, the @env{COLUMNS} environment
@@ -1786,7 +1786,7 @@ Here is an example illustrating the use of @code{mu_format} and
 @code{mu_format_string}:
 
 @smallexample
-@verbatiminclude examples/format.c
+@include examples/format.c.texi
 @end smallexample
 
 And here is the output:

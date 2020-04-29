@@ -27,8 +27,32 @@ EXAMPLES = examples/option-callback.c \
 	   examples/environ.c \
 	   examples/format.c
 
+EXTRA_DIST = $(EXAMPLES)
+BUILT_SOURCES = $(EXAMPLES:%=%.texi)
+
+# You only need sed to build these, so they should be cleaned by
+# default.
+CLEANFILES = $(BUILT_SOURCES)
+
 info_TEXINFOS = mu.texi
-mu_TEXINFOS = gpl.texi gfdl.texi $(EXAMPLES)
+mu_TEXINFOS = gpl.texi gfdl.texi $(BUILT_SOURCES)
+
+# Generate Texinfo files from the C source for the example programs
+# (shamelessly stolen from GNU Libc (well most of the sed part
+# anyway)). Use a suffix rule because implicit rules are a GNU
+# extension.
+SUFFIXES = .c.texi
+.c.c.texi: examples
+# Ensure that the 'examples' directory exists (it might not for VPATH
+# builds).
+	$(MKDIR_P) examples
+	$(SED) -e '1,/^$$/d'					\
+	       -e 's,@,@@,g'					\
+	       -e 's,[{}],@&,g'					\
+	       -e 's,/\*\(@.*\)\*/,\1,g'			\
+	       -e 's/\(@[a-z][a-z]*\)@{\([^}]*\)@}/\1{\2}/g'	\
+	    $< > $@.new
+	mv -f $@.new $@
 
 # TODO: Installation of examples. The following (commented out) works,
 # but I don't want examples to be installed by default. It would be

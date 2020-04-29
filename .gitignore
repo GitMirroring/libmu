@@ -31,6 +31,7 @@
 /doc/mu.info
 /doc/mu.pdf
 /doc/mu.ps
+/doc/examples/*.c.texi
 
 # Autotools and configure stuff
 Makefile

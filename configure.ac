@@ -45,6 +45,8 @@ AC_SUBST([VERSION_INFO])
 # Checks for programs.
 AC_PROG_CC
 AC_PROG_CC_STDC
+AC_PROG_MKDIR_P
+AC_PROG_SED
 
 # Make sure we have at least C99
 AS_IF([test "x$ac_cv_prog_cc_c99" = xno],
