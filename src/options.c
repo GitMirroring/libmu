@@ -1558,20 +1558,38 @@ static int format_help_internal(const char *prog_name,
   /* Get the amount we should indent. */
   indent = 0;
   for (opt = options; !OPT_END(opt); opt++) {
-    unsigned short opt_len = get_min_indent(opt, 0, short_opts);
+    unsigned short opt_len, max_opt_len = 0;
+
+    if (opt->short_opt || opt->long_opt) {
+      opt_len = get_min_indent(opt, OPT_TYPE_LONG, short_opts);
+      if (opt_len > max_opt_len)
+	max_opt_len = opt_len;
+    }
+    if (opt->env_var) {
+      opt_len = get_min_indent(opt, OPT_TYPE_ENV, 0);
+      if (opt_len > max_opt_len)
+	max_opt_len = opt_len;
+    }
 
     /* Don't count it if it's more than the maximum indent. */
-    if (opt_len > indent && opt_len <= max_indent)
-      indent = opt_len;
+    if (max_opt_len > indent && max_opt_len <= max_indent)
+      indent = max_opt_len;
 
     if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
       /* Don't forget the suboptions. */
       for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	opt_len = get_min_indent(subopt, OPT_TYPE_SUBOPT, 0);
+	if (opt_len > max_opt_len)
+	  max_opt_len = opt_len;
+	if (subopt->env_var) {
+	  opt_len = get_min_indent(subopt, OPT_TYPE_ENV, 0);
+	  if (opt_len > max_opt_len)
+	    max_opt_len = opt_len;
+	}
 
 	/* Don't count it if it's more than the maximum indent. */
-	if (opt_len > indent && opt_len <= max_indent)
-	  indent = opt_len;
+	if (max_opt_len > indent && max_opt_len <= max_indent)
+	  indent = max_opt_len;
       }
     }
   }
