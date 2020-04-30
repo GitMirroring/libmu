@@ -104,7 +104,7 @@ void _MU_SAFE_DECL(mu_xformat,
 char *_MU_SAFE_DECL(mu_xformat_string,
 		    unsigned short, unsigned short, unsigned short *,
 		    unsigned short, unsigned short, const char *, ...)
-  __attribute__((_mu_safe_format_attr(printf, 6, 7)));
+  __attribute__((_mu_safe_format_attr(printf, 6, 7), malloc));
 void _MU_SAFE_DECL(mu_xvformat,
 		   FILE *, unsigned short, unsigned short, unsigned short *,
 		   unsigned short, unsigned short, const char *, va_list)
@@ -112,14 +112,15 @@ void _MU_SAFE_DECL(mu_xvformat,
 char *_MU_SAFE_DECL(mu_xvformat_string,
 		    unsigned short, unsigned short, unsigned short *,
 		    unsigned short, unsigned short, const char *, va_list)
-  __attribute__((_mu_safe_format_attr(printf, 6, 0)));
+  __attribute__((_mu_safe_format_attr(printf, 6, 0), malloc));
 void _MU_SAFE_DECL(mu_xformat_help,
 		   FILE *, const char *, const char *,
 		   const char *, const char *, const MU_OPT *);
 char *_MU_SAFE_DECL(mu_xformat_help_string,
 		    const char *, const char *, const char *,
 		    const char *, const MU_OPT *,
-		    unsigned short, unsigned short);
+		    unsigned short, unsigned short)
+  __attribute__((malloc));
 size_t _MU_SAFE_DECL(mu_xconcat_opts,
 		     MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
 
