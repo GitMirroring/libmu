@@ -49,6 +49,7 @@ Makefile.in
 /doc/stamp-vti
 /doc/version.texi
 /src/.deps
+/lib/.deps
 
 # Libtool stuff
 /libtool
@@ -56,6 +57,9 @@ Makefile.in
 /m4/lt*.m4
 /src/*.l[oa]
 /src/.libs
+/lib/*.l[oa]
+/lib/.libs
 
 # Compiled stuff
 /src/*.[oa]
+/lib/*.[oa]

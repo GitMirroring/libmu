@@ -25,7 +25,7 @@ AC_CONFIG_AUX_DIR([build-aux])
 AC_CONFIG_MACRO_DIRS([m4])
 AC_CONFIG_SRCDIR([src/compat.c])
 AC_CONFIG_HEADERS([config.h])
-AC_CONFIG_FILES([Makefile src/Makefile doc/Makefile])
+AC_CONFIG_FILES([Makefile src/Makefile lib/Makefile doc/Makefile])
 AM_INIT_AUTOMAKE([-Wall -Werror])
 
 # Don't override user variables (CFLAGS, CPPFLAGS, etc.); instead, use
@@ -45,20 +45,27 @@ AC_SUBST([VERSION_INFO])
 # Checks for programs.
 AC_PROG_CC
 AC_PROG_CC_STDC
-AC_PROG_MKDIR_P
-AC_PROG_SED
 
 # Make sure we have at least C99
 AS_IF([test "x$ac_cv_prog_cc_c99" = xno],
  [AC_MSG_ERROR([your compiler ($CC) does not support C99])])
 
-# Enable system extensions.
+# Enable system extensions. Call this before gl_EARLY because Autoconf
+# warns otherwise.
 AC_USE_SYSTEM_EXTENSIONS
+
+# This must be invoked right after we ensure that the C compiler is
+# working.
+gl_EARLY
+
+AC_PROG_MKDIR_P
+AC_PROG_SED
 
 # These have to go after AC_USE_SYSTEM_EXTENSIONS
 
 # Check for `ar'
 AM_PROG_AR
+
 # Initialize Libtool
 LT_INIT
 
@@ -132,20 +139,28 @@ AC_ARG_ENABLE([Werror],
 	       [AC_MSG_ERROR(
 		[unsupported argument for --enable-Werror: \`$enableval'])])])
 
+# Initialize Gnulib
+gl_INIT
+
 # Checks for libraries.
 
 # Checks for header files.
-AC_CHECK_HEADERS([limits.h stdlib.h string.h sys/ioctl.h], [],
+AC_CHECK_HEADERS([limits.h stdint.h stdlib.h \
+		  string.h sys/ioctl.h unistd.h], [],
 		 [AC_MSG_ERROR([required header not found])])
+AC_CHECK_HEADERS([fcntl.h])
 
 # Checks for typedefs, structures, and compiler characteristics.
+AC_TYPE_PID_T
 AC_TYPE_SIZE_T
+AC_TYPE_SSIZE_T
 
 # Checks for library functions.
+AC_FUNC_FORK
 AC_CHECK_FUNCS([memset strchr strdup strerror \
 		strncasecmp strtod strtol vsnprintf], [],
 	       [AC_MSG_ERROR([required library function not found])])
-AC_CHECK_FUNCS([reallocarray strchrnul vasprintf])
+AC_CHECK_FUNCS([dup2 reallocarray strchrnul vasprintf])
 
 # After we've performed all the checks, it should be safe to add
 # -Werror to AM_CFLAGS if that was requested

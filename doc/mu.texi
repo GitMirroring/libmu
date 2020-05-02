@@ -1025,13 +1025,17 @@ $ ./subopts --help
 @print{} Mandatory arguments to long options are mandatory for short
 @print{} options too.
 @print{}   -o, --options=SUBOPTS
-@print{}                 a regular option which takes suboptions
-@print{}   -h, --help    print this help and exit
+@print{}                        a regular option which takes suboptions
+@print{}   -h, --help[=FORMAT]  Print this help and exit. If FORMAT is
+@print{}                          "man", format the help as a man(1) page.
+@print{}                          If FORMAT is "plain" or "text", format
+@print{}                          the help as plain text. If FORMAT is
+@print{}                          omitted, it will default to "plain".
 @print{}
 @print{} Suboptions for -o, --options:
-@print{}   none          a suboption taking no arguments
-@print{}   opt[=STRING]  a suboption taking an optional argument
-@print{}   req=STRING    a suboption taking a required argument
+@print{}   none                 a suboption taking no arguments
+@print{}   opt[=STRING]         a suboption taking an optional argument
+@print{}   req=STRING           a suboption taking a required argument
 @end smallexample
 
 @node Parsing the Environment
@@ -1115,28 +1119,30 @@ $ ./environ --help
 @print{} Parse options and environment variables.
 @print{}
 @print{}   -a, --an-option[=STRING]
-@print{}                    an option with an equivalent environment
-@print{}                      variable
+@print{}                        an option with an equivalent environment
+@print{}                          variable
 @print{}   -b, --another-option[=STRING]
-@print{}                    an option without an equivalent environment
-@print{}                      variable
-@print{}   -h, --help       print this help and exit
+@print{}                        an option without an equivalent
+@print{}                          environment variable
+@print{}   -h, --help[=FORMAT]  Print this help and exit. If FORMAT is
+@print{}                          "man", format the help as a man(1) page.
+@print{}                          If FORMAT is "plain" or "text", format
+@print{}                          the help as plain text. If FORMAT is
+@print{}                          omitted, it will default to "plain".
 @print{}
 @print{} Suboptions for ANOTHER_ENV_VAR:
-@print{}   subopt[=STRING]  a suboption with an equivalent environment
-@print{}                      variable
+@print{}   subopt[=STRING]      a suboption with an equivalent environment
+@print{}                          variable
 @print{}
 @print{} ENVIRONMENT
 @print{}
-@print{}   AN_ENV_VAR[=STRING]
-@print{}                    an option with an equivalent environment
-@print{}                      variable
+@print{}   AN_ENV_VAR[=STRING]  an option with an equivalent environment
+@print{}                          variable
 @print{}   ANOTHER_ENV_VAR=SUBOPTS
-@print{}                    an environment variable (which takes
-@print{}                      suboptions) without an equivalent option
-@print{}   ENV_SUBOPT[=STRING]
-@print{}                    a suboption with an equivalent environment
-@print{}                      variable
+@print{}                        an environment variable (which takes
+@print{}                          suboptions) without an equivalent option
+@print{}   ENV_SUBOPT[=STRING]  a suboption with an equivalent environment
+@print{}                          variable
 @end smallexample
 
 @node Freeing Options
@@ -1357,35 +1363,125 @@ automatically generating a usage message through the use of the
 (@pxref{Option Structure}).
 
 @cindex option, help
+@cindex option, man
+@cindex environment variable, @env{MU_HELP_FORMAT}
 @cindex help option
+@cindex man option
+@cindex @env{MU_HELP_FORMAT} environment variable
 @deftypefun void mu_create_help_option (MU_OPT *@var{options}, @
   const char *@var{name}, const char *@var{usage}, @
-  const char *@var{description}, const char *@var{notes}, int @var{flags})
-This function inserts a help option at the first option in @var{options}
-that has a @code{short_opt} of @samp{\0}, a @code{long_opt} of
-@code{NULL}, @emph{and} a @code{env_var} of @code{NULL} (@pxref{Option
-Structure}). If the help option is found when parsing options,
-@code{mu_parse_opts} will print a help message to standard output and
-terminate the program with a zero status. The help message is formatted
-using @code{mu_format_help} (see below).
+  const char *@var{short_description}, @
+  const char *@var{description}, const char *@var{notes}, @
+  const char *@var{section}, const char *@var{section_name}, @
+  const char *@var{source}, const char *@var{date}, int @var{flags})
+This function inserts a number of help options at the first empty
+options in @var{options} (i.e., the first options which have a
+@code{short_opt} of @samp{\0}, a @code{long_opt} of @code{NULL}, and a
+@code{env_var} of @code{NULL}; @xref{Option Structure}). If one of the
+help options is found when parsing options, @code{mu_parse_opts} will
+print a help message to standard output and terminate the program with a
+zero status, unless @code{mu_parse_opts} was unable to print the help
+message, in which case it will print an error message to standard error
+and return an error code (@pxref{Option Parsing Errors}). The help
+message is formatted using @code{mu_format_help} or
+@code{mu_format_help_man} depending on various conditions (see below).
 
 Please note: this function should only be called on a list of regular
 options, not suboptions (@pxref{Parsing Suboptions}).
 
-@vindex MU_HELP_SHORT
-@vindex MU_HELP_LONG
-@vindex MU_HELP_BOTH
-@var{flags} tells @code{mu_create_help_option} whether you want a short
-help option (@option{-h}), a long help option (@option{--help}), or
-both. Use @code{MU_HELP_SHORT} for a short option or @code{MU_HELP_LONG}
-for a long option. These can be bitwise ORed together if you want both a
-short and long help option, i.e., @code{MU_HELP_SHORT |
-MU_HELP_LONG}. For convenience, @code{MU_HELP_BOTH} is provided as a
-synonym for @code{MU_HELP_SHORT | MU_HELP_LONG}.
+The number of empty options that must be available in @var{options} (in
+addition to the terminating empty option) depends on the values passed
+in @var{flags}. If either @code{MU_HELP_SHORT} and/or
+@code{MU_HELP_LONG} is passed in @var{flags}, an empty option must be
+available for the @option{-h} and/or @option{--help} options. If either
+@code{MU_HELP_MAN_SHORT} and/or @code{MU_HELP_MAN_LONG} is passed in
+@var{flags}, an empty option must be available for the @option{-m}
+and/or @option{--man} options. If @code{MU_HELP_ENV} is passed in
+@var{flags}, an empty option must be available for the
+@env{MU_HELP_FORMAT} environment variable.
 
-For a description of @var{name}, @var{usage}, @var{description}, and
-@var{notes}, see the table below the definition of
-@code{mu_format_help_string}.
+Note that this includes flags such as @code{MU_HELP_BOTH} or
+@code{MU_HELP_ALL}. For example, if @var{flags} is equal to
+@code{MU_HELP_MAN_BOTH}, only one empty option needs to be specified in
+@var{options}. Or if @var{flags} is equal to @code{MU_HELP_LONG |
+MU_HELP_MAN_BOTH}, for example, @emph{two} empty options need to be
+specified in @var{options} (one for @option{--help}, and one for
+@option{-m} and @option{--man}). If @var{flags} is equal to
+@code{MU_HELP_ALL}, @emph{three} empty options need to be specified in
+@var{options} (one for @option{-h} and @option{--help}; one for
+@option{-m} and @option{--man}; and one for @env{MU_HELP_FORMAT}).
+
+@var{flags} tells @code{mu_create_help_option} what kind of help
+options/environment variables should be created. The following values
+may be passed in flags, and can be combined with @code{|} (bitwise OR).
+
+@table @code
+@vindex MU_HELP_SHORT
+@item MU_HELP_SHORT
+@vindex MU_HELP_LONG
+@itemx MU_HELP_LONG
+These flags tell @code{mu_create_help_option} to create an option which
+takes a single optional argument, @var{format}. @code{MU_HELP_SHORT}
+will create a short option, @option{-h}, while @code{MU_HELP_LONG} will
+create a long option, @option{--help}. @var{format} specifies the output
+format to use when outputting help. It can either be @samp{man} to
+output in a format which can be parsed by the @command{man} program, or
+it can be @samp{plain} or @samp{text} to output in a human-readable,
+plain-text format.
+
+If @var{format} is omitted, it will default to the value of the
+@env{MU_HELP_FORMAT} environment variable if @code{MU_HELP_ENV} is
+passed in @var{flags}. Otherwise, if the @env{MU_HELP_FORMAT}
+environment variable is not set or does not have a value or
+@code{MU_HELP_ENV} was not passed in @var{flags}, @var{format} will
+default to @samp{plain}.
+
+@vindex MU_HELP_MAN_SHORT
+@item MU_HELP_MAN_SHORT
+@vindex MU_HELP_MAN_LONG
+@itemx MU_HELP_MAN_LONG
+These flags tell @code{mu_create_help_option} to create an option which
+takes no argument, and always outputs help in @command{man}
+format. @code{MU_HELP_MAN_SHORT} will create a short option,
+@option{-m}, while @code{MU_HELP_MAN_LONG} will create a long option,
+@option{--man}.
+
+@vindex MU_HELP_ENV
+@item MU_HELP_ENV
+This flag tells @code{mu_create_help_option} to create an environment
+variable, @env{MU_HELP_FORMAT}, which will specify an output format to
+use if none was specified to @option{-h} or @option{--help}. You must
+only use this flag if @code{MU_HELP_SHORT} or @code{MU_HELP_LONG} was
+also passed in @var{flags}.
+
+@vindex MU_HELP_BOTH
+@item MU_HELP_BOTH
+Equivalent to @code{MU_HELP_SHORT | MU_HELP_LONG}.
+
+@vindex MU_HELP_MAN_BOTH
+@item MU_HELP_MAN_BOTH
+Equivalent to @code{MU_HELP_MAN_SHORT | MU_HELP_MAN_LONG}.
+
+@vindex MU_HELP_ALL
+@item MU_HELP_ALL
+Equivalent to passing all flags, i.e., @code{MU_HELP_BOTH |
+MU_HELP_MAN_BOTH | MU_HELP_ENV}.
+@end table
+
+Output formatted for the @command{man} program will be piped to
+@command{man} if standard output is a terminal (as determined by
+@code{isatty}), otherwise the raw @command{roff} code will be output to
+standard output. If standard output is a terminal but an error occurred
+while executing the @command{man} program, a warning message will be
+printed and the raw @command{roff} code will be output to standard
+output as if standard output was not a terminal.
+
+Note: some systems may not provide the necessary functionality to run
+the @command{man} command. In that case, @command{roff} code will always
+be output, regardless of whether standard output is a terminal.
+
+For a description of the rest of the parameters, @xref{Common Help
+Parameters}.
 
 This function dynamically allocates data, so if you use the
 @code{MU_OPT_CONTINUE} flag to @code{mu_parse_opts}, you must call
@@ -1393,12 +1489,10 @@ This function dynamically allocates data, so if you use the
 @ref{Freeing Options} for more details.
 @end deftypefun
 
-@cindex manual help formatting
-@cindex help formatting, manual
-@cindex formatting help, manual
-@cindex manual usage message formatting
-@cindex usage message formatting, manual
-@cindex formatting usage message, manual
+@cindex help formatting
+@cindex formatting help
+@cindex usage message formatting
+@cindex formatting usage message
 @deftypefun int mu_format_help (FILE *@var{stream}, @
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, @
@@ -1429,31 +1523,100 @@ message. It should be the same @var{options} that you pass to
 must not be suboptions (although @var{options} is allowed to contain
 options which take suboptions as arguments).
 
-For a description of @var{name}, @var{usage}, @var{description}, and
-@var{notes}, see the table below the definition of
-@code{mu_format_help_string}.
+For a description of the rest of the parameters, @xref{Common Help
+Parameters}.
+@end deftypefun
+
+@cindex man page formatting
+@cindex formatting, man page
+@deftypefun int mu_format_help_man (FILE *@var{stream}, @
+  const char *@var{name}, const char *@var{usage}, @
+  const char *@var{short_description}, @
+  const char *@var{description}, const char *@var{notes}, @
+  const char *@var{section}, const char *@var{section_name}, @
+  const char *@var{source}, const char *@var{date}, @
+  const MU_OPT *@var{options})
+This function outputs @command{roff} code to @var{stream} which, when
+rendered by, for example, @command{man}, will generate a manual page
+based on @var{options} and the other parameters.
+
+For a description of the rest of the parameters, @xref{Common Help
+Parameters}.
 @end deftypefun
 
 @deftypefun {char *} mu_format_help_string (const char *@var{name}, @
   const char *@var{usage}, const char *@var{description}, @
   const char *@var{notes}, const MU_OPT *@var{options}, @
   unsigned short @var{goal}, unsigned short @var{width})
-This function is like @code{mu_format_help} (see above), except that it
-returns the usage message rather than printing it. If an error occurs,
-@code{NULL} will be returned. If the returned string is not @code{NULL},
-it will by dynamically allocated and must be freed when you are done
-with it (@pxref{Freeing after Malloc,,, libc}).
+@deftypefunx {char *} mu_format_help_man_string @
+  (const char *@var{name}, const char *@var{usage}, @
+  const char *@var{short_description}, @
+  const char *@var{description}, const char *@var{notes}, @
+  const char *@var{section}, const char *@var{section_name}, @
+  const char *@var{source}, const char *@var{date}, @
+  const MU_OPT *@var{options})
+These functions are like @code{mu_format_help} and
+@code{mu_format_help_man} respectively (see above), except that they
+return the output as a string rather than printing it. If an error
+occurs, @code{NULL} will be returned. If the returned string is not
+@code{NULL}, it will by dynamically allocated and must be freed when you
+are done with it (@pxref{Freeing after Malloc,,, libc}).
 
 Unlike @code{mu_format_help}, @code{mu_format_help_string} is unable to
 determine the @var{goal} and @var{width} to use, so you must specify
 these parameters yourself. @xref{Formatting Text} for the meanings of
 @var{goal} and @var{width}.
 
-For a description of @var{name}, @var{usage}, @var{description}, and
-@var{notes}, see the table below.
+For a description of the rest of the parameters, @xref{Common Help
+Parameters}.
 @end deftypefun
 
-Parameters common to all the functions described above:
+You should provide help text for individual options in the @code{help}
+and @code{arg_help} fields of the @code{MU_OPT} structure (@pxref{Option
+Structure}).
+
+@code{arg_help} is similar to the @var{usage} parameter to
+@code{mu_format_help}. It should be a simple string describing the kind
+of arguments the option takes. For example, you might write @samp{FILE}
+if your option takes a file argument, or @samp{WxH} if it takes a width
+and height argument, separated by an @samp{x}. If this is left as
+@code{NULL}, a default will be chosen based on the type of argument your
+option takes, specified in the @code{arg_type} field of the
+@code{MU_OPT} structure.
+
+Note: you should @emph{not} use @samp{[} and @samp{]} in the
+@code{arg_help} string. The @code{arg_help} string will automatically be
+enclosed in @samp{[} and @samp{]} if the option takes an optional
+argument.
+
+@code{help} is a short description of what the option does. Most GNU
+utilities use a single sentence, begun with a lowercase
+letter@footnote{Unless it should be uppercase for another reason, for
+example a proper noun or acronym.} and ended without a period. However,
+you can format @code{help} however you like, but keep in mind that it
+should be fairly short. One sentence or, if you really must, two.
+
+If you are formatting a help message at all (which you probably are if
+you're reading this section), all options should have a @code{help}
+entry. If you leave the @code{help} field as @code{NULL}, it will be
+replaced with @samp{TODO: add help for this @var{TYPE}} (where
+@var{TYPE} is @samp{option}, @samp{suboption}, or @samp{environment
+variable}).
+
+@menu
+* Common Help Parameters::      Parameters common to all help functions.
+* Help Formatting Example::     An example of help message formatting.
+@end menu
+
+@node Common Help Parameters
+@subsection Common Help Formatting Parameters
+
+This subsection describes parameters common to all help formatting
+functions (@pxref{Formatting Help}). It also describes parameters common
+only to functions which format @code{roff} output, intended to be
+processed by the @command{man} program or similar.
+
+Parameters common to all functions:
 
 @table @var
 @item name
@@ -1497,43 +1660,66 @@ This will be printed at the end of the help message, after the
 options. This is where you can put examples, bug report addresses, etc.
 @end table
 
-You should provide help text for individual options in the @code{help}
-and @code{arg_help} fields of the @code{MU_OPT} structure (@pxref{Option
-Structure}).
+Parameters common to functions outputting @command{roff}-formatted text
+(see also @url{,, man(7)}):
 
-@code{arg_help} is similar to the @var{usage} parameter to
-@code{mu_format_help}. It should be a simple string describing the kind
-of arguments the option takes. For example, you might write @samp{FILE}
-if your option takes a file argument, or @samp{WxH} if it takes a width
-and height argument, separated by an @samp{x}. If this is left as
-@code{NULL}, a default will be chosen based on the type of argument your
-option takes, specified in the @code{arg_type} field of the
-@code{MU_OPT} structure.
+@table @var
+@item short_description
+This is a very short description (shorter than @var{description}) of the
+program. It is used as the description in the NAME section.
 
-Note: you should @emph{not} use @samp{[} and @samp{]} in the
-@code{arg_help} string. The @code{arg_help} string will automatically be
-enclosed in @samp{[} and @samp{]} if the option takes an optional
-argument.
+If this parameter is passed as @code{NULL}, a default will be chosen.
 
-@code{help} is a short description of what the option does. Most GNU
-utilities use a single sentence, begun with a lowercase
-letter@footnote{Unless it should be uppercase for another reason, for
-example a proper noun or acronym.} and ended without a period. However,
-you can format @code{help} however you like, but keep in mind that it
-should be fairly short. One sentence or, if you really must, two.
+@item section
+The section number of the manual page. This can be any string (but see
+@var{section_name} below), although it should be a number followed by an
+optional suffix. The optional suffix can be something like ncurses uses
+for its man pages, @samp{NCURSES} (so the full section would be
+@samp{3NCURSES}). Most likely you should just set this to a number.
 
-If you are formatting a help message at all (which you probably are if
-you're reading this section), all options should have a @code{help}
-entry. If you leave the @code{help} field as @code{NULL}, it will be
-replaced with @samp{TODO: add help for this option}.
+This parameter must not be @code{NULL}.
 
-Here is an example illustrating the usage of both
-@code{mu_create_help_option} and @code{mu_format_help}:
+@item section_name
+This is the name of the manual section. For example, @samp{User
+Commands}.
 
+If this parameter is passed as @code{NULL}, a default will be chosen
+based on @var{section}. In this case, @var{section} must start with a
+number between 1 and 9 inclusive except for 7. Section 7 does not have a
+default name because it is more of a ``miscellaneous'' section, and thus
+you must provide the name yourself.
+
+@item source
+This is the ``source'' of your program. If your program is part of a
+suite, put the name and version of the suite here. Otherwise, put the
+name and version of your program here.
+
+If this parameter is passed as @code{NULL} (not recommended), the name
+your program was invoked as will be used.
+
+@item date
+This is the date that the help text was last updated. Update this date
+every time you change the help text for any option, or you change the
+name of an option or add a new one. You need not update this for trivial
+changes.
+
+The format for @var{date} is conventionally @samp{YYYY-MM-DD}.
+
+If this parameter is passed as @code{NULL} (not recommended), the date
+at which your program was run to generate the man page will be used
+instead.
+@end table
+
+@node Help Formatting Example
+@subsection Help Formatting Example
 @cindex help option example
 @cindex option, help, example
 @cindex example, help option
 @cindex example, option, help
+
+Here is an example illustrating the usage of both
+@code{mu_create_help_option} and @code{mu_format_help}:
+
 @smallexample
 @include examples/option-help.c.texi
 @end smallexample
@@ -1549,36 +1735,46 @@ variable is set to 65 so that the output will look good in this manual):
 $ COLUMNS=65
 $ export COLUMNS
 $ ./option-help --help
-@print{} Usage: ./option-help [OPTION]@dots{}
+@print{} Usage: ./option-help [OPTION]...
 @print{} Do stuff. If this text is really long, it will be wrapped. Some
 @print{} more text to make this text long enough to be wrapped.
 @print{}
 @print{} Mandatory arguments to long options are mandatory for short
 @print{} options too.
-@print{}   -n, --none     an option which takes no argument
+@print{}   -n, --none           an option which takes no argument
 @print{}   -o, --optional[=OPTARG]
-@print{}                  an option which optionally takes an argument
+@print{}                        an option which optionally takes an
+@print{}                          argument
 @print{}   -r, --required=REQARG
-@print{}                  an option which requires an argument
-@print{}   -h, --help     print this help and exit
-@print{}   -v, --version  print version information and exit
+@print{}                        an option which requires an argument
+@print{}   -h, --help[=FORMAT]  Print this help and exit. If FORMAT is
+@print{}                          "man", format the help as a man(1) page.
+@print{}                          If FORMAT is "plain" or "text", format
+@print{}                          the help as plain text. If FORMAT is
+@print{}                          omitted, it will default to "plain".
+@print{}   -v, --version        print version information and exit
 @print{}
 @print{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
 $ ./option-help --foo
 @error{} ./option-help: '--foo': invalid option
-@error{} Usage: ./option-help [OPTION]@dots{}
+@error{} Usage: ./option-help [OPTION]...
 @error{} Do stuff. If this text is really long, it will be wrapped. Some
 @error{} more text to make this text long enough to be wrapped.
 @error{}
 @error{} Mandatory arguments to long options are mandatory for short
 @error{} options too.
-@error{}   -n, --none     an option which takes no argument
+@error{}   -n, --none           an option which takes no argument
 @error{}   -o, --optional[=OPTARG]
-@error{}                  an option which optionally takes an argument
+@error{}                        an option which optionally takes an
+@error{}                          argument
 @error{}   -r, --required=REQARG
-@error{}                  an option which requires an argument
-@error{}   -h, --help     print this help and exit
-@error{}   -v, --version  print version information and exit
+@error{}                        an option which requires an argument
+@error{}   -h, --help[=FORMAT]  Print this help and exit. If FORMAT is
+@error{}                          "man", format the help as a man(1) page.
+@error{}                          If FORMAT is "plain" or "text", format
+@error{}                          the help as plain text. If FORMAT is
+@error{}                          omitted, it will default to "plain".
+@error{}   -v, --version        print version information and exit
 @error{}
 @error{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
 @end smallexample
@@ -2048,12 +2244,12 @@ Size,,, libc}.
 @node GNU General Public License
 @appendix GNU General Public License
 
-@include gpl.texi
+@include gpl-3.0.texi
 
 @node GNU Free Documentation License
 @appendix GNU Free Documentation License
 
-@include gfdl.texi
+@include fdl-1.3.texi
 
 @node Concept Index
 @appendix Concept Index

@@ -25,7 +25,7 @@
  * Version 1.3 or any later version published by the Free Software  *
  * Foundation; with no Invariant Sections, no Front-Cover Texts,    *
  * and no Back-Cover Texts.  A copy of the license is included in   *
- * the file ../gfdl.texi.                                           *
+ * the file ../fdl-1.3.texi.                                        *
 \********************************************************************/
 
 #include <stdio.h>
@@ -99,9 +99,9 @@ int main(int argc, char **argv) {
   };
 
   /* Insert the help option. */
-  mu_create_help_option(options, argv[0], NULL,
+  mu_create_help_option(options, argv[0], NULL, NULL,
                         "Parse options and environment variables.",
-                        NULL, MU_HELP_BOTH);
+                        NULL, "1", NULL, NULL, NULL, MU_HELP_BOTH);
 
   /* Parse the options. */
   ret = mu_parse_opts(argc, argv, environ, options, MU_OPT_PERMUTE);

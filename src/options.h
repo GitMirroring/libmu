@@ -29,6 +29,8 @@
 #include <stdio.h>
 #include <dirent.h>
 
+#include "compat.h"		/* For __attribute__() */
+
 /* The maximum length of an error message. */
 #define MU_OPT_ERR_MAX	255
 
@@ -37,9 +39,14 @@
 #define MU_OPT_CONTINUE		0b00000100
 #define MU_OPT_ALLOW_INVALID	0b00001000
 
-#define MU_HELP_SHORT	0b00000001
-#define MU_HELP_LONG	0b00000010
-#define MU_HELP_BOTH	(MU_HELP_SHORT | MU_HELP_LONG)
+#define MU_HELP_SHORT		0b00000001
+#define MU_HELP_LONG		0b00000010
+#define MU_HELP_MAN_SHORT	0b00000100
+#define MU_HELP_MAN_LONG	0b00001000
+#define MU_HELP_ENV		0b00010000
+#define MU_HELP_BOTH		(MU_HELP_SHORT | MU_HELP_LONG)
+#define MU_HELP_MAN_BOTH	(MU_HELP_MAN_SHORT | MU_HELP_MAN_LONG)
+#define MU_HELP_ALL (MU_HELP_BOTH | MU_HELP_MAN_BOTH | MU_HELP_ENV)
 
 /* Error codes. */
 #define MU_OPT_ERR_PARSE	-1
@@ -144,11 +151,24 @@ void mu_shift_args(int *, char ***, int);
 void mu_free_opts(MU_OPT *);
 size_t mu_concat_opts(MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
 void mu_create_help_option(MU_OPT *, const char *, const char *,
-			   const char *, const char *, int);
+			   const char *, const char *, const char *,
+			   const char *, const char *, const char *,
+			   const char *, int);
 int mu_format_help(FILE *, const char *, const char *,
 		   const char *, const char *, const MU_OPT *);
 char *mu_format_help_string(const char *, const char *, const char *,
 			    const char *, const MU_OPT *,
-			    unsigned short, unsigned short);
+			    unsigned short, unsigned short)
+  __attribute__((malloc));
+int mu_format_help_man(FILE *, const char *, const char *,
+		       const char *, const char *, const char *,
+		       const char *, const char *, const char *,
+		       const char *, const MU_OPT *);
+char *mu_format_help_man_string(const char *, const char *,
+				const char *, const char *,
+				const char *, const char *,
+				const char *, const char *,
+				const char *, const MU_OPT *)
+  __attribute__((malloc));
 
 #endif /* !_MU_OPTIONS_H */

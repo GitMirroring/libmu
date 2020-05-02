@@ -25,7 +25,7 @@
  * Version 1.3 or any later version published by the Free Software  *
  * Foundation; with no Invariant Sections, no Front-Cover Texts,    *
  * and no Back-Cover Texts.  A copy of the license is included in   *
- * the file ../gfdl.texi.                                           *
+ * the file ../fdl-1.3.texi.                                        *
 \********************************************************************/
 
 #include <stdio.h>
@@ -87,8 +87,9 @@ int main(int argc, char **argv) {
 
   /* Create the help option. MU_HELP_BOTH indicates that we want
      both a short help option (-h) and a long one (--help). */
-  mu_create_help_option(options, argv[0], USAGE,
-                        DESCRIPTION, NOTES, MU_HELP_BOTH);
+  mu_create_help_option(options, argv[0], USAGE, "do stuff",
+                        DESCRIPTION, NOTES, "1", NULL,
+                        "Mu Examples", NULL, MU_HELP_BOTH);
 
   /* Parse the options. */
   ret = mu_parse_opts(argc, argv, environ, options,

@@ -24,3 +24,7 @@ libmu_la_SOURCES = compat.c compat.h format.c format.h \
 libmu_la_LDFLAGS = -version-info $(VERSION_INFO) \
 		   -export-symbols-regex '^_?mu_'
 pkginclude_HEADERS = compat.h format.h options.h safe.h
+
+# Gnulib stuff
+AM_CPPFLAGS = -I$(top_builddir)/lib -I$(top_srcdir)/lib
+libmu_la_LIBADD = $(top_builddir)/lib/libgnu.la

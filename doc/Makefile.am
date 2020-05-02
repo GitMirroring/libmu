@@ -35,7 +35,7 @@ BUILT_SOURCES = $(EXAMPLES:%=%.texi)
 CLEANFILES = $(BUILT_SOURCES)
 
 info_TEXINFOS = mu.texi
-mu_TEXINFOS = gpl.texi gfdl.texi $(BUILT_SOURCES)
+mu_TEXINFOS = gpl-3.0.texi fdl-1.3.texi $(BUILT_SOURCES)
 
 # Generate Texinfo files from the C source for the example programs
 # (shamelessly stolen from GNU Libc (well most of the sed part

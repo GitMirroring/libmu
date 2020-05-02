@@ -20,10 +20,12 @@
 
 ACLOCAL_AMFLAGS = -I m4
 
-SUBDIRS = src doc
+SUBDIRS = lib src doc
 
 # Generate ChangeLog from git history
 @GENERATE_CHANGELOG_RULES@
 CHANGELOG_GIT_FLAGS = --pretty=format:'%as  %an  <%ae>%n%n%B' \
 		      --stat=70 -M -C --no-color --no-decorate
 dist-hook: dist-ChangeLog
+
+EXTRA_DIST = m4/gnulib-cache.m4

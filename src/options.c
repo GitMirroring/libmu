@@ -27,22 +27,43 @@
 # include <config.h>
 #endif
 
+#if defined HAVE_WORKING_FORK && \
+  defined HAVE_DUP2 && defined HAVE_FCNTL_H
+# define USE_MAN_PIPE 1
+#endif
+
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
+#include <ctype.h>
+#include <libgen.h>
 #include <sys/ioctl.h>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <signal.h>
 #include <dirent.h>
 #include <limits.h>
 #include <errno.h>
 #include <assert.h>
+#ifdef USE_MAN_PIPE
+# include <fcntl.h>
+#endif
 
+#include "sig2str.h"
 #include "safe.h"
 #include "format.h"
 #include "compat.h"
 #include "error.h"
 #include "options.h"
+
+#define MANDATORY_ARGS_MSG			\
+  "Mandatory arguments to long options "	\
+  "are mandatory for short options too."
+
+#define MAN_PARAGRAPH_WIDTH 70
 
 #define OPT_END(opt)					\
   ((opt)->short_opt == '\0' &&				\
@@ -65,8 +86,18 @@
 #define USAGE_DEFAULT_WIDTH	USAGE_MAX_WIDTH
 
 /* Types to pass to handle_option(). */
-enum opt_type
-  { OPT_TYPE_SHORT, OPT_TYPE_LONG, OPT_TYPE_ENV, OPT_TYPE_SUBOPT };
+enum opt_type {
+  OPT_TYPE_SHORT,
+  OPT_TYPE_LONG,
+  OPT_TYPE_ENV,
+  OPT_TYPE_SUBOPT
+};
+
+/* The format in which to output help text. */
+enum help_type {
+  HELP_TYPE_PLAIN,
+  HELP_TYPE_MAN
+};
 
 typedef union opt_arg {
   int arg_bool;
@@ -77,9 +108,9 @@ typedef union opt_arg {
   DIR *arg_directory;
 } OPT_ARG;
 
-/* A callback to pass to format_help_internal(). It should return zero
-   on success or nonzero on error, in which case `errno' should be set
-   to indicate the error. */
+/* A callback to pass to the help formatting functions. It should
+   return zero on success or nonzero on error, in which case `errno'
+   should be set to indicate the error. */
 typedef int FORMAT_HELP_CALLBACK(void *, unsigned short,
 				 unsigned short, unsigned short *,
 				 unsigned short, unsigned short,
@@ -96,7 +127,9 @@ struct string_list {
 /* This is for formatting the usage message with
    help_option_callback(). */
 struct help_callback_data {
-  const char *prog_name, *usage, *desc, *notes;
+  unsigned ref_count;
+  const char *default_format, *prog_name, *usage, *short_desc,
+    *desc, *notes, *section, *sect_name, *pkg_str, *date;
   MU_OPT *options;
 };
 
@@ -121,25 +154,58 @@ static unsigned find_unambiguously(unsigned **, const MU_OPT *,
 				   const char *, int);
 static int index_sort(const void *, const void *);
 static const char *get_arg_help(const MU_OPT *) __attribute__((pure));
+static const char *get_arg_separator(const MU_OPT *, enum opt_type)
+  __attribute__((pure));
 static size_t get_min_indent(const MU_OPT *, enum opt_type, int)
   __attribute__((pure));
 static int free_opt_arg(const char *, const MU_OPT *);
 static int free_opt_args(const char *, const MU_OPT *);
-static int format_help_internal(const char *, const char *,
+static int format_help_plain(const char *, const char *, const char *,
+			     const char *, const MU_OPT *,
+			     FORMAT_HELP_CALLBACK, void *,
+			     unsigned short, unsigned short);
+static int format_help_man(const char *, const char *, const char *,
+			   const char *, const char *, const char *,
+			   const char *, const char *, const char *,
+			   const MU_OPT *,
+			   FORMAT_HELP_CALLBACK, void *);
+static int print_subopts_header(const MU_OPT *, const char *,
 				const char *, const char *,
-				const MU_OPT *,
 				FORMAT_HELP_CALLBACK, void *,
+				unsigned short *,
 				unsigned short, unsigned short);
 static int format_opt_help(const MU_OPT *, enum opt_type, int,
 			   FORMAT_HELP_CALLBACK, void *,
 			   unsigned short, unsigned short,
-			   unsigned short *, unsigned short,
+			   unsigned short *,
 			   unsigned short, unsigned short);
+static int format_opt_help_man(const MU_OPT *, enum opt_type,
+			       FORMAT_HELP_CALLBACK, void *,
+			       unsigned short *);
+static const char *get_opt_help(const char *, enum opt_type)
+  __attribute__((pure));
+static char *format_man_str(const char *) __attribute__((malloc));
+static size_t format_man_str_no_alloc(char *, size_t, const char *);
+static int write_out(char *, size_t *, size_t, const char *, ...)
+  __attribute__((format(printf, 4, 5)));
+static int is_var_char(int);
+static int is_opt_char(int);
+static int is_word_char(int);
 static FORMAT_HELP_CALLBACK format_help_file_callback;
 static FORMAT_HELP_CALLBACK format_help_str_callback;
+static char *concat_string_list(struct string_list *,
+				struct string_list *)
+  __attribute__((malloc));
 static void free_string_list(struct string_list *,
 			     struct string_list *);
-static int help_option_callback(void *, char *);
+static int help_option_callback(int, const char *, void *, char *);
+static int man_option_callback(void *, char *);
+static void free_help_callback_data(void *);
+#ifdef USE_MAN_PIPE
+static void report_err(int, const char *, ...)
+  __attribute__((format(printf, 2, 3), noreturn));
+static char *get_err(int) __attribute__((malloc));
+#endif
 
 /* Shift arguments while keeping argv[0] in place. */
 void mu_shift_args(int *argc, char ***argv, int amount) {
@@ -415,41 +481,118 @@ size_t mu_concat_opts(MU_OPT **res, const MU_OPT *a,
  * and a `long_opt' of NULL).
  */
 void mu_create_help_option(MU_OPT *options, const char *prog_name,
-			   const char *usage, const char *desc,
-			   const char *notes, int flags) {
+			   const char *usage, const char *short_desc,
+			   const char *desc, const char *notes,
+			   const char *section, const char *sect_name,
+			   const char *pkg_str, const char *date,
+			   int flags) {
   struct help_callback_data *data;
   MU_OPT *opt;
 
-  /* Make sure we're either creating a long help option or a short
-     one. */
-  assert(flags & MU_HELP_BOTH);
+  /* Make sure we're creating at least one option. */
+  assert(flags & (MU_HELP_BOTH | MU_HELP_MAN_BOTH));
 
-  /* Better to find out sooner rather than later (in
-     mu_format_help()). */
+  /* Better to find out sooner rather than later (in mu_format_help()
+     or mu_format_help_man()). */
   assert(prog_name);
 
   data = mu_xmalloc(sizeof(*data));
 
+  data->ref_count	= 0;
+  data->default_format	= NULL;
   data->prog_name	= prog_name;
   data->usage		= usage;
+  data->short_desc	= short_desc;
   data->desc		= desc;
   data->notes		= notes;
+  data->section		= section;
+  data->sect_name	= sect_name;
+  data->pkg_str		= pkg_str;
+  data->date		= date;
   data->options		= options;
 
-  /* Go to the option which we want to make into a help option. */
-  for (opt = options; !OPT_END(opt); opt++);
+  if (flags & MU_HELP_BOTH) {
+#define HELP_START "\
+Print this help and exit. If FORMAT is \"man\", format the help as a \
+man(1) page. If FORMAT is \"plain\" or \"text\", format the help as \
+plain text. If FORMAT is omitted, it will default to"
+#define HELP_END "\"plain\"."
+    const char *const help_no_env = HELP_START " " HELP_END;
+    const char *const help_env = HELP_START " the value of the "
+      "MU_HELP_FORMAT environment variable if set, otherwise "
+      HELP_END;
+#undef HELP_START
+#undef HELP_END
+    const char *const help =
+      (flags & MU_HELP_ENV) ? help_env : help_no_env;
 
-  memset(opt, 0, sizeof(*opt));
+    /* Go to the option which we want to make into a help option. */
+    for (opt = options; !OPT_END(opt); opt++);
 
-  if (flags & MU_HELP_SHORT)
-    opt->short_opt	= 'h';
-  if (flags & MU_HELP_LONG)
-    opt->long_opt	= "help";
-  opt->has_arg		= MU_OPT_NONE;
-  opt->callback_none	= help_option_callback;
-  opt->cb_data		= data;
-  opt->cb_data_destructor = free;
-  opt->help		= "print this help and exit";
+    memset(opt, 0, sizeof(*opt));
+
+    if (flags & MU_HELP_SHORT)
+      opt->short_opt		= 'h';
+    if (flags & MU_HELP_LONG)
+      opt->long_opt		= "help";
+    opt->has_arg		= MU_OPT_OPTIONAL;
+    opt->arg_type		= MU_OPT_STRING;
+    opt->callback_string	= help_option_callback;
+    opt->cb_data		= data;
+    opt->cb_data_destructor	= free_help_callback_data;
+    opt->arg_help		= "FORMAT";
+    opt->help			= help;
+
+    data->ref_count++;
+  }
+  else
+    assert(!(flags & MU_HELP_ENV));
+
+  if (flags & MU_HELP_MAN_BOTH) {
+    /* Go to the option which we want to make into a man option. */
+    for (opt = options; !OPT_END(opt); opt++);
+
+    memset(opt, 0, sizeof(*opt));
+
+    if (flags & MU_HELP_MAN_SHORT)
+      opt->short_opt		= 'm';
+    if (flags & MU_HELP_MAN_LONG)
+      opt->long_opt		= "man";
+    opt->has_arg		= MU_OPT_NONE;
+    opt->callback_none		= man_option_callback;
+    opt->cb_data		= data;
+    opt->cb_data_destructor	= free_help_callback_data;
+    opt->help			= "print this help as a man(1) page";
+
+    data->ref_count++;
+  }
+
+  if (flags & MU_HELP_ENV) {
+#define HELP_START "the default format for "
+    const char *const help_short	= HELP_START "-h";
+    const char *const help_long		= HELP_START "--help";
+    const char *const help_both		= HELP_START "-h, --help";
+#undef HELP_START
+    const char *help;
+
+    if (flags & MU_HELP_SHORT)
+      help = (flags & MU_HELP_LONG) ? help_both : help_short;
+    else
+      help = help_long;
+
+    /* Go to the option which we want to make into the MU_HELP_FORMAT
+       environment variable. */
+    for (opt = options; !OPT_END(opt); opt++);
+
+    memset(opt, 0, sizeof(*opt));
+
+    opt->env_var	= "MU_HELP_FORMAT";
+    opt->has_arg	= MU_OPT_OPTIONAL;
+    opt->arg_type	= MU_OPT_STRING;
+    opt->arg		= &(data->default_format);
+    opt->arg_help	= "FORMAT";
+    opt->help		= help;
+  }
 }
 
 /*
@@ -457,9 +600,9 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
  * `file'. Returns zero on success, nonzero on error in which case
  * `errno' will be set to indicate the error.
  */
-int mu_format_help(FILE *file, const char *prog_name, const char *usage,
-		   const char *desc, const char *notes,
-		   const MU_OPT *options) {
+int mu_format_help(FILE *file, const char *prog_name,
+		   const char *usage, const char *desc,
+		   const char *notes, const MU_OPT *options) {
   unsigned short goal, width;
   char *columns_str;
   int columns;
@@ -499,9 +642,9 @@ int mu_format_help(FILE *file, const char *prog_name, const char *usage,
 #endif
 
   /* Finally format the help message. */
-  return format_help_internal(prog_name, usage, desc, notes,
-			      options, format_help_file_callback,
-			      file, goal, width);
+  return
+    format_help_plain(prog_name, usage, desc, notes, options,
+		      format_help_file_callback, file, goal, width);
 }
 
 /*
@@ -516,8 +659,6 @@ char *mu_format_help_string(const char *prog_name, const char *usage,
 			    unsigned short goal,
 			    unsigned short width) {
   struct string_list *first, *last;
-  size_t size;
-  char *str;
   int ret;
 
   first = last = malloc(sizeof(*first));
@@ -525,44 +666,64 @@ char *mu_format_help_string(const char *prog_name, const char *usage,
     return NULL;
 
   /* Format the help message. */
-  ret = format_help_internal(prog_name, usage, desc, notes,
-			     options, format_help_str_callback,
-			     &last, goal, width);
+  ret =
+    format_help_plain(prog_name, usage, desc, notes, options,
+		      format_help_str_callback, &last, goal, width);
   if (ret) {
     free_string_list(first, last);
     return NULL;
   }
 
-  /* Get the size of the strings when concatenated. */
-  size = 0;
-  for (struct string_list *s = first; s != last; s = s->next)
-    size += strlen(s->str);
-  size++;			/* For '\0'. */
+  return concat_string_list(first, last);
+}
 
-  str = malloc(sizeof(*str) * size);
-  if (!str) {
+/*
+ * Format help output in man(7) format from `usage' and `options',
+ * printing it to `file'. Returns zero on success, nonzero on error in
+ * which case `errno' will be set to indicate the error.
+ */
+int mu_format_help_man(FILE *file, const char *prog_name,
+		       const char *usage, const char *short_desc,
+		       const char *desc, const char *notes,
+		       const char *section, const char *sect_name,
+		       const char *pkg_str, const char *date,
+		       const MU_OPT *options) {
+  return format_help_man(prog_name, usage, short_desc, desc,
+			 notes, section, sect_name, pkg_str, date,
+			 options, format_help_file_callback, file);
+}
+
+/*
+ * Format help output in man(7) format from `usage' and
+ * `options'. Returns the formatted help (a dynamically allocated
+ * string which must be freed) on success or NULL on error, in which
+ * case `errno' will be set to indicate the error.
+ */
+char *mu_format_help_man_string(const char *prog_name,
+				const char *usage,
+				const char *short_desc,
+				const char *desc, const char *notes,
+				const char *section,
+				const char *sect_name,
+				const char *pkg_str, const char *date,
+				const MU_OPT *options) {
+  struct string_list *first, *last;
+  int ret;
+
+  first = last = malloc(sizeof(*first));
+  if (!first)
+    return NULL;
+
+  /* Format the help message. */
+  ret = format_help_man(prog_name, usage, short_desc, desc,
+			notes, section, sect_name, pkg_str, date,
+			options, format_help_str_callback, &last);
+  if (ret) {
     free_string_list(first, last);
     return NULL;
   }
 
-  /* Concatenate all of the strings. */
-  str[0] = '\0';
-  while (first != last) {
-    struct string_list *old = first;
-
-    /* This assertion is fairly expensive, but assertions can be
-       turned off by defining NDEBUG, so I think we should keep it. */
-    assert(strlen(str) + strlen(first->str) < size);
-    strcat(str, first->str);
-
-    first = first->next;
-    free(old->str);
-    free(old);
-  }
-  free(last);
-
-  /* Return the result. */
-  return str;
+  return concat_string_list(first, last);
 }
 
 /***************************\
@@ -1341,6 +1502,29 @@ static const char *get_arg_help(const MU_OPT *opt) {
 }
 
 /*
+ * Return the string that should be used to separate an option and its
+ * argument. `type' is the type of the option.
+ */
+static const char *get_arg_separator(const MU_OPT *opt,
+				     enum opt_type type) {
+  switch (type) {
+  case OPT_TYPE_SHORT:
+  case OPT_TYPE_LONG:
+    if (opt->long_opt == NULL)
+      break;
+    /* fall-through */
+  case OPT_TYPE_ENV:
+  case OPT_TYPE_SUBOPT:
+    return "=";
+
+  default:
+    mu_die(-1, "Invalid option type (code %u)\n", type);
+  }
+
+  return (opt->has_arg == MU_OPT_OPTIONAL) ? "" : " ";
+}
+
+/*
  * Returns the minimum amount the help text should be indented for
  * this option. Set `short_opts' to nonzero if some of the options are
  * short.
@@ -1474,18 +1658,17 @@ static int free_opt_args(const char *prog_name, const MU_OPT *options) {
 /*
  * Format help output from `usage' and `options', using `format' to
  * format the message. `data' will be passed to `format' as the first
- * argument. Returns zero on success, nonzero on error in which case
- * `errno' will be set to indicate the error.
+ * argument. Returns zero on success or nonzero on error, in which
+ * case `errno' will be set to indicate the error.
  */
-static int format_help_internal(const char *prog_name,
-				const char *usage, const char *desc,
-				const char *notes,
-				const MU_OPT *options,
-				FORMAT_HELP_CALLBACK format,
-				void *data, unsigned short goal,
-				unsigned short width) {
+static int format_help_plain(const char *prog_name, const char *usage,
+			     const char *desc, const char *notes,
+			     const MU_OPT *options,
+			     FORMAT_HELP_CALLBACK format, void *data,
+			     unsigned short goal,
+			     unsigned short width) {
   unsigned short indent, offset, max_indent, cur_col = 0;
-  int long_required_arg, short_opts, env_vars;
+  int short_opts, env_vars, print_mandatory_args_msg;
   const MU_OPT *opt, *subopt;
 
   /* The amount we should indent beyond the indentation of the first
@@ -1526,17 +1709,17 @@ static int format_help_internal(const char *prog_name,
 	     OPT_END(options) ? "" : "\n"))
     return 1;
 
-  /*
-   * Check whether there are long options with requried arguments that
-   * have equivalent short options, and also whether there are short
-   * options and environment variables at all.
-   */
-  long_required_arg = short_opts = env_vars = 0;
+ /*
+  * Check whether there are long options with requried arguments that
+  * have equivalent short options, and also whether there are short
+  * options and environment variables at all.
+  */
+  short_opts = env_vars = print_mandatory_args_msg = 0;
   for (opt = options; !OPT_END(opt); opt++) {
     if (opt->short_opt) {
       short_opts = 1;
       if (opt->long_opt && opt->has_arg == MU_OPT_REQUIRED)
-	long_required_arg = 1;
+	print_mandatory_args_msg = 1;
     }
 
     if (opt->env_var)
@@ -1550,7 +1733,7 @@ static int format_help_internal(const char *prog_name,
       }
     }
 
-    if (short_opts && long_required_arg && env_vars)
+    if (short_opts && env_vars && print_mandatory_args_msg)
       /* We have all the info we need. */
       break;
   }
@@ -1602,16 +1785,16 @@ static int format_help_internal(const char *prog_name,
       indent = max_indent;
   }
 
-  if (long_required_arg &&
+  if (print_mandatory_args_msg &&
       format(data, goal, width, &cur_col, 0, 0,
-"Mandatory arguments to long options are mandatory for short options too.\n"))
+	     MANDATORY_ARGS_MSG "\n"))
     return 1;
 
   /* Print the help for each option. */
   for (opt = options; !OPT_END(opt); opt++) {
     if (format_opt_help(opt, OPT_TYPE_LONG, short_opts,
-			format, data, goal, width, &cur_col,
-			indent, offset, max_indent)) {
+			format, data, goal, width,
+			&cur_col, indent, offset)) {
       return 1;
     }
   }
@@ -1619,26 +1802,14 @@ static int format_help_internal(const char *prog_name,
   /* Print suboption help after regular options. */
   for (opt = options; !OPT_END(opt); opt++) {
     if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
-      if (format(data, goal, width, &cur_col, 0, 0,
-		 "\nSuboptions for ") ||
-	  (opt->short_opt &&
-	   format(data, goal, width, &cur_col, 0, 0,
-		  "-%c%s", opt->short_opt,
-		  (opt->long_opt || opt->env_var) ? ", " : "")) ||
-	  (opt->long_opt &&
-	   format(data, goal, width, &cur_col, 0, 0, "--%s%s",
-		  opt->long_opt, opt->env_var ? ", " : "")) ||
-	  (opt->env_var &&
-	   format(data, goal, width, &cur_col, 0, 0,
-		  "%s", opt->env_var)) ||
-	  format(data, goal, width, &cur_col, 0, 0, ":\n")) {
+      if (print_subopts_header(opt, "\n", ":\n", "-",
+			       format, data, &cur_col, goal, width))
 	return 1;
-      }
 
       for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
-	if (format_opt_help(subopt, OPT_TYPE_SUBOPT, 0, format,
-			    data, goal, width, &cur_col,
-			    indent, offset, max_indent)) {
+	if (format_opt_help(subopt, OPT_TYPE_SUBOPT, 0,
+			    format, data, goal, width,
+			    &cur_col, indent, offset)) {
 	  return 1;
 	}
       }
@@ -1652,18 +1823,18 @@ static int format_help_internal(const char *prog_name,
       return 1;
 
     for (opt = options; !OPT_END(opt); opt++) {
-      if (format_opt_help(opt, OPT_TYPE_ENV, 0, format,
-			  data, goal, width, &cur_col,
-			  indent, offset, max_indent)) {
+      if (format_opt_help(opt, OPT_TYPE_ENV, 0,
+			  format, data, goal, width,
+			  &cur_col, indent, offset)) {
 	return 1;
       }
 
       if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
 	/* Print environment variables for suboptions as well. */
 	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
-	  if (format_opt_help(subopt, OPT_TYPE_ENV, 0, format,
-			      data, goal, width, &cur_col,
-			      indent, offset, max_indent)) {
+	  if (format_opt_help(subopt, OPT_TYPE_ENV, 0,
+			      format, data, goal, width,
+			      &cur_col, indent, offset)) {
 	    return 1;
 	  }
 	}
@@ -1679,6 +1850,318 @@ static int format_help_internal(const char *prog_name,
 }
 
 /*
+ * Like format_help_plain(), but output help in the man(7)
+ * format. Returns zero on success or nonzero on error, in which case
+ * `errno' will be set to indicate the error.
+ */
+static int format_help_man(const char *prog_name, const char *usage,
+			   const char *short_desc, const char *desc,
+			   const char *notes, const char *section,
+			   const char *sect_name, const char *pkg_str,
+			   const char *date, const MU_OPT *options,
+			   FORMAT_HELP_CALLBACK format, void *data) {
+  unsigned short cur_col = 0;
+  int env_vars, print_mandatory_args_msg;
+  char *tmp, *title_name, *name;
+  const MU_OPT *opt, *subopt;
+  int ret;
+  /* Used when `date' is NULL. 19 bytes for the year, 2 for the month,
+     2 for the date, 2 for the hyphens, and 1 for the terminating null
+     byte. The reason we use 19 bytes for the year is because, if
+     sizeof(int) is 8, the maximum year is 2^(8*8 - 1) + 1900 which
+     requires 19 bytes to be represented in decimal. This way, we
+     won't fail even if the user has their clock set to some crazy
+     date (or, unlikely, if it actually is that date). */
+  char date_str[26];
+  const char *const sect_table[] = {
+    NULL,
+    /* Default section names. */
+    "User Commands",		/* 1 */
+    "System Calls",		/* 2 */
+    "Library Calls",		/* 3 */
+    "Special Files",		/* 4 */
+    "File Formats",		/* 5 */
+    "Games Manual",		/* 6 */
+    /* No default for section 7 because that can be lots of things. */
+    NULL,			/* 7 */
+    "System Administration",	/* 8 */
+    /* This one's non standard, but there's no reason not to support
+       it. */
+    "Kernel Routines"		/* 9 */
+  };
+
+  if (!usage)
+    usage = OPT_END(options) ? "" : "[OPTION]...";
+
+  if (!sect_name) {
+    int sect_index;
+
+    sect_index = atoi(section);
+    if (sect_index < 0 ||
+	sect_index >= sizeof(sect_table) / sizeof(*sect_table)) {
+      errno = ERANGE;
+      return 1;
+    }
+
+    sect_name = sect_table[sect_index];
+    if (!sect_name) {
+      errno = EINVAL;
+      return 1;
+    }
+  }
+
+  if (!date) {
+    struct timespec secs;
+    struct tm *calendar_time;
+
+    /* Get the current time. */
+    if (clock_gettime(CLOCK_REALTIME, &secs))
+      return 1;
+
+    /* Convert it to calendar time. */
+    calendar_time = localtime(&(secs.tv_sec));
+    if (!calendar_time)
+      return 1;
+
+    /* And convert that to a string. */
+    if (!strftime(date_str, sizeof(date_str),
+		  "%Y-%m-%d", calendar_time)) {
+      /* This should not be possible because `date_str' should big
+	 enough to hold all possible dates. */
+      mu_die(-1, "date overflowed (this should not be happening)");
+    }
+
+    date = date_str;
+  }
+
+  /*
+   * Check whether there are long options with requried arguments that
+   * have equivalent short options, and also whether there are
+   * environment variables.
+   */
+  env_vars = print_mandatory_args_msg = 0;
+  for (opt = options; !OPT_END(opt); opt++) {
+    if (opt->short_opt && opt->long_opt &&
+	opt->has_arg == MU_OPT_REQUIRED)
+      print_mandatory_args_msg = 1;
+
+    if (opt->env_var)
+      env_vars = 1;
+    if (!env_vars && opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
+      for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
+	if (subopt->env_var) {
+	  env_vars = 1;
+	  break;
+	}
+      }
+    }
+
+    if (env_vars && print_mandatory_args_msg)
+      /* We have all the info we need. */
+      break;
+  }
+
+  if (format(data, 0, 0, &cur_col, 0, 0,
+	     ".\\\" DO NOT MODIFY THIS FILE! Generated by %s.\n",
+	     PACKAGE_STRING))
+    return 1;
+
+  /* Get the basename of `prog_name'. Make a copy because basename(3)
+     is allowed to modify its argument. */
+  tmp = strdup(prog_name);
+  if (!tmp)
+    return 1;
+  name = strdup(basename(tmp));
+  free(tmp);
+  if (!name)
+    return 1;
+
+  /* Get the name to use in the title (same as `name' but ALL
+     CAPS). */
+  title_name = strdup(name);
+  if (!title_name) {
+    free(name);
+    return 1;
+  }
+  for (char *p = title_name; *p; p++)
+    *p = toupper(*p);
+
+  if (!pkg_str)
+    pkg_str = name;
+
+  /* Print the title. */
+  ret = format(data, 0, 0, &cur_col, 0, 0,
+	       ".TH %s \"%s\" \"%s\" \"%s\" \"%s\"\n",
+	       title_name, section, date, pkg_str, sect_name);
+  free(title_name);
+  if (ret) {
+    free(name);
+    return 1;
+  }
+
+  if (short_desc)
+    tmp = strdup(short_desc);
+  else if (asprintf(&tmp, "manual page for %s", pkg_str) < 0)
+    tmp = NULL;
+  if (!tmp) {
+    free(name);
+    return 1;
+  }
+
+  /* Print the name and short description. */
+  ret = format(data, 0, 0, &cur_col, 0, 0,
+	       ".SH NAME\n%s \\- %s\n", name, tmp);
+  free(tmp);
+  if (ret) {
+    free(name);
+    return 1;
+  }
+
+  tmp = format_man_str(usage);
+  if (!tmp) {
+    free(name);
+    return 1;
+  }
+
+  /* Print the synopsis. */
+  ret =
+    format(data, 0, 0, &cur_col, 0, 0,
+	   ".SH SYNOPSIS\n.B %s\n", name) ||
+    format(data, MAN_PARAGRAPH_WIDTH, 0, &cur_col, 0, 0,
+	   "%s%s", tmp, tmp ? "\n" : "");
+  free(name);
+  free(tmp);
+  if (ret)
+    return 1;
+
+  if (format(data, 0, 0, &cur_col, 0, 0, ".SH DESCRIPTION\n"))
+    return 1;
+
+  if (desc) {
+    tmp = format_man_str(desc);
+    if (!tmp)
+      return 1;
+
+    /* Print the description. */
+    ret = format(data, MAN_PARAGRAPH_WIDTH, 0, &cur_col, 0, 0,
+		 "%s\n", tmp);
+    free(tmp);
+    if (ret)
+      return 1;
+  }
+
+  /* Print the mandatory arguments message if we need to.  */
+  if (print_mandatory_args_msg &&
+      (format(data, 0, 0, &cur_col, 0, 0, ".PP\n") ||
+       format(data, MAN_PARAGRAPH_WIDTH, 0, &cur_col, 0, 0,
+	      MANDATORY_ARGS_MSG "\n"))) {
+    return 1;
+  }
+
+  /* Print the help for each option. */
+  for (opt = options; !OPT_END(opt); opt++) {
+    if (format_opt_help_man(opt, OPT_TYPE_LONG,
+			    format, data, &cur_col)) {
+      return 1;
+    }
+  }
+
+  /* Print suboption help after regular options. */
+  for (opt = options; !OPT_END(opt); opt++) {
+    if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
+      if (print_subopts_header(opt, ".SS \"", "\"\n", "\\-",
+			       format, data, &cur_col, 0, 0))
+	return 1;
+
+      for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
+	if (format_opt_help_man(subopt, OPT_TYPE_SUBOPT,
+				format, data, &cur_col))
+	  return 1;
+      }
+    }
+  }
+
+  /* Finally, print environment variable help. */
+  if (env_vars) {
+    if (format(data, 0, 0, &cur_col, 0, 0, ".SH ENVIRONMENT\n"))
+      return 1;
+
+    for (opt = options; !OPT_END(opt); opt++) {
+      if (format_opt_help_man(opt, OPT_TYPE_ENV,
+			      format, data, &cur_col))
+	return 1;
+
+      if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
+	/* Print environment variables for suboptions as well. */
+	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
+	  if (format_opt_help_man(subopt, OPT_TYPE_ENV,
+				  format, data, &cur_col))
+	    return 1;
+	}
+      }
+    }
+  }
+
+  if (notes) {
+    tmp = format_man_str(notes);
+    if (!tmp)
+      return 1;
+
+    /* Print the notes. */
+    ret =
+      format(data, 0, 0, &cur_col, 0, 0, ".SH NOTES\n") ||
+      format(data, MAN_PARAGRAPH_WIDTH, 0, &cur_col, 0, 0,
+	     "%s\n", notes);
+    free(tmp);
+    if (ret)
+      return 1;
+  }
+
+  return 0;
+}
+
+/*
+ * Print the "Suboptions for [...]:" line for `opt'. Prints `prefix'
+ * first, then the suboptions header, then `suffix'. `dash' is used as
+ * the dash character. Returns zero on success or nonzero on error, in
+ * which case `errno' will be set to indicate the error.
+ */
+static int print_subopts_header(const MU_OPT *opt, const char *prefix,
+				const char *suffix, const char *dash,
+				FORMAT_HELP_CALLBACK format,
+				void *data, unsigned short *col,
+				unsigned short goal,
+				unsigned short width) {
+  if (format(data, goal, width, col, 0, 0,
+	     "%sSuboptions for ", prefix))
+    return 1;
+
+  if (opt->short_opt) {
+    if (format(data, goal, width, col, 0, 0,
+	       "%s%c", dash, opt->short_opt))
+      return 1;
+    if ((opt->long_opt || opt->env_var) &&
+	format(data, goal, width, col, 0, 0, ", "))
+      return 1;
+  }
+
+  if (opt->long_opt) {
+    if (format(data, goal, width, col, 0, 0,
+	       "%s%s%s", dash, dash, opt->long_opt))
+      return 1;
+    if (opt->env_var && format(data, goal, width, col, 0, 0, ", "))
+      return 1;
+  }
+
+  if (opt->env_var) {
+    if (format(data, goal, width, col, 0, 0, "%s", opt->env_var))
+      return 1;
+  }
+
+  return format(data, goal, width, col, 0, 0, "%s", suffix);
+}
+
+/*
  * Format help for a single option. Returns zero on success or nonzero
  * on error, in which case `errno' will be set to indicate the error.
  */
@@ -1687,9 +2170,8 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
 			   FORMAT_HELP_CALLBACK format, void *data,
 			   unsigned short goal, unsigned short width,
 			   unsigned short *col, unsigned short indent,
-			   unsigned short offset,
-			   unsigned short max_indent) {
-  const char *help = opt->help;
+			   unsigned short offset) {
+  const char *help = get_opt_help(opt->help, type);
 
   /* Use 0 for the goal and width when printing the name, because we
      don't want to wrap this. */
@@ -1698,9 +2180,6 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
   case OPT_TYPE_LONG:
     if (opt->short_opt == '\0' && opt->long_opt == NULL)
       return 0;
-
-    if (!help)
-      help = "TODO: add help for this option";
 
     if (opt->short_opt) {
       if (format(data, 0, 0, col, 0, 0, "  -%c", opt->short_opt))
@@ -1723,18 +2202,12 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
     if (opt->env_var == NULL)
       return 0;
 
-    if (!help)
-      help = "TODO: add help for this environment variable";
-
     if (format(data, 0, 0, col, 0, 0, "  %s", opt->env_var))
       return 1;
 
     break;
 
   case OPT_TYPE_SUBOPT:
-    if (!help)
-      help = "TODO: add help for this suboption";
-
     if (format(data, 0, 0, col, 0, 0, "  %s", opt->subopt_name))
       return 1;
 
@@ -1745,8 +2218,8 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
       /* Print the argument/value. We don't want to wrap this
 	 either. */
       format(data, 0, 0, col, 0, 0,
-	     (opt->has_arg == MU_OPT_REQUIRED) ? "=%s" : "[=%s]",
-	     get_arg_help(opt))) {
+	     (opt->has_arg == MU_OPT_REQUIRED) ? "%s%s" : "[%s%s]",
+	     get_arg_separator(opt, type), get_arg_help(opt))) {
     return 1;
   }
 
@@ -1764,8 +2237,317 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
 }
 
 /*
+ * Format help for a single option, in man(7) format. Returns zero on
+ * success or nonzero on error, in which case `errno' will be set to
+ * indicate the error.
+ */
+static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
+			       FORMAT_HELP_CALLBACK format,
+			       void *data, unsigned short *col) {
+  char *help;
+  int ret;
+
+  /* Make sure we're actually going to print something. */
+  switch (type) {
+  case OPT_TYPE_SHORT:
+  case OPT_TYPE_LONG:
+    if (opt->short_opt == '\0' && opt->long_opt == NULL)
+      return 0;
+    break;
+  case OPT_TYPE_ENV:
+    if (opt->env_var == NULL)
+      return 0;
+    break;
+  case OPT_TYPE_SUBOPT:
+    assert(opt->subopt_name);
+    break;
+  }
+
+  if (format(data, 0, 0, col, 0, 0, ".TP\n"))
+    return 1;
+
+  /* Print the option itself. */
+  switch (type) {
+  case OPT_TYPE_SHORT:
+  case OPT_TYPE_LONG:
+    if (opt->short_opt) {
+      if (format(data, 0, 0, col, 0, 0,
+		 "\\fB\\-%c\\fR", opt->short_opt))
+	return 1;
+    }
+
+    if (opt->long_opt) {
+      if (format(data, 0, 0, col, 0, 0, "%s\\fB\\-\\-%s\\fR",
+		 opt->short_opt ? ", " : "", opt->long_opt))
+	return 1;
+    }
+
+    break;
+
+  case OPT_TYPE_ENV:
+    if (format(data, 0, 0, col, 0, 0, "\\fB%s\\fR", opt->env_var))
+      return 1;
+
+    break;
+
+  case OPT_TYPE_SUBOPT:
+    if (format(data, 0, 0, col, 0, 0, "\\fB%s\\fR", opt->subopt_name))
+      return 1;
+
+    break;
+  }
+
+  if (opt->has_arg &&
+      /* Print the argument/value. */
+      format(data, 0, 0, col, 0, 0, (opt->has_arg == MU_OPT_REQUIRED)
+	     ? "%s\\fI%s\\fR" : "[%s\\fI%s\\fR]",
+	     get_arg_separator(opt, type), get_arg_help(opt))) {
+    return 1;
+  }
+
+  if (format(data, 0, 0, col, 0, 0, "\n"))
+    return 1;
+
+  /* Now print the help. If it's our default help, we don't want to
+     format it. */
+  help = (opt->help ? format_man_str :
+	  strdup)(get_opt_help(opt->help, type));
+  if (!help)
+    return 1;
+  ret = format(data, MAN_PARAGRAPH_WIDTH, 0, col, 0, 0, "%s\n", help);
+  free(help);
+
+  return ret;
+}
+
+/*
+ * Return a default help string based on `type' if `help' is NULL.
+ */
+static const char *get_opt_help(const char *help,
+				enum opt_type type) {
+  if (help)
+    return help;
+  switch (type) {
+  case OPT_TYPE_SHORT:
+  case OPT_TYPE_LONG:
+    return "TODO: add help for this option";
+  case OPT_TYPE_ENV:
+    return "TODO: add help for this environment variable";
+  case OPT_TYPE_SUBOPT:
+    return "TODO: add help for this suboption";
+  default:
+    mu_die(-1, "Invalid option type (type code %u)\n", type);
+  }
+}
+
+/*
+ * Format a string for man(7) output. Returns a dynamically allocated,
+ * formatted string on success or NULL on error, in which case `errno'
+ * will be set to indicate the error.
+ */
+static char *format_man_str(const char *str) {
+  size_t size;
+  char *out;
+
+  size = format_man_str_no_alloc(NULL, 0, str);
+  if (!size)
+    return NULL;
+  out = malloc(size);
+  if (!out)
+    return NULL;
+  if (!format_man_str_no_alloc(out, size, str)) {
+    free(out);
+    return NULL;
+  }
+  return out;
+}
+
+/*
+ * Format a string for man(7) output. Returns the result in `out', not
+ * writing more that `out_max', including the terminating null byte
+ * (unless `out_max' is 0 and `out' is NULL, in which case no limit
+ * will be enforced). If `out' is NULL, don't write anything. Returns
+ * the size of `out' (or what the size would be), including the
+ * terminating null byte on success or zero on error, in which case
+ * `errno' will be set to indicate the error.
+ *
+ * Note: Currently, this is pretty hacky, and there's no real way to
+ * fix that. Actually, maybe we should implement a very simple markup
+ * language (such as "@var{foo}" or something like Texinfo).
+ */
+static size_t format_man_str_no_alloc(char *out, size_t out_max,
+				      const char *str) {
+  size_t index, end;
+  int first;
+
+  if (out)
+    assert(out_max);
+
+  index = end = 0;
+  for (first = 1; *str && (!out || index < out_max); first = 0) {
+    if (*str == '\n') {
+      int is_paragraph = 0;
+      const char *p;
+
+      /* Check if it's a new paragraph. */
+      for (p = str + 1; *p && isspace(*p); p++) {
+	/* Don't break when we see a newline because we want to skip
+	   all the other newlines as well. */
+	if (*p == '\n')
+	  is_paragraph = 1;
+      }
+
+      if (is_paragraph) {
+	/* Go back to the last newline. */
+	do {
+	  p--;
+	  assert(p > str);
+	} while (*p != '\n');
+	p++;
+
+	/* Start a new paragraph. */
+	write_out(out, &index, out_max, "\n.PP\n");
+	str = p;
+      }
+      else {
+	/* It's not a paragraph, but put an explicit line break
+	   here. */
+	write_out(out, &index, out_max, "\n.br\n");
+	str++;
+      }
+    }
+
+    if (!end && (first || !is_word_char(str[-1]))) {
+      /* Check for options we should put in bold. */
+      if (*str == '-') {
+	for (end = 0; str[end] && is_opt_char(str[end]); end++);
+	if (end && !is_word_char(str[end])) {
+	  int opt = 0;
+
+	  /* Perform one more check: make sure it actually contains a
+	     letter. */
+	  for (size_t i = 0; i < end; i++) {
+	    if (isalpha(str[i])) {
+	      opt = 1;
+	      break;
+	    }
+	  }
+
+	  if (opt) {
+	    /* It might actually be an option; put it in bold. (Note:
+	       this is still just a guess.) */
+	    if (write_out(out, &index, out_max, "\\fB"))
+	      return 0;
+	    continue;
+	  }
+	}
+      }
+
+      /* Check for metasyntactic variables we should put in italics. */
+      for (end = 0; str[end] && is_var_char(str[end]); end++);
+      /* Don't treat "A" and "I" as metasyntactic variables, because
+	 they are English words. This is pretty hacky, and they might
+	 actually be metasyntactic variables after all... */
+      if (end && !is_word_char(str[end]) &&
+	  !(end == 1 && strchr("AI", *str))) {
+	int var = 0;
+
+	/* Perform one more check: make sure it actually contains a
+	   letter. */
+	for (size_t i = 0; i < end; i++) {
+	  if (isalpha(str[i])) {
+	    var = 1;
+	    break;
+	  }
+	}
+
+	if (var) {
+	  /* It might actually be a metasyntactic variable; italicize
+	     it. (Note: this is still just a guess.) */
+	  if (write_out(out, &index, out_max, "\\fI"))
+	    return 0;
+	  continue;
+	}
+      }
+    }
+
+    /* Print the character verbatim or escape it. */
+    if (write_out(out, &index, out_max, "%s%c",
+		  strchr("\\-", *str) ? "\\" : "", *str))
+      return 0;
+    str++;
+    if (end && !--end && write_out(out, &index, out_max, "\\fR"))
+      return 0;
+  }
+
+  if (out)
+    assert(index <= out_max);
+
+  /* Terminate the output string. */
+  if (index == out_max)
+    index--;
+  if (out)
+    out[index] = '\0';
+  index++;
+
+  /* Return the size (or would be size) of the output string. */
+  return index;
+}
+
+/*
+ * Write to `out', at index '*index', not exceeding `out_max'. Updates
+ * '*index' to the new index. Returns 0 on success or nonzero on
+ * error, in which case `errno' will be set to indicate the error.
+ */
+static int write_out(char *out, size_t *index, size_t out_max,
+		     const char *fmt, ...) {
+  int len;
+  char *str;
+  va_list ap;
+
+  va_start(ap, fmt);
+  len = vasprintf(&str, fmt, ap);
+  if (len < 0)
+    return 1;
+  va_end(ap);
+
+  if (out) {
+    size_t left = out_max - *index;
+    if (len > left)
+      len = left - 1;
+    memcpy(out + *index, str, len);
+  }
+  *index += len;
+
+  free(str);
+
+  return 0;
+}
+
+/*
+ * Check if `c' is a valid charcter for a metasyntactic variable.
+ */
+static int is_var_char(int c) {
+  return isupper(c) || isdigit(c) || strchr("-_", c);
+}
+
+/*
+ * Check if `c' is a valid option character.
+ */
+static int is_opt_char(int c) {
+  return isalnum(c) || strchr("-_", c);
+}
+
+/*
+ * Check if `c' is a character that could be part of a word.
+ */
+static int is_word_char(int c) {
+  return isalnum(c);
+}
+
+/*
  * A wrapper around mu_format() to be passed as a callback to
- * format_help_internal().
+ * format_help_type().
  */
 static int format_help_file_callback(void *data, unsigned short goal,
 				     unsigned short width,
@@ -1817,6 +2599,49 @@ static int format_help_str_callback(void *data, unsigned short goal,
 }
 
 /*
+ * Concatenate all strings in the string list starting at first and
+ * ending at last, while also freeing the entire list, and return the
+ * result. Returns NULL on error, in which case `errno' will be set to
+ * indicate the error. Even on error, the entire list will be freed.
+ */
+static char *concat_string_list(struct string_list *first,
+				struct string_list *last) {
+  size_t size;
+  char *str;
+
+  /* Get the size of the strings when concatenated. */
+  size = 0;
+  for (struct string_list *s = first; s != last; s = s->next)
+    size += strlen(s->str);
+  size++;			/* For '\0'. */
+
+  str = malloc(sizeof(*str) * size);
+  if (!str) {
+    free_string_list(first, last);
+    return NULL;
+  }
+
+  /* Concatenate all of the strings. */
+  str[0] = '\0';
+  while (first != last) {
+    struct string_list *old = first;
+
+    /* This assertion is fairly expensive, but assertions can be
+       turned off by defining NDEBUG, so I think we should keep it. */
+    assert(strlen(str) + strlen(first->str) < size);
+    strcat(str, first->str);
+
+    first = first->next;
+    free(old->str);
+    free(old);
+  }
+  free(last);
+
+  /* Return the result. */
+  return str;
+}
+
+/*
  * Free a list of strings.
  */
 static void free_string_list(struct string_list *first,
@@ -1831,17 +2656,37 @@ static void free_string_list(struct string_list *first,
 }
 
 /*
- * Format and print a help message to `stdout'. Does not return on
- * success.
+ * Format and print a help message to `stdout' (or piped to man). Does
+ * not return on success.
  */
-static int help_option_callback(void *data, char *err) {
+static int help_option_callback(int has_arg, const char *arg,
+				void *data, char *err) {
   struct help_callback_data *d = data;
+
+  if (!has_arg) {
+    arg = d->default_format;
+    has_arg = !!arg;
+  }
+
+  if (has_arg) {
+    size_t arg_len = strlen(arg);
+
+    /* Get the help format. */
+    if (!strncasecmp(arg, "man", arg_len))
+      return man_option_callback(data, err);
+
+    if (strncasecmp(arg, "plain", arg_len) &&
+	strncasecmp(arg, "text", arg_len)) {
+      snprintf(err, MU_OPT_ERR_MAX, "invalid help format: %s", arg);
+      return 1;
+    }
+  }
 
   if (mu_format_help(stdout, d->prog_name, d->usage,
 		     d->desc, d->notes, d->options) ||
       fflush(stdout) == EOF) {
-    snprintf(err, MU_OPT_ERR_MAX, "cannot print help message: %s",
-	     strerror(errno));
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot print help message: %s", strerror(errno));
     return 1;
   }
 
@@ -1851,3 +2696,325 @@ static int help_option_callback(void *data, char *err) {
 
   exit(0);
 }
+
+/*
+ * Format and print a help message in man(7) format. Does not return
+ * on success.
+ */
+static int man_option_callback(void *data, char *err) {
+  struct help_callback_data *d = data;
+  FILE *output = stdout;
+#ifdef USE_MAN_PIPE
+  int do_man_pipe = 0;
+  pid_t man_pid;
+  int wstatus;
+  int man_pipe[2], err_pipe[2];
+#endif
+
+#ifdef USE_MAN_PIPE
+  /* Check whether we should pipe the help output to `man'. */
+  do_man_pipe = isatty(STDOUT_FILENO);
+  if (do_man_pipe && (pipe(man_pipe) || pipe(err_pipe))) {
+    /* An error occured while setting up the pipe. Print a warning and
+       don't pipe to man after all. */
+    fprintf(stderr, "%s: warning: cannot set up pipe: %s\n",
+	    d->prog_name, strerror(errno));
+    do_man_pipe = 0;
+  }
+
+  if (do_man_pipe) {
+    man_pid = fork();
+    if (man_pid < 0) {
+      /* An error occured. Print a warning and don't pipe to man after
+	 all. */
+      fprintf(stderr, "%s: warning: cannot fork: %s\n",
+	      d->prog_name, strerror(errno));
+      do_man_pipe = 0;
+    }
+  }
+
+  if (do_man_pipe) {
+    char *chld_err;
+
+    if (!man_pid) {
+      /* We are the child. We don't need the write end of `man_pipe'
+	 or the read end of `err_pipe'. */
+      if (close(man_pipe[1]) || close(err_pipe[0]))
+	report_err(err_pipe[1], "cannot close pipes: %s",
+		   strerror(errno));
+
+      /* Redirect standard input from `man_pipe'. */
+      if (dup2(man_pipe[0], STDIN_FILENO) < 0)
+	report_err(err_pipe[1],
+		   "cannot redirect standard input: %s",
+		   strerror(errno));
+
+      /* Make sure to close the output `err_pipe' after a successful
+	 execve() so that get_err() doesn't hang in the parent. */
+      if (fcntl(err_pipe[1], F_SETFD, FD_CLOEXEC) < 0)
+	report_err(err_pipe[1],
+		   "cannot set FD_CLOEXEC flag on error pipe (%d): %s",
+		   err_pipe[1], strerror(errno));
+
+      /* Execute `man' in such a way that it reads from standard
+	 input. */
+      execlp("man", "man", "-l", "-", NULL);
+      report_err(err_pipe[1], "cannot execute 'man': %s",
+		 strerror(errno));
+    }
+
+    /* We are the parent. We don't need the read end of `man_pipe'
+       or the write end of `err_pipe'. */
+    if (close(man_pipe[0]) || close(err_pipe[1])) {
+      snprintf(err, MU_OPT_ERR_MAX, "cannot close pipes: %s",
+	       strerror(errno));
+      goto kill;
+    }
+
+    /* Check if an error occured. */
+    chld_err = get_err(err_pipe[0]);
+
+    /* We can close the error pipe now. */
+    if (close(err_pipe[0])) {
+      snprintf(err, MU_OPT_ERR_MAX,
+	       "cannot close error pipe: %s", strerror(errno));
+      return 1;
+    }
+
+    if (chld_err) {
+      /* An error occured. Print a warning message. */
+      fprintf(stderr, "%s: warning: %s\n", d->prog_name, chld_err);
+      free(chld_err);
+
+      /* Wait for the child... */
+      do {
+	pid_t pid = waitpid(man_pid, &wstatus, 0);
+	if (pid < 0) {
+	  snprintf(err, MU_OPT_ERR_MAX,
+		   "cannot wait for child: %s", strerror(errno));
+	  return 1;
+	}
+	assert(pid == man_pid);
+      } while (!(WIFEXITED(wstatus) || WIFSIGNALED(wstatus)));
+
+      /* And don't pipe through man after all. */
+      do_man_pipe = 0;
+    }
+  }
+
+  if (do_man_pipe) {
+    /* Associate 'man_pipe[1]' with a stream to pass to
+       mu_format_help(). */
+    output = fdopen(man_pipe[1], "w");
+    if (!output) {
+      snprintf(err, MU_OPT_ERR_MAX, "cannot associate "
+	       "file descriptor %d with a stream: %s",
+	       man_pipe[1], strerror(errno));
+      goto kill;
+    }
+  }
+#endif /* USE_MAN_PIPE */
+
+  /* Format the help text. */
+  if (mu_format_help_man(output, d->prog_name, d->usage,
+			 d->short_desc, d->desc, d->notes,
+			 d->section, d->sect_name,
+			 d->pkg_str, d->date, d->options) ||
+      fflush(output) == EOF) {
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot print help message: %s", strerror(errno));
+#ifdef USE_MAN_PIPE
+    if (do_man_pipe) {
+      fclose(output);
+      close(err_pipe[0]);
+      goto kill;
+    }
+#endif
+    return 1;
+  }
+
+#ifdef USE_MAN_PIPE
+  if (do_man_pipe) {
+    /* Close the man pipe (closing `output' automatically closes
+       'man_pipe[1]') */
+    if (fclose(output)) {
+      snprintf(err, MU_OPT_ERR_MAX,
+	       "cannot close man pipe: %s", strerror(errno));
+      close(err_pipe[0]);
+      goto kill;
+    }
+
+    /* Wait for the child process. */
+    do {
+      pid_t pid = waitpid(man_pid, &wstatus, 0);
+      if (pid < 0) {
+	snprintf(err, MU_OPT_ERR_MAX,
+		 "cannot wait for man: %s", strerror(errno));
+	return 1;
+      }
+      assert(pid == man_pid);
+    } while (!(WIFEXITED(wstatus) || WIFSIGNALED(wstatus)));
+
+    if (WIFEXITED(wstatus)) {
+      int status = WEXITSTATUS(wstatus);
+      if (status) {
+	snprintf(err, MU_OPT_ERR_MAX,
+		 "man exited with status %d", status);
+	return 1;
+      }
+    }
+    else if (WIFSIGNALED(wstatus)) {
+      int signal, coredump;
+      char signame[SIG2STR_MAX];
+
+      signal = WTERMSIG(wstatus);
+      /* WCOREDUMP() is not specified in POSIX.1-2001 (see
+	 wait(2)). */
+# ifdef WCOREDUMP
+      coredump = WCOREDUMP(wstatus);
+# else
+      coredump = 0;
+# endif
+
+      /* Get the signal name. */
+      if (sig2str(signal, signame))
+	mu_die(-1, "invalid signal: %d", signal);
+
+      snprintf(err, MU_OPT_ERR_MAX,
+	       /* This looks like a headline (heh heh). */
+	       "man killed by SIG%s (%d)%s",
+	       signame, signal, coredump ? "  (core dumped)" : "");
+
+      return 1;
+    }
+    else
+      mu_die(-1, "child wasn't signaled or exited");
+  }
+#endif /* USE_MAN_PIPE */
+
+  /* We don't really need to do this since we're about to exit(), but
+     it makes valgrind happy. */
+  mu_free_opts(d->options);
+
+  exit(0);
+
+#ifdef USE_MAN_PIPE
+ kill: {
+    /* A single millisecond. */
+    const struct timespec ms = {0, 1000000};
+    int dead = 0;
+    pid_t pid;
+
+    /* First try to nicely ask the child to terminate. If the kill()
+       fails, then it's because the child is already dead (or rather,
+       undead), so we should still be able to wait for it. */
+    kill(man_pid, SIGTERM);
+
+    /* Now try and wait for the child. Give it 10 ms to die, checking
+       every millisecond. */
+    for (int i = 0; i < 10; i++) {
+      pid = waitpid(man_pid, NULL, WNOHANG);
+      if (pid) {
+	/* No errors should occur. */
+	assert(pid == man_pid);
+	dead = 1;
+	break;
+      }
+
+      /* No need for error checking; it's not worth it. */
+      nanosleep(&ms, NULL);
+    }
+
+    if (!dead) {
+      /* The child is still alive. Remedy that. */
+      kill(man_pid, SIGKILL);
+      pid = waitpid(man_pid, NULL, WNOHANG);
+      /* We should definitely be able to wait for the child now. */
+      assert(pid == man_pid);
+    }
+
+    return 1;
+  }
+#endif /* USE_MAN_PIPE */
+}
+
+/*
+ * Decrement `data''s `ref_count' and free it if it reaches 0.
+ */
+static void free_help_callback_data(void *data) {
+  struct help_callback_data *d = data;
+  if (!--(d->ref_count))
+    free(d);
+}
+
+#ifdef USE_MAN_PIPE
+/*
+ * Report an error to the parent process. Does not return.
+ */
+static void report_err(int fd, const char *fmt, ...) {
+  char *err;
+  unsigned err_len;
+  va_list ap;
+  int success;
+
+  va_start(ap, fmt);
+  err_len = mu_xvasprintf(&err, fmt, ap);
+  va_end(ap);
+
+  /* Send the length of the error message first, and the message
+     itself second. */
+  success =
+    write(fd, &err_len,	sizeof(err_len)) == sizeof(err_len) &&
+    write(fd, err, sizeof(*err) * err_len) == sizeof(*err) * err_len;
+  if (!success) {
+    /* We can't write the error message, so just print it instead. */
+    fputs(err, stderr);
+    putc('\n', stderr);
+  }
+  free(err);
+
+  exit(-1);
+}
+
+/*
+ * Get an error from the child process. Returns a dynamically
+ * allocated error string if there was en error, or NULL if there
+ * wasn't.
+ */
+static char *get_err(int fd) {
+  ssize_t bytes_read;
+  char *err;
+  unsigned err_len;
+
+  /* First get the length of the error string. */
+  bytes_read = read(fd, &err_len, sizeof(err_len));
+  if (!bytes_read)
+    return NULL;
+  if (bytes_read < 0) {
+    mu_xasprintf(&err, "cannot get error string: %s",
+		 strerror(errno));
+    return err;
+  }
+  if (bytes_read != sizeof(err_len))
+    return mu_xstrdup("cannot get error string");
+
+  /* Now get the actual error string (+1 for '\0'). */
+  err = mu_xmalloc(sizeof(*err) * (err_len + 1));
+  bytes_read = read(fd, err, sizeof(*err) * err_len);
+  if (bytes_read < 0) {
+    free(err);
+    mu_xasprintf(&err, "cannot get error string: %s",
+		 strerror(errno));
+    return err;
+  }
+  /* If we couldn't read the whole string, I guess just return what we
+     got. */
+  assert(bytes_read <= err_len);
+  err_len = bytes_read;
+
+  /* Terminate the error string. */
+  err[err_len] = '\0';
+
+  return err;
+}
+#endif /* USE_MAN_PIPE */
