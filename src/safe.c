@@ -263,6 +263,34 @@ char *_MU_SAFE_DECL(mu_xformat_help_string,
   return str;
 }
 
+void _MU_SAFE_DECL(mu_xformat_help_man,
+		   FILE *stream, const char *prog_name,
+		   const char *usage, const char *short_desc,
+		   const char *desc, const char *notes,
+		   const char *section, const char *sect_name,
+		   const char *pkg_str, const char *date,
+		   const MU_OPT *options) {
+  if (mu_format_help_man(stream, prog_name, usage,
+			 short_desc, desc, notes, section,
+			 sect_name, pkg_str, date, options))
+    SAFE_DIE_NOARGS("cannot print roff-formatted help message");
+}
+
+char *_MU_SAFE_DECL(mu_xformat_help_man_string,
+		    const char *prog_name, const char *usage,
+		    const char *short_desc, const char *desc,
+		    const char *notes, const char *section,
+		    const char *sect_name, const char *pkg_str,
+		    const char *date, const MU_OPT *options) {
+  char *str =
+    mu_format_help_man_string(prog_name, usage, short_desc,
+			      desc, notes, section, sect_name,
+			      pkg_str, date, options);
+  if (!str)
+    SAFE_DIE_NOARGS("cannot format roff-formatted help message");
+  return str;
+}
+
 size_t _MU_SAFE_DECL(mu_xconcat_opts,
 		     MU_OPT **res, const MU_OPT *a,
 		     const MU_OPT *b, size_t extra) {

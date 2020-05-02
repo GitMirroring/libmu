@@ -75,6 +75,12 @@
   _MU_SAFE_DEF(mu_xformat_help, s, n, u, d, nt, o)
 #define mu_xformat_help_string(n, u, d, nt, o, g, w)		\
   _MU_SAFE_DEF(mu_xformat_help_string, n, u, d, nt, o, g, w)
+#define mu_xformat_help_man(s, n, u, sd, d, nt, sc, sn, p, dt, o)\
+  _MU_SAFE_DEF(mu_xformat_help_man(s, n, u, sd, d, nt,		 \
+				   sc, sn, p, dt, o))
+#define mu_xformat_help_man_string(n, u, sd, d, nt, sc, sn, p, dt, o)\
+  _MU_SAFE_DEF(mu_xformat_help_man_string(n, u, sd, d, nt,	     \
+					  sc, sn, p, dt, o))
 #define mu_xconcat_opts(res, a, b, extra)		\
   _MU_SAFE_DEF(mu_xconcat_opts, res, a, b, extra)
 
@@ -120,6 +126,17 @@ char *_MU_SAFE_DECL(mu_xformat_help_string,
 		    const char *, const char *, const char *,
 		    const char *, const MU_OPT *,
 		    unsigned short, unsigned short)
+  __attribute__((malloc));
+void _MU_SAFE_DECL(mu_xformat_help_man,
+		   FILE *, const char *, const char *, const char *,
+		   const char *, const char *, const char *,
+		   const char *, const char *, const char *,
+		   const MU_OPT *);
+char *_MU_SAFE_DECL(mu_xformat_help_man_string,
+		    const char *, const char *, const char *,
+		    const char *, const char *, const char *,
+		    const char *, const char *, const char *,
+		    const MU_OPT *)
   __attribute__((malloc));
 size_t _MU_SAFE_DECL(mu_xconcat_opts,
 		     MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);

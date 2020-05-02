@@ -258,17 +258,17 @@ from @code{main}.
 @code{mu_parse_opts} also supports parsing environment variables through
 the @code{env_var} field of the option structure (@pxref{Option
 Structure}). @var{environment} is a list of environment variables, with
-the same structure as the external @code{environ} variable
-(@pxref{Environment Access,,, libc}). If @var{environment} is
-@code{NULL}, no environment variable parsing will be
-performed. @var{environment} is never modified.
+the same structure as the external @code{environ} variable, and in fact
+usually should be @code{environ} (@pxref{Environment Access,,,
+libc}). If @var{environment} is @code{NULL}, no environment variable
+parsing will be performed. @var{environment} is never modified.
 
 This function parses all arguments at once, and should only be called
 once unless you care about the order in which you receive options and
 arguments (@pxref{Ordered Option Parsing}).
 
-@var{options} is the list of options that can occur in
-@var{argv}. @xref{Option Structure}.
+@var{options} is the list of options and environment variables that can
+occur in @var{argv}. @xref{Option Structure}.
 
 @var{flags} is a bitmask of flags that effect how options are parsed
 (@pxref{Option Parsing Flags}).
@@ -368,7 +368,7 @@ takes, and the actions to perform when the option is found. If the
 @code{short_opt} field is @samp{\0}, the @code{long_opt} field is
 @code{NULL}, and the @code{env_var} field is also @code{NULL}, when
 passed to @code{mu_parse_opts} that will indicate that this is the end
-of the options list (@pxref{Parsing Options and Environment}).  Or, when
+of the options list (@pxref{Parsing Options and Environment}). Or, when
 passed to @code{mu_create_help_option}, it will indicate that this is
 the place to insert the help option (@pxref{Formatting Help}).
 
@@ -494,7 +494,7 @@ Callbacks}.
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions} and @ref{Option Argument Types}).
 
-@item void (*cb_data_destructor)(void *)
+@item void (*cb_data_destructor) (void *)
 If @code{cb_data} contains dynamically allocated data, set
 @code{cb_data_destructor} to a function which will free all of that
 data, including @code{cb_data} itself if it was dynamically allocated as
@@ -556,7 +556,8 @@ a certain place. Normally, you should just let line wrapping happen
 automatically.
 
 All options should have help text. If you leave this as @code{NULL}, it
-will default to @samp{TODO: add help for this option}.
+will default to @samp{TODO: add help for this
+<option/suboption/environment variable>}.
 @end table
 @end deftp
 
@@ -745,7 +746,7 @@ treated as an error.
 This is a string value. The type of @code{*arg} should be @code{const
 char *} and @code{string_default} should be used for the default value
 (@pxref{Option Structure}) (i.e., the type of @code{arg} should be
-@code{const char **}).  @code{*argstr} (if @code{argstr} is not
+@code{const char **}). @code{*argstr} (if @code{argstr} is not
 @code{NULL}) will be set to the same value as @code{*arg}.
 
 @cindex file arguments to options
@@ -754,10 +755,10 @@ char *} and @code{string_default} should be used for the default value
 @cindex arguments, stream, to options
 @item MU_OPT_FILE
 This is a file argument. The type of @code{*arg} should be @code{FILE *}
-and @code{file_default} should be used for the default value
-(@pxref{Option Structure}) (i.e., the type of @code{arg} should be
-@code{FILE **}).  @code{file_mode} should be used for this type and only
-for this type (@pxref{Option Structure}).
+(i.e., the type of @code{arg} should be @code{FILE **}) and
+@code{file_default} should be used for the default value (@pxref{Option
+Structure}). @code{file_mode} should be used for this type and only for
+this type (@pxref{Option Structure}).
 
 @code{file_mode} describes the mode to use when opening the file, and
 how @samp{-} should be handled. If @code{file_mode} indicates that the
@@ -784,9 +785,9 @@ parsed, see @ref{Opening Streams,,, libc}.
 @cindex arguments, directory, to options
 @item MU_OPT_DIRECTORY
 This is a directory argument. The type of @code{*arg} should be
-@code{DIR *} and @code{dir_default} should be used for the default value
-(@pxref{Option Structure})(i.e., the type of @code{arg} should be
-@code{DIR **}).  @xref{Opening a Directory Stream,,, libc} for more
+@code{DIR *} (i.e., the type of @code{arg} should be @code{DIR **}) and
+@code{dir_default} should be used for the default value (@pxref{Option
+Structure}). @xref{Opening a Directory Stream,,, libc} for more
 information on how directories are opened.
 
 If you'd like to know the name of the directory as given as the argument
@@ -975,7 +976,7 @@ not ambiguous. Note that this is in contrast to @code{getsubopt}, which
 does not allow abbreviation (@pxref{Suboptions,,, libc}).
 
 Like regular options, suboptions should use the @code{help} field, which
-will be used in the help message ((@pxref{Formatting Help}) and
+will be used in the help message (@pxref{Formatting Help} and
 @ref{Option Structure}). Suboptions may also use the @code{arg_help}
 field if they take arguments (@pxref{Option Arguments}).
 
@@ -1357,7 +1358,7 @@ $ ./option-ordered -a foo bar --example
 @cindex formatting usage message
 
 Many programs have a @option{-h} or @option{--help} option which prints
-out a short message describe how to use the program. Mu supports
+out a short message describing how to use the program. Mu supports
 automatically generating a usage message through the use of the
 @code{help} and @code{arg_help} fields of the @code{MU_OPT} structure
 (@pxref{Option Structure}).
@@ -1374,17 +1375,20 @@ automatically generating a usage message through the use of the
   const char *@var{description}, const char *@var{notes}, @
   const char *@var{section}, const char *@var{section_name}, @
   const char *@var{source}, const char *@var{date}, int @var{flags})
-This function inserts a number of help options at the first empty
-options in @var{options} (i.e., the first options which have a
+This function inserts a number of help options, starting at the first
+empty option in @var{options} (i.e., the first option which has a
 @code{short_opt} of @samp{\0}, a @code{long_opt} of @code{NULL}, and a
-@code{env_var} of @code{NULL}; @xref{Option Structure}). If one of the
-help options is found when parsing options, @code{mu_parse_opts} will
-print a help message to standard output and terminate the program with a
-zero status, unless @code{mu_parse_opts} was unable to print the help
-message, in which case it will print an error message to standard error
-and return an error code (@pxref{Option Parsing Errors}). The help
-message is formatted using @code{mu_format_help} or
-@code{mu_format_help_man} depending on various conditions (see below).
+@code{env_var} of @code{NULL}; see @ref{Option Structure}). Following
+options (if any) will be inserted in empty options after the first empty
+option, and non-empty options may occur between these empty options. If
+one of the help options is found when parsing options,
+@code{mu_parse_opts} will print a help message to standard output and
+terminate the program with a zero status, unless @code{mu_parse_opts}
+was unable to print the help message, in which case it will print an
+error message to standard error and return an error code (@pxref{Option
+Parsing Errors}). The help message is formatted using
+@code{mu_format_help} or @code{mu_format_help_man} depending on various
+conditions (see below).
 
 Please note: this function should only be called on a list of regular
 options, not suboptions (@pxref{Parsing Suboptions}).
@@ -1408,8 +1412,8 @@ MU_HELP_MAN_BOTH}, for example, @emph{two} empty options need to be
 specified in @var{options} (one for @option{--help}, and one for
 @option{-m} and @option{--man}). If @var{flags} is equal to
 @code{MU_HELP_ALL}, @emph{three} empty options need to be specified in
-@var{options} (one for @option{-h} and @option{--help}; one for
-@option{-m} and @option{--man}; and one for @env{MU_HELP_FORMAT}).
+@var{options} (one for @option{-h} and @option{--help}, one for
+@option{-m} and @option{--man}, and one for @env{MU_HELP_FORMAT}).
 
 @var{flags} tells @code{mu_create_help_option} what kind of help
 options/environment variables should be created. The following values
@@ -1480,11 +1484,11 @@ Note: some systems may not provide the necessary functionality to run
 the @command{man} command. In that case, @command{roff} code will always
 be output, regardless of whether standard output is a terminal.
 
-For a description of the rest of the parameters, @xref{Common Help
+For a description of the rest of the parameters, see @ref{Common Help
 Parameters}.
 
-This function dynamically allocates data, so if you use the
-@code{MU_OPT_CONTINUE} flag to @code{mu_parse_opts}, you must call
+@code{mu_create_help_option} dynamically allocates data, so if you use
+the @code{MU_OPT_CONTINUE} flag to @code{mu_parse_opts}, you must call
 @code{mu_free_opts} when you're done. @xref{Ordered Option Parsing} and
 @ref{Freeing Options} for more details.
 @end deftypefun
@@ -1523,7 +1527,7 @@ message. It should be the same @var{options} that you pass to
 must not be suboptions (although @var{options} is allowed to contain
 options which take suboptions as arguments).
 
-For a description of the rest of the parameters, @xref{Common Help
+For a description of the rest of the parameters, see @ref{Common Help
 Parameters}.
 @end deftypefun
 
@@ -1537,10 +1541,10 @@ Parameters}.
   const char *@var{source}, const char *@var{date}, @
   const MU_OPT *@var{options})
 This function outputs @command{roff} code to @var{stream} which, when
-rendered by, for example, @command{man}, will generate a manual page
-based on @var{options} and the other parameters.
+rendered by @command{man} for example, will generate a manual page based
+on @var{options} and the other parameters.
 
-For a description of the rest of the parameters, @xref{Common Help
+For a description of the rest of the parameters, see @ref{Common Help
 Parameters}.
 @end deftypefun
 
@@ -1567,7 +1571,7 @@ determine the @var{goal} and @var{width} to use, so you must specify
 these parameters yourself. @xref{Formatting Text} for the meanings of
 @var{goal} and @var{width}.
 
-For a description of the rest of the parameters, @xref{Common Help
+For a description of the rest of the parameters, see @ref{Common Help
 Parameters}.
 @end deftypefun
 
@@ -1599,9 +1603,8 @@ should be fairly short. One sentence or, if you really must, two.
 If you are formatting a help message at all (which you probably are if
 you're reading this section), all options should have a @code{help}
 entry. If you leave the @code{help} field as @code{NULL}, it will be
-replaced with @samp{TODO: add help for this @var{TYPE}} (where
-@var{TYPE} is @samp{option}, @samp{suboption}, or @samp{environment
-variable}).
+replaced with @samp{TODO: add help for this
+<option/suboption/environment variable>}.
 
 @menu
 * Common Help Parameters::      Parameters common to all help functions.
@@ -1668,7 +1671,8 @@ Parameters common to functions outputting @command{roff}-formatted text
 This is a very short description (shorter than @var{description}) of the
 program. It is used as the description in the NAME section.
 
-If this parameter is passed as @code{NULL}, a default will be chosen.
+If this parameter is passed as @code{NULL}, a default will be
+substituted.
 
 @item section
 The section number of the manual page. This can be any string (but see
@@ -1698,7 +1702,7 @@ If this parameter is passed as @code{NULL} (not recommended), the name
 your program was invoked as will be used.
 
 @item date
-This is the date that the help text was last updated. Update this date
+This is the date that the help text was last updated. Update @var{date}
 every time you change the help text for any option, or you change the
 name of an option or add a new one. You need not update this for trivial
 changes.
@@ -1707,7 +1711,8 @@ The format for @var{date} is conventionally @samp{YYYY-MM-DD}.
 
 If this parameter is passed as @code{NULL} (not recommended), the date
 at which your program was run to generate the man page will be used
-instead.
+instead. Note that the @var{date} parameter is passed as @code{NULL} in
+the examples for simplicity, but this is still not recommended.
 @end table
 
 @node Help Formatting Example
@@ -1751,8 +1756,16 @@ $ ./option-help --help
 @print{}                          "man", format the help as a man(1) page.
 @print{}                          If FORMAT is "plain" or "text", format
 @print{}                          the help as plain text. If FORMAT is
-@print{}                          omitted, it will default to "plain".
+@print{}                          omitted, it will default to the value of
+@print{}                          the MU_HELP_FORMAT environment variable
+@print{}                          if set, otherwise "plain".
+@print{}   -m, --man            print this help as a man(1) page
 @print{}   -v, --version        print version information and exit
+@print{}
+@print{} ENVIRONMENT
+@print{}
+@print{}   MU_HELP_FORMAT[=FORMAT]
+@print{}                        the default format for -h, --help
 @print{}
 @print{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
 $ ./option-help --foo
@@ -1773,8 +1786,16 @@ $ ./option-help --foo
 @error{}                          "man", format the help as a man(1) page.
 @error{}                          If FORMAT is "plain" or "text", format
 @error{}                          the help as plain text. If FORMAT is
-@error{}                          omitted, it will default to "plain".
+@error{}                          omitted, it will default to the value of
+@error{}                          the MU_HELP_FORMAT environment variable
+@error{}                          if set, otherwise "plain".
+@error{}   -m, --man            print this help as a man(1) page
 @error{}   -v, --version        print version information and exit
+@error{}
+@error{} ENVIRONMENT
+@error{}
+@error{}   MU_HELP_FORMAT[=FORMAT]
+@error{}                        the default format for -h, --help
 @error{}
 @error{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
 @end smallexample
@@ -2163,6 +2184,13 @@ they terminate the program on error. @xref{Formatting Text}.
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, @
   const MU_OPT *@var{options})
+@deftypefunx int mu_format_help_man (FILE *@var{stream}, @
+  const char *@var{name}, const char *@var{usage}, @
+  const char *@var{short_description}, @
+  const char *@var{description}, const char *@var{notes}, @
+  const char *@var{section}, const char *@var{section_name}, @
+  const char *@var{source}, const char *@var{date}, @
+  const MU_OPT *@var{options})
 Format a help message for @var{options}, printing it to
 @var{stream}. @xref{Formatting Help}.
 @end deftypefun
@@ -2171,6 +2199,13 @@ Format a help message for @var{options}, printing it to
   const char *@var{usage}, const char *@var{description}, @
   const char *@var{notes}, const MU_OPT *@var{options}, @
   unsigned short @var{goal}, unsigned short @var{width})
+@deftypefunx {char *} mu_format_help_man_string @
+  (const char *@var{name}, const char *@var{usage}, @
+  const char *@var{short_description}, @
+  const char *@var{description}, const char *@var{notes}, @
+  const char *@var{section}, const char *@var{section_name}, @
+  const char *@var{source}, const char *@var{date}, @
+  const MU_OPT *@var{options})
 Format a help message for @var{options}, returning it as a dynamically
 allocated string. @xref{Formatting Help}.
 @end deftypefun

@@ -72,8 +72,8 @@ int main(int argc, char **argv) {
      .help      = "an option which requires an argument"
     },
     /* So mu_create_help_option knows where to insert the help
-       option. */
-    { 0 },
+       options and environment variable. */
+    { 0 }, { 0 }, { 0 },
     {
      /* Options can appear after the help option. */
      .short_opt = 'v',
@@ -89,7 +89,7 @@ int main(int argc, char **argv) {
      both a short help option (-h) and a long one (--help). */
   mu_create_help_option(options, argv[0], USAGE, "do stuff",
                         DESCRIPTION, NOTES, "1", NULL,
-                        "Mu Examples", NULL, MU_HELP_BOTH);
+                        "Mu Examples", NULL, MU_HELP_ALL);
 
   /* Parse the options. */
   ret = mu_parse_opts(argc, argv, environ, options,
