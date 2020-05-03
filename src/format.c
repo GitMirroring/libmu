@@ -381,10 +381,10 @@ static int format_part(char **formatted, unsigned short goal,
     for (i = size - 1; i && !isspace((*formatted)[i]); i--);
     for (j = i; j && isspace((*formatted)[j]); j--);
 
-    if (j) {
+    if (j || isspace(**str)) {
       do pos--; while (pos > *str && !isspace(*pos));
       if (isspace(*pos)) pos++;
-      size = j + 1;
+      size = j + !!j;
     }
     else {
       /* The word takes up the whole line, so just put a dash at the
