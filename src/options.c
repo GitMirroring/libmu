@@ -1702,8 +1702,8 @@ static int format_help_plain(const char *prog_name, const char *usage,
 
   assert(prog_name);
 
-  if (format(data, goal, width, &cur_col, 0, 0, "Usage: %s", prog_name) ||
-      (usage && format(data, goal, width, &cur_col, 0, 0, " %s", usage)) ||
+  if (format(data, 0, 0, &cur_col, 0, 0, "Usage: %s", prog_name) ||
+      (usage && format(data, 0, 0, &cur_col, 0, 0, " %s", usage)) ||
       (desc && format(data, goal, width, &cur_col, 0, 0, "\n%s", desc)) ||
       format(data, goal, width, &cur_col, 0, 0, "\n%s",
 	     OPT_END(options) ? "" : "\n"))
