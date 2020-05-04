@@ -28,4 +28,4 @@ CHANGELOG_GIT_FLAGS = --pretty=format:'%as  %an  <%ae>%n%n%B' \
 		      --stat=70 -M -C --no-color --no-decorate
 dist-hook: dist-ChangeLog
 
-EXTRA_DIST = m4/gnulib-cache.m4
+EXTRA_DIST = m4/gnulib-cache.m4 bootstrap.sh

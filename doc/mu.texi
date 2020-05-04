@@ -930,16 +930,7 @@ Here is what the output of the example program looks like:
 @cindex callback example, output
 @cindex example, callback, output
 @smallexample
-$ ./option-callback
-@print{} You didn't select anything.
-$ ./option-callback -s foo
-@print{} You selected: FOO
-$ ./option-callback --selection=bar
-@print{} You selected: BAR
-$ ./option-callback -s qux
-@error{} ./option-callback: invalid selection: qux
-$ ./option-callback -s
-@error{} ./option-callback: '-s': option requires argument
+@include examples/option-callback.output.texi
 @end smallexample
 
 @node Parsing Suboptions
@@ -1011,32 +1002,7 @@ good in this manual):
 @cindex suboption parsing example, output
 @cindex example, suboption parsing, output
 @smallexample
-$ COLUMNS=65
-$ export COLUMNS
-$ ./subopts -o none,opt=foo
-@print{} suboption found: none
-@print{} suboption found: opt
-@print{} argument: foo
-$ ./subopts -o req
-@error{} ./subopts: 'req': suboption requires argument
-$ ./subopts --help
-@print{} Usage: ./subopts [OPTION]...
-@print{} Parse suboptions.
-@print{}
-@print{} Mandatory arguments to long options are mandatory for short
-@print{} options too.
-@print{}   -o, --options=SUBOPTS
-@print{}                        a regular option which takes suboptions
-@print{}   -h, --help[=FORMAT]  Print this help and exit. If FORMAT is
-@print{}                          "man", format the help as a man(1) page.
-@print{}                          If FORMAT is "plain" or "text", format
-@print{}                          the help as plain text. If FORMAT is
-@print{}                          omitted, it will default to "plain".
-@print{}
-@print{} Suboptions for -o, --options:
-@print{}   none                 a suboption taking no arguments
-@print{}   opt[=STRING]         a suboption taking an optional argument
-@print{}   req=STRING           a suboption taking a required argument
+@include examples/subopts.output.texi
 @end smallexample
 
 @node Parsing the Environment
@@ -1105,45 +1071,7 @@ good in this manual):
 @cindex variable, environment, parsing example, output
 @cindex example, environment variable parsing, output
 @smallexample
-$ COLUMNS=65
-$ export COLUMNS
-$ AN_ENV_VAR=foo ./environ --an-option=bar --another-option=baz
-@print{} Found an option/environment variable 'an option' with an argument 'foo'
-@print{} Found an option/environment variable 'an option' with an argument 'bar'
-@print{} Found an option/environment variable 'another option' with an argument 'baz'
-$ ANOTHER_ENV_VAR=subopt=foo ./environ
-@print{} Found an option/environment variable 'a suboption' with an argument 'foo'
-$ ENV_SUBOPT=foo ./environ
-@print{} Found an option/environment variable 'a suboption' with an argument 'foo'
-$ ./environ --help
-@print{} Usage: ./environ [OPTION]...
-@print{} Parse options and environment variables.
-@print{}
-@print{}   -a, --an-option[=STRING]
-@print{}                        an option with an equivalent environment
-@print{}                          variable
-@print{}   -b, --another-option[=STRING]
-@print{}                        an option without an equivalent
-@print{}                          environment variable
-@print{}   -h, --help[=FORMAT]  Print this help and exit. If FORMAT is
-@print{}                          "man", format the help as a man(1) page.
-@print{}                          If FORMAT is "plain" or "text", format
-@print{}                          the help as plain text. If FORMAT is
-@print{}                          omitted, it will default to "plain".
-@print{}
-@print{} Suboptions for ANOTHER_ENV_VAR:
-@print{}   subopt[=STRING]      a suboption with an equivalent environment
-@print{}                          variable
-@print{}
-@print{} ENVIRONMENT
-@print{}
-@print{}   AN_ENV_VAR[=STRING]  an option with an equivalent environment
-@print{}                          variable
-@print{}   ANOTHER_ENV_VAR=SUBOPTS
-@print{}                        an environment variable (which takes
-@print{}                          suboptions) without an equivalent option
-@print{}   ENV_SUBOPT[=STRING]  a suboption with an equivalent environment
-@print{}                          variable
+@include examples/environ.output.texi
 @end smallexample
 
 @node Freeing Options
@@ -1337,17 +1265,7 @@ Here is the output of the example program:
 @cindex ordered option parsing example, output
 @cindex example, option parsing, ordered, output
 @smallexample
-$ ./option-ordered foo -e bar --another baz
-@print{} Argument found: foo
-@print{} Option found: example
-@print{} Argument found: bar
-@print{} Option found: another
-@print{} Argument found: baz
-$ ./option-ordered -a foo bar --example
-@print{} Option found: another
-@print{} Argument found: foo
-@print{} Argument found: bar
-@print{} Option found: example
+@include examples/option-ordered.output.texi
 @end smallexample
 
 @node Formatting Help
@@ -1737,67 +1655,7 @@ variable is set to 65 so that the output will look good in this manual):
 @cindex example, help option, output
 @cindex example, option, help, output
 @smallexample
-$ COLUMNS=65
-$ export COLUMNS
-$ ./option-help --help
-@print{} Usage: ./option-help [OPTION]...
-@print{} Do stuff. If this text is really long, it will be wrapped. Some
-@print{} more text to make this text long enough to be wrapped.
-@print{}
-@print{} Mandatory arguments to long options are mandatory for short
-@print{} options too.
-@print{}   -n, --none           an option which takes no argument
-@print{}   -o, --optional[=OPTARG]
-@print{}                        an option which optionally takes an
-@print{}                          argument
-@print{}   -r, --required=REQARG
-@print{}                        an option which requires an argument
-@print{}   -h, --help[=FORMAT]  Print this help and exit. If FORMAT is
-@print{}                          "man", format the help as a man(1) page.
-@print{}                          If FORMAT is "plain" or "text", format
-@print{}                          the help as plain text. If FORMAT is
-@print{}                          omitted, it will default to the value of
-@print{}                          the MU_HELP_FORMAT environment variable
-@print{}                          if set, otherwise "plain".
-@print{}   -m, --man            print this help as a man(1) page
-@print{}   -v, --version        print version information and exit
-@print{}
-@print{} ENVIRONMENT
-@print{}
-@print{}   MU_HELP_FORMAT[=FORMAT]
-@print{}                        the default format for -h, --help
-@print{}
-@print{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
-$ ./option-help --foo
-@error{} ./option-help: '--foo': invalid option
-@error{} Usage: ./option-help [OPTION]...
-@error{} Do stuff. If this text is really long, it will be wrapped. Some
-@error{} more text to make this text long enough to be wrapped.
-@error{}
-@error{} Mandatory arguments to long options are mandatory for short
-@error{} options too.
-@error{}   -n, --none           an option which takes no argument
-@error{}   -o, --optional[=OPTARG]
-@error{}                        an option which optionally takes an
-@error{}                          argument
-@error{}   -r, --required=REQARG
-@error{}                        an option which requires an argument
-@error{}   -h, --help[=FORMAT]  Print this help and exit. If FORMAT is
-@error{}                          "man", format the help as a man(1) page.
-@error{}                          If FORMAT is "plain" or "text", format
-@error{}                          the help as plain text. If FORMAT is
-@error{}                          omitted, it will default to the value of
-@error{}                          the MU_HELP_FORMAT environment variable
-@error{}                          if set, otherwise "plain".
-@error{}   -m, --man            print this help as a man(1) page
-@error{}   -v, --version        print version information and exit
-@error{}
-@error{} ENVIRONMENT
-@error{}
-@error{}   MU_HELP_FORMAT[=FORMAT]
-@error{}                        the default format for -h, --help
-@error{}
-@error{} Report bugs to Asher Gordon <AsDaGo@@posteo.net>.
+@include examples/option-help.output.texi
 @end smallexample
 
 @node Option Parsing Errors
@@ -2013,21 +1871,7 @@ And here is the output:
 @cindex example, formatting text, output
 @cindex example, text, formatting, output
 @smallexample
-$ ./format
-@print{} ===== mu_format =====
-@print{}     This is some text. The first line
-@print{}   will be indented 4 characters, while
-@print{}   following lines will be indented 2.
-@print{}   Lines will be wrapped at 40
-@print{}   characters, except
-@print{}   reaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-
-@print{}   aaaaaaaaaally long words, which will
-@print{}   be wrapped at 50 characters. A line
-@print{}   break will appear here:
-@print{}   no matter what.
-@print{} ===== mu_format_string =====
-@print{}     This text is similarly formatted to
-@print{}   the text above.
+@include examples/format.output.texi
 @end smallexample
 
 @node Safety Functions

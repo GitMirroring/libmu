@@ -18,47 +18,33 @@
 # along with Mu.  If not, see <https://www.gnu.org/licenses/>.       #
 ######################################################################
 
-# Examples used in the Texinfo file
-EXAMPLES = examples/option-callback.c \
-	   examples/option-callback-wrong.c \
-	   examples/option-ordered.c \
-	   examples/option-help.c \
-	   examples/subopts.c \
-	   examples/environ.c \
-	   examples/format.c
+include examples/examples.mk
 
-EXTRA_DIST = $(EXAMPLES)
-BUILT_SOURCES = $(EXAMPLES:%=%.texi)
-
-# You only need sed to build these, so they should be cleaned by
-# default.
-CLEANFILES = $(BUILT_SOURCES)
+SUBDIRS = examples
 
 info_TEXINFOS = mu.texi
-mu_TEXINFOS = gpl-3.0.texi fdl-1.3.texi $(BUILT_SOURCES)
+mu_TEXINFOS = gpl-3.0.texi fdl-1.3.texi $(EXAMPLE_TEXIS:%=examples/%)
 
-# Generate Texinfo files from the C source for the example programs
-# (shamelessly stolen from GNU Libc (well most of the sed part
-# anyway)). Use a suffix rule because implicit rules are a GNU
-# extension.
-SUFFIXES = .c.texi
-.c.c.texi: examples
-# Ensure that the 'examples' directory exists (it might not for VPATH
-# builds).
-	$(MKDIR_P) examples
-	$(SED) -e '1,/^$$/d'					\
-	       -e 's,@,@@,g'					\
-	       -e 's,[{}],@&,g'					\
-	       -e 's,/\*\(@.*\)\*/,\1,g'			\
-	       -e 's/\(@[a-z][a-z]*\)@{\([^}]*\)@}/\1{\2}/g'	\
-	    $< > $@.new
-	mv -f $@.new $@
+SUFFIXES = .c .c.texi
+.c.c.texi:
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
 
-# TODO: Installation of examples. The following (commented out) works,
-# but I don't want examples to be installed by default. It would be
-# best to have a rule, 'install-examples', to install the examples and
-# have the 'uninstall' rule uninstall the examples. Unfortunately, I'm
-# not sure how to do that in a non-hacky way.
-
-# examplesdir = $(docdir)/examples
-# dist_examples_DATA = examples/README $(EXAMPLES)
+# Unfortunately, since implicit rules are a GNU extension, we have to
+# use separate regular rules here. :-( We depend on the *.c files and
+# run-example.sh.in, because we wan't to avoid rebuilding these if we
+# don't need to. Since run-example.sh is produced by configure, if we
+# depended on that, we would rebuild these every time we are
+# configured, which is not what we want. So depend on
+# run-example.sh.in instead.
+examples/option-callback.output.texi: examples/option-callback.run examples/option-callback.c examples/run-example.sh.in
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+examples/option-ordered.output.texi: examples/option-ordered.run examples/option-ordered.c examples/run-example.sh.in
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+examples/option-help.output.texi: examples/option-help.run examples/option-help.c examples/run-example.sh.in
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+examples/subopts.output.texi: examples/subopts.run examples/subopts.c examples/run-example.sh.in
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+examples/environ.output.texi: examples/environ.run examples/environ.c examples/run-example.sh.in
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+examples/format.output.texi: examples/format.run examples/format.c examples/run-example.sh.in
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)

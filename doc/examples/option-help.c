@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <mu/options.h>
+#include <mu/compat.h>          /* For __attribute__() */
 
 extern char **environ;
 
@@ -41,6 +42,7 @@ extern char **environ;
   "Some more text to make this text long enough to be wrapped."
 #define NOTES "Report bugs to Asher Gordon <AsDaGo@posteo.net>."
 
+__attribute__((noreturn))
 int print_version(void *data, char *err) {
   puts("Version 1.0");
   exit(0);

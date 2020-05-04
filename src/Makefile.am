@@ -28,3 +28,7 @@ pkginclude_HEADERS = compat.h format.h options.h safe.h
 # Gnulib stuff
 AM_CPPFLAGS = -I$(top_builddir)/lib -I$(top_srcdir)/lib
 libmu_la_LIBADD = $(top_builddir)/lib/libgnu.la
+
+# In case the user tries to build Mu before building Gnulib.
+$(top_builddir)/lib/libgnu.la:
+	cd $(top_builddir)/lib && $(MAKE) libgnu.la

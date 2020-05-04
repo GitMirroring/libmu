@@ -25,8 +25,15 @@ AC_CONFIG_AUX_DIR([build-aux])
 AC_CONFIG_MACRO_DIRS([m4])
 AC_CONFIG_SRCDIR([src/compat.c])
 AC_CONFIG_HEADERS([config.h])
-AC_CONFIG_FILES([Makefile src/Makefile lib/Makefile doc/Makefile])
+AC_CONFIG_FILES([Makefile src/Makefile lib/Makefile
+		 doc/Makefile doc/examples/Makefile])
+AC_CONFIG_FILES([doc/examples/run-example.sh],
+		[chmod +x doc/examples/run-example.sh])
 AM_INIT_AUTOMAKE([-Wall -Werror])
+
+# Build examples recursively. This provides an 'examples' target that
+# we can use to build examples, since they aren't built by default.
+AM_EXTRA_RECURSIVE_TARGETS([examples])
 
 # Don't override user variables (CFLAGS, CPPFLAGS, etc.); instead, use
 # the AM_* variants.

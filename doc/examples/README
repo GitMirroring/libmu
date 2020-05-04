@@ -1,3 +1,23 @@
-These are the examples used in the Texinfo documentation. The examples
-are dual-licensed under the GPLv3+ and GFDLv1.3+. See the license
-headers in the individual example files for more information.
+These are the examples used in the Texinfo documentation. The C source
+code examples (*.c) are dual-licensed under the GPLv3+ and GFDLv1.3+;
+the same license as the rest of the manual.
+
+The output specification files (*.run) are used to generate output of
+example programs for the manual. These files are licensed under the
+GPLv3+.
+
+run-example.as is a M4sh script used to generate the output from the
+*.run files. It is licensed under the GPLv3+.
+
+See the license headers in the individual files for more information.
+
+
+
+======================================================================
+
+Copyright (C) 2020  Asher Gordon <AsDaGo@posteo.net>
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.  This file is offered as-is,
+without any warranty.
