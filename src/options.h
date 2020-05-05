@@ -120,7 +120,7 @@ typedef struct _mu_opt {
 	int (*callback_none)(void *, char *);
 	int (*callback_bool)(int, int, void *, char *);
 	int (*callback_int)(int, long, void *, char *);
-	int (*callback_float)(int, float, void *, char *);
+	int (*callback_float)(int, double, void *, char *);
 	int (*callback_string)(int, const char *, void *, char *);
 	int (*callback_file)(int, const char *, FILE *, void *, char *);
 	int (*callback_directory)(int, const char *, DIR *, void *, char *);
