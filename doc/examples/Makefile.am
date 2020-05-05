@@ -64,7 +64,7 @@ environ.output.texi: environ.run environ run-example.sh
 format.output.texi: format.run format run-example.sh
 	./run-example.sh $< $@
 
-EXTRA_DIST = run-example.as $(EXAMPLE_RUNS)
+EXTRA_DIST = run-example.as $(EXAMPLE_RUNS) mu
 
 # Clean built Texinfo files.
 MAINTAINERCLEANFILES = $(EXAMPLE_TEXIS)

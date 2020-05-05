@@ -11,6 +11,10 @@ run-example.as is a M4sh script used to generate the output from the
 
 See the license headers in the individual files for more information.
 
+The 'mu' subdirectory is a symbolic link to ../../src. This is so that
+the examples can be built even when Mu is not installed. Without the
+symbolic link, the examples would not be able to find the Mu headers.
+
 
 
 ======================================================================
