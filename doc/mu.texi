@@ -1553,6 +1553,27 @@ or, if @var{options} is empty, it will default to @samp{} (the empty
 string). If you really want nothing to be printed for @var{usage}, pass
 @samp{} (the empty string) explicitly.
 
+Alternative usages (including no arguments) can be specified, separated
+by newlines. For example, if your program is called @command{prog} and
+you pass a @var{usage} of @samp{FOO\nBAR\n\nBAZ} (note the two
+@samp{\n}s after @samp{BAR}), the help output will be as follows:
+
+@smallexample
+Usage: prog FOO
+  or:  prog BAR
+  or:  prog
+  or:  prog BAZ
+[@dots{}]
+@end smallexample
+
+You can think of it as piping @var{usage} to
+
+@smallexample
+sed '1s/^/Usage: prog /; 2,/^/  or:  prog /'
+@end smallexample
+
+(assuming your program is called @command{prog}).
+
 @item description
 This is a short, human-readable description of whatever your program
 does. It is printed right below the @var{usage} line. It should be one

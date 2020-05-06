@@ -160,15 +160,17 @@ static size_t get_min_indent(const MU_OPT *, enum opt_type, int)
   __attribute__((pure));
 static int free_opt_arg(const char *, const MU_OPT *);
 static int free_opt_args(const char *, const MU_OPT *);
-static int format_help_plain(const char *, const char *, const char *,
+static int format_help_plain(const char *, char **, const char *,
 			     const char *, const MU_OPT *,
 			     FORMAT_HELP_CALLBACK, void *,
 			     unsigned short, unsigned short);
-static int format_help_man(const char *, const char *, const char *,
+static int format_help_man(const char *, char **, const char *,
 			   const char *, const char *, const char *,
 			   const char *, const char *, const char *,
 			   const MU_OPT *,
 			   FORMAT_HELP_CALLBACK, void *);
+static char **create_usage_list(const char *);
+static void free_usage_list(char **);
 static int print_subopts_header(const MU_OPT *, const char *,
 				const char *, const char *,
 				FORMAT_HELP_CALLBACK, void *,
@@ -606,6 +608,8 @@ int mu_format_help(FILE *file, const char *prog_name,
   unsigned short goal, width;
   char *columns_str;
   int columns;
+  char **usage_list;
+  int ret;
 #ifdef TIOCGWINSZ
   struct winsize ws;
 #endif
@@ -642,9 +646,13 @@ int mu_format_help(FILE *file, const char *prog_name,
 #endif
 
   /* Finally format the help message. */
-  return
-    format_help_plain(prog_name, usage, desc, notes, options,
-		      format_help_file_callback, file, goal, width);
+  usage_list = create_usage_list(usage);
+  if (!usage_list)
+    return 1;
+  ret = format_help_plain(prog_name, usage_list, desc, notes, options,
+			  format_help_file_callback, file, goal, width);
+  free_usage_list(usage_list);
+  return ret;
 }
 
 /*
@@ -659,16 +667,22 @@ char *mu_format_help_string(const char *prog_name, const char *usage,
 			    unsigned short goal,
 			    unsigned short width) {
   struct string_list *first, *last;
+  char **usage_list;
   int ret;
 
   first = last = malloc(sizeof(*first));
   if (!first)
     return NULL;
 
+  usage_list = create_usage_list(usage);
+  if (!usage_list)
+    return NULL;
+
   /* Format the help message. */
   ret =
-    format_help_plain(prog_name, usage, desc, notes, options,
+    format_help_plain(prog_name, usage_list, desc, notes, options,
 		      format_help_str_callback, &last, goal, width);
+  free_usage_list(usage_list);
   if (ret) {
     free_string_list(first, last);
     return NULL;
@@ -688,9 +702,17 @@ int mu_format_help_man(FILE *file, const char *prog_name,
 		       const char *section, const char *sect_name,
 		       const char *pkg_str, const char *date,
 		       const MU_OPT *options) {
-  return format_help_man(prog_name, usage, short_desc, desc,
-			 notes, section, sect_name, pkg_str, date,
-			 options, format_help_file_callback, file);
+  int ret;
+  char **usage_list;
+
+  usage_list = create_usage_list(usage);
+  if (!usage_list)
+    return 1;
+  ret = format_help_man(prog_name, usage_list, short_desc, desc,
+			notes, section, sect_name, pkg_str, date,
+			options, format_help_file_callback, file);
+  free_usage_list(usage_list);
+  return ret;
 }
 
 /*
@@ -708,16 +730,22 @@ char *mu_format_help_man_string(const char *prog_name,
 				const char *pkg_str, const char *date,
 				const MU_OPT *options) {
   struct string_list *first, *last;
+  char **usage_list;
   int ret;
 
   first = last = malloc(sizeof(*first));
   if (!first)
     return NULL;
 
+  usage_list = create_usage_list(usage);
+  if (!usage_list)
+    return NULL;
+
   /* Format the help message. */
-  ret = format_help_man(prog_name, usage, short_desc, desc,
+  ret = format_help_man(prog_name, usage_list, short_desc, desc,
 			notes, section, sect_name, pkg_str, date,
 			options, format_help_str_callback, &last);
+  free_usage_list(usage_list);
   if (ret) {
     free_string_list(first, last);
     return NULL;
@@ -1661,7 +1689,7 @@ static int free_opt_args(const char *prog_name, const MU_OPT *options) {
  * argument. Returns zero on success or nonzero on error, in which
  * case `errno' will be set to indicate the error.
  */
-static int format_help_plain(const char *prog_name, const char *usage,
+static int format_help_plain(const char *prog_name, char **usage,
 			     const char *desc, const char *notes,
 			     const MU_OPT *options,
 			     FORMAT_HELP_CALLBACK format, void *data,
@@ -1670,6 +1698,7 @@ static int format_help_plain(const char *prog_name, const char *usage,
   unsigned short indent, offset, max_indent, cur_col = 0;
   int short_opts, env_vars, print_mandatory_args_msg;
   const MU_OPT *opt, *subopt;
+  int first;
 
   /* The amount we should indent beyond the indentation of the first
      line for following lines. */
@@ -1692,20 +1721,20 @@ static int format_help_plain(const char *prog_name, const char *usage,
     }
   }
 
-  if (usage) {
-    if (!*usage)
-      /* I guess the user really wants no usage message? */
-      usage = NULL;
-  }
-  else if (!OPT_END(options))
-    usage = "[OPTION]...";
-
   assert(prog_name);
 
-  if (format(data, 0, 0, &cur_col, 0, 0, "Usage: %s", prog_name) ||
-      (usage && format(data, 0, 0, &cur_col, 0, 0, " %s", usage)) ||
-      (desc && format(data, goal, width, &cur_col, 0, 0, "\n%s", desc)) ||
-      format(data, goal, width, &cur_col, 0, 0, "\n%s",
+  /* Format the usage(s). */
+  assert(*usage);
+  for (first = 1; *usage; usage++, first = 0) {
+    if (format(data, 0, 0, &cur_col, 0, 0, "%s %s%s%s\n",
+	       first ? "Usage:" : "  or: ",
+	       prog_name, **usage ? " " : "", *usage)) {
+      return 1;
+    }
+  }
+
+  if ((desc && format(data, goal, width, &cur_col, 0, 0, "%s\n", desc)) ||
+      format(data, goal, width, &cur_col, 0, 0, "%s",
 	     OPT_END(options) ? "" : "\n"))
     return 1;
 
@@ -1854,7 +1883,7 @@ static int format_help_plain(const char *prog_name, const char *usage,
  * format. Returns zero on success or nonzero on error, in which case
  * `errno' will be set to indicate the error.
  */
-static int format_help_man(const char *prog_name, const char *usage,
+static int format_help_man(const char *prog_name, char **usage,
 			   const char *short_desc, const char *desc,
 			   const char *notes, const char *section,
 			   const char *sect_name, const char *pkg_str,
@@ -1889,9 +1918,6 @@ static int format_help_man(const char *prog_name, const char *usage,
        it. */
     "Kernel Routines"		/* 9 */
   };
-
-  if (!usage)
-    usage = OPT_END(options) ? "" : "[OPTION]...";
 
   if (!sect_name) {
     int sect_index;
@@ -2017,23 +2043,29 @@ static int format_help_man(const char *prog_name, const char *usage,
     return 1;
   }
 
-  tmp = format_man_str(usage);
-  if (!tmp) {
+  /* Print the synopsis section header. */
+  if (format(data, 0, 0, &cur_col, 0, 0, ".SH SYNOPSIS\n")) {
     free(name);
     return 1;
   }
 
-  /* Print the synopsis. */
-  ret =
-    format(data, 0, 0, &cur_col, 0, 0,
-	   ".SH SYNOPSIS\n.B %s\n", name) ||
-    format(data, MAN_PARAGRAPH_WIDTH, 0, &cur_col, 0, 0,
-	   "%s%s", tmp, tmp ? "\n" : "");
+  /* Format the possible usages. */
+  assert(*usage);
+  for (; *usage; usage++) {
+    tmp = format_man_str(*usage);
+    ret = !tmp ||
+      format(data, MAN_PARAGRAPH_WIDTH, 0, &cur_col, 0, 0,
+	     ".B %s%s%s\n%s", name, *tmp ? "\n" : "", tmp,
+	     usage[1] ? ".br\n" : "");
+    free(tmp);
+    if (ret)
+      break;
+  }
   free(name);
-  free(tmp);
   if (ret)
     return 1;
 
+  /* Print the description section header. */
   if (format(data, 0, 0, &cur_col, 0, 0, ".SH DESCRIPTION\n"))
     return 1;
 
@@ -2118,6 +2150,101 @@ static int format_help_man(const char *prog_name, const char *usage,
   }
 
   return 0;
+}
+
+/*
+ * Convert a newline separated list of strings to an allocated
+ * NULL-terminated list of strings. Returns the allocated list of
+ * strings on success or NULL on error, in which case `errno' will be
+ * set to indicate the error. The strings in the returned list are
+ * dynamically allocated, as well as the list itself.
+ */
+static char **create_usage_list(const char *str) {
+  struct string_list *first, *last;
+  size_t size;
+  char **out, **pos;
+
+  if (!str) {
+    /* Default to "[OPTION]...". */
+    out = malloc(sizeof(*out) * 2);
+    if (!out)
+      return NULL;
+    out[0] = strdup("[OPTION]...");
+    if (!out[0]) {
+      free(out);
+      return NULL;
+    }
+    out[1] = NULL;
+
+    return out;
+  }
+
+  first = last = malloc(sizeof(*first));
+  if (!first)
+    return NULL;
+
+  /* Create a list of strings. */
+  size = 0;
+  while (1) {
+    const char *newline;
+    size_t str_size;
+
+    newline = strchrnul(str, '\n');
+    str_size = newline - str;
+
+    /* +1 for the terminating null byte. */
+    last->str = malloc(str_size + 1);
+    if (!last->str) {
+      free_string_list(first, last);
+      return NULL;
+    }
+    memcpy(last->str, str, str_size);
+    last->str[str_size] = '\0';
+
+    last->next = malloc(sizeof(*(last->next)));
+    if (!last->next) {
+      free(last->str);
+      free_string_list(first, last);
+      return NULL;
+    }
+    last = last->next;
+    size++;
+    str = newline;
+    if (*str)
+      str++;
+    else
+      break;
+  }
+
+  /* Now copy the list to `out' (+1 for the terminating NULL). */
+  out = malloc(sizeof(*out) * (size + 1));
+  if (!out) {
+    free_string_list(first, last);
+    return NULL;
+  }
+  for (pos = out; size; size--, pos++) {
+    struct string_list *old = first;
+    *pos = first->str;
+    first = first->next;
+    assert(first != last || size == 1);
+    free(old);
+  }
+  assert(first == last);
+  free(last);
+  *pos = NULL;
+
+  return out;
+}
+
+/*
+ * Free a NULL-terminated list of strings.
+ */
+static void free_usage_list(char **strings) {
+  if (!strings)
+    return;
+  for (char **str = strings; *str; str++)
+    free(*str);
+  free(strings);
 }
 
 /*
@@ -2365,11 +2492,11 @@ static char *format_man_str(const char *str) {
 /*
  * Format a string for man(7) output. Returns the result in `out', not
  * writing more that `out_max', including the terminating null byte
- * (unless `out_max' is 0 and `out' is NULL, in which case no limit
- * will be enforced). If `out' is NULL, don't write anything. Returns
- * the size of `out' (or what the size would be), including the
- * terminating null byte on success or zero on error, in which case
- * `errno' will be set to indicate the error.
+ * (unless `out' is NULL, in which case no limit will be enforced). If
+ * `out' is NULL, don't write anything. Returns the size of `out' (or
+ * what the size would be), including the terminating null byte on
+ * success or zero on error, in which case `errno' will be set to
+ * indicate the error.
  *
  * Note: Currently, this is pretty hacky, and there's no real way to
  * fix that. Actually, maybe we should implement a very simple markup
@@ -2379,9 +2506,6 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
 				      const char *str) {
   size_t index, end;
   int first;
-
-  if (out)
-    assert(out_max);
 
   index = end = 0;
   for (first = 1; *str && (!out || index < out_max); first = 0) {
@@ -2484,9 +2608,9 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
     assert(index <= out_max);
 
   /* Terminate the output string. */
-  if (index == out_max)
+  if (index && index == out_max)
     index--;
-  if (out)
+  if (out && out_max)
     out[index] = '\0';
   index++;
 
@@ -2591,8 +2715,10 @@ static int format_help_str_callback(void *data, unsigned short goal,
 
   list->next = malloc(sizeof(*(list->next)));
   list = list->next;
-  if (!list)
+  if (!list) {
+    free(list->str);
     return 1;
+  }
 
   *list_ptr = list;
   return 0;
