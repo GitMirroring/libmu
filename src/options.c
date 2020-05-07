@@ -1098,16 +1098,27 @@ static int check_env_var(const char *prog_name, const MU_OPT *opt,
     int ret;
 
     arg = env_var + eq_ind + 1;
-    if (*arg)
+    if (*arg) {
       /* Make a copy because if there are suboptions, we don't want to
-	 actually modify the environment. */
-      arg_copy = mu_xstrdup(arg);
+	 actually modify the environment. However, we don't want to
+	 make a copy if the argument is not suboptions, because then
+	 when we free the copy, '*(opt->argstr)' will be rendered
+	 invalid. */
+      if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT)
+	arg_copy = mu_xstrdup(arg);
+      else {
+	/* Since we know that 'opt->arg_type' is not MU_OPT_SUBOPT
+	   (and thus handle_option() won't modify `arg_copy'), we can
+	   perform this cast safely. */
+	arg_copy = (char *)arg;
+      }
+    }
     else
       arg_copy = NULL;
 
     ret = handle_option(prog_name, OPT_TYPE_ENV, opt, arg_copy);
 
-    if (arg_copy)
+    if (arg_copy && arg_copy != arg)
       free(arg_copy);
 
     return MU_OPT_ERR(ret) ? ret : 1;
