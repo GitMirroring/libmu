@@ -1159,12 +1159,12 @@ be treated as a single long option, @option{abc}.
 
 @cindex option precedence
 @cindex precedence, of options
-Note that when this flag is @emph{not} set, short options take
-precedence over long options. So, if there is a short option,
-@option{o}, which takes an argument (either optional or required), and
-another long option, @option{option} (it doesn't matter whether it takes
-an argument or not), then the string @option{-option} is a short option,
-@option{o} with an argument @samp{ption}.
+Note that when this flag is @emph{not} set, short options with optional
+arguments take precedence over long options. So, if there is a short
+option, @option{o}, which takes an optional argument, and another long
+option, @option{option} (it doesn't matter whether it takes an argument
+or not), then the string @option{-option} is a short option, @option{o}
+with an argument @samp{ption}.
 
 While this may seem counter-intuitive at first, the reason for this
 seemingly strange behavior becomes apparent when you consider a short
@@ -1186,6 +1186,20 @@ argument, because optional arguments to short options are required to be
 specified as part of the option itself (@pxref{Option Arguments}). Note
 that you can still write the @option{option} long option as
 @option{--option}, which is unambiguous, so there is no issue.
+
+Since this behavior can be confusing and counter-intuitive, long options
+take precedence when the short option that would match takes a required
+argument, and the long option matches exactly. Going back to the above
+example, if the @option{o} short option instead took a required
+argument, @samp{-option} would be the long option @option{option},
+rather than the short option @option{o}, with an argument
+@samp{ption}. Note, however, that @samp{-opt} would be the @option{o}
+short option with an argument @samp{pt}. Also note that if the
+@option{option} long option did not exist, @samp{-option} @emph{would}
+be the short option @option{o} with an argument @samp{ption}. If you
+want to avoid ambiguity, you should always pass required arguments to
+short options in the next argument, and precede long options with two
+dashes like so: @samp{-o @var{arg} --option}.
 @end defvr
 
 @defvr Constant MU_OPT_CONTINUE

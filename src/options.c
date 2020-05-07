@@ -140,18 +140,18 @@ static void switch_args(char **, int, int);
 static size_t get_opts_len(const MU_OPT *);
 static void init_opts(const char *, const MU_OPT *, int);
 static int parse_opt(const char *, char *, char *, const MU_OPT *, int);
-static int parse_short_opt(const char *, char *,
-			   char *, const MU_OPT *, int);
+static int parse_short_opt(const char *, char *, char *,
+			   const MU_OPT *, int, int);
 static int parse_long_opt(const char *, const char *,
-			  char *, const MU_OPT *, int);
+			  char *, const MU_OPT *, int, int);
 static int parse_env_var(const char *, const char *,
 			 const MU_OPT *, int);
 static int check_env_var(const char *, const MU_OPT *,
 			 const char *, size_t);
 static int handle_option(const char *, enum opt_type,
 			 const MU_OPT *, char *, ...);
-static unsigned find_unambiguously(unsigned **, const MU_OPT *,
-				   const char *, int);
+static unsigned find_unambiguously(unsigned **, int *,
+				   const MU_OPT *, const char *, int);
 static int index_sort(const void *, const void *);
 static const char *get_arg_help(const MU_OPT *) __attribute__((pure));
 static const char *get_arg_separator(const MU_OPT *, enum opt_type)
@@ -380,7 +380,7 @@ int mu_parse_subopts(const char *prog_name,
     }
 
     /* Search for the suboption. */
-    n_matches = find_unambiguously(&matches, subopts, str, 1);
+    n_matches = find_unambiguously(&matches, NULL, subopts, str, 1);
     if (n_matches != 1) {
       if (n_matches) {
 	fprintf(stderr,
@@ -888,10 +888,21 @@ static int parse_opt(const char *prog_name, char *optstr,
   int ret;
 
   /* Try to parse it as a short option. */
-  ret = parse_short_opt(prog_name, optstr, argument, options, flags);
-  if (ret == 2)
+  ret = parse_short_opt(prog_name, optstr, argument, options,
+			!(flags & MU_OPT_BUNDLE), flags);
+
+  if (ret == 4) {
+    /* Long options should take precedence, but we should still parse
+       it as a short option if no long option was found. */
+    ret = parse_long_opt(prog_name, optstr, argument, options, 1, flags);
+    if (ret == 2)
+      ret = parse_short_opt(prog_name, optstr, argument,
+			    options, 0, flags);
+  }
+  else if (ret == 2) {
     /* Didn't work? Try to parse it as a long option. */
-    ret = parse_long_opt(prog_name, optstr, argument, options, flags);
+    ret = parse_long_opt(prog_name, optstr, argument, options, 0, flags);
+  }
 
   if (ret == 3) {
     /* 3 means that MU_OPT_ALLOW_INVALID was passed in flags, so we
@@ -908,13 +919,19 @@ static int parse_opt(const char *prog_name, char *optstr,
  * used, 1 on success if `argument' was used, 2 if it's not a short
  * option, 3 if it's an invalid option and MU_OPT_ALLOW_INVALID was
  * passed in `flags', and an error code if a fatal error occured (in
- * which case an error message will be printed to
- * `stderr'). `argument' and `optstr' must be writable because we
- * might pass them to mu_parse_subopts().
+ * which case an error message will be printed to `stderr').
+ * `argument' and `optstr' must be writable because we might pass them
+ * to mu_parse_subopts().
+ *
+ * If `check_req' is nonzero, then parse_short_opt() will return 4 if
+ * it matched a short option with a required argument, but it will not
+ * call handle_option(). This is used by parse_opt() to determine
+ * whether short or long options should take precedence when
+ * MU_OPT_BUNDLE is not passed in `flags'.
  */
 static int parse_short_opt(const char *prog_name, char *optstr,
 			   char *argument, const MU_OPT *options,
-			   int flags) {
+			   int check_req, int flags) {
   int used_arg = 0;
 
   if (*(optstr++) != '-' || *optstr == '-' || !*optstr)
@@ -932,15 +949,20 @@ static int parse_short_opt(const char *prog_name, char *optstr,
     }
 
     if (OPT_END(opt)) {
-      if (flags & MU_OPT_BUNDLE) {
-	if (flags & MU_OPT_ALLOW_INVALID)
-	  return 3;
-	fprintf(stderr, "%s: '-%c': invalid option\n", prog_name, c);
-	return MU_OPT_ERR_PARSE;
-      }
-      else
+      if (!(flags & MU_OPT_BUNDLE))
 	return 2;		/* It could still be a long option. */
+
+      if (flags & MU_OPT_ALLOW_INVALID)
+	return 3;
+      fprintf(stderr, "%s: '-%c': invalid option\n", prog_name, c);
+      return MU_OPT_ERR_PARSE;
     }
+
+    /* This is so that parse_short_opt() knows that long options
+       should take precedence. But single-character options should
+       always be treated as short options. */
+    if (check_req && opt->has_arg == MU_OPT_REQUIRED && optstr[1])
+      return 4;
 
     /* Get the argument if there is one. */
     if (optstr[1]) {
@@ -972,17 +994,19 @@ static int parse_short_opt(const char *prog_name, char *optstr,
  * passed in `flags', and an error code if a fatal error occured (in
  * which case an error message will be printed to
  * `stderr'). `argument' must be writable because we might pass it to
- * mu_parse_subopts().
+ * mu_parse_subopts(). `could_be_short' should be nonzero if the
+ * option might actually be a short option.
  */
 static int parse_long_opt(const char *prog_name, const char *optstr,
 			  char *argument, const MU_OPT *options,
-			  int flags) {
+			  int could_be_short, int flags) {
   int used_arg = 0, ret;
   unsigned *matches, n_matches;
   const MU_OPT *opt;
   char *argstr;	/* Must be writable because we might pass it to
 		   mu_parse_subopts(). */
   const char *dash;
+  int exact_match;
 
   if (*(optstr++) != '-')
     return 2;
@@ -992,6 +1016,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   if (*optstr == '-') {
     optstr++;
     dash = "--";
+    could_be_short = 0;
   }
   else if (flags & MU_OPT_BUNDLE)
     return 2;
@@ -1005,12 +1030,19 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   if (*optstr == ARG_SEPARATOR) {
     /* Don't check if MU_OPT_ALLOW_INVALID is in `flags', because
        ARG_SEPARATOR should *never* appear in a long option. */
-    fprintf(stderr, "%s: '%s%s': invalid option\n", prog_name, dash, optstr);
+    fprintf(stderr, "%s: '%s%s': invalid option\n",
+	    prog_name, dash, optstr);
     return MU_OPT_ERR_PARSE;
   }
 
   /* Search for the option. */
-  n_matches = find_unambiguously(&matches, options, optstr, 0);
+  n_matches =
+    find_unambiguously(&matches, &exact_match, options, optstr, 0);
+  if (could_be_short && !exact_match) {
+    /* It didn't match exactly, so treat it as a short option. */
+    free(matches);
+    return 2;
+  }
   if (n_matches != 1) {
     if (flags & MU_OPT_ALLOW_INVALID) {
       free(matches);
@@ -1437,9 +1469,12 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
  * the options in `haystack' are suboptions, or 0 if they
  * aren't. Returns the number of options that were found in
  * `haystack'. `matches' will be allocated and will be a list of
- * indices in `haystack' that point to the found options.
+ * indices in `haystack' that point to the found options. If
+ * `exact_match' is not NULL, '*exact_match' will be set to nonzero if
+ * `needle' matched exactly (not just unambiguously), or 0 if it
+ * didn't.
  */
-static unsigned find_unambiguously(unsigned **matches,
+static unsigned find_unambiguously(unsigned **matches, int *exact_match,
 				   const MU_OPT *haystack,
 				   const char *needle, int subopts) {
   unsigned n_haystack, n_matches, index;
@@ -1470,6 +1505,8 @@ static unsigned find_unambiguously(unsigned **matches,
   needle_size = strchrnul(needle, ARG_SEPARATOR) - needle;
 
   /* Search for the needle. */
+  if (exact_match)
+    *exact_match = 0;
   for (size_t i = 0; i < needle_size; i++) {
     /* Remove all non-matching items. */
     for (unsigned j = 0; j < n_matches;) {
@@ -1484,6 +1521,8 @@ static unsigned find_unambiguously(unsigned **matches,
 	   (e.g. "foo" matches "foo" unambiguously out of "foo" and
 	   "foo-bar"). */
 	**matches = (*matches)[j];
+	if (exact_match)
+	  *exact_match = 1;
 	return 1;
       }
       else
