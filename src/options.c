@@ -411,6 +411,8 @@ int mu_parse_subopts(const char *prog_name,
       argstr++;
 
     ret = handle_option(prog_name, OPT_TYPE_SUBOPT, subopt, argstr);
+    if (ret)
+      break;
   }
 
   if (ret) {
@@ -1116,7 +1118,7 @@ static int parse_env_var(const char *prog_name, const char *env_var,
 
 /*
  * Check if `opt' matches the environment variable `env', and call
- * handle_option if it does. `eq_ind' is the index of the argument
+ * handle_option() if it does. `eq_ind' is the index of the argument
  * separator ('=') in `env_var', so we don't have to search for it
  * every time we're called. Returs zero if it doesn't match, one if it
  * does match, or an error code if an error occured.
