@@ -1,0 +1,2 @@
+This directory contains programs used by the test suite. They are
+automatically compiled by 'make check'.

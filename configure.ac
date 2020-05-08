@@ -26,6 +26,7 @@ AC_CONFIG_MACRO_DIRS([m4])
 AC_CONFIG_SRCDIR([src/compat.c])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_FILES([Makefile src/Makefile lib/Makefile
+		 tests/Makefile tests/programs/Makefile
 		 doc/Makefile doc/examples/Makefile])
 AC_CONFIG_FILES([doc/examples/run-example.sh],
 		[chmod +x doc/examples/run-example.sh])
@@ -78,6 +79,20 @@ LT_INIT
 
 # Create rules to generate ChangeLog from git history.
 AX_GENERATE_CHANGELOG
+
+# Create Autotest rules.
+dnl Unfortunately, AX_GNU_AUTOTEST does not support the 'TEST-PATH'
+dnl parameter of AC_CONFIG_TESTDIR, so we have to use this little hack
+dnl to get around that.
+dnl
+dnl Note: we have to define TMP_AC_CONFIG_TESTDIR to avoid infinite
+dnl recursion in the new (push)definition of AC_CONFIG_TESTDIR.
+m4_define([TMP_AC_CONFIG_TESTDIR], m4_defn([AC_CONFIG_TESTDIR]))
+m4_pushdef([AC_CONFIG_TESTDIR],
+ [TMP_AC_CONFIG_TESTDIR([$1], [m4_default([$2], [$1/programs])])])
+AX_GNU_AUTOTEST([tests])
+m4_popdef([AC_CONFIG_TESTDIR])
+m4_undefine([TMP_AC_CONFIG_TESTDIR])
 
 # Debugging support (to actually debug Mu, not the program using it)
 AC_ARG_ENABLE([debug],

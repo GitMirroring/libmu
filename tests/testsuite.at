@@ -1,0 +1,401 @@
+######################################################################
+# Mu (Miscellaneous Utilities) is a general convenience library.     #
+# Copyright (C) 2020  Asher Gordon <AsDaGo@posteo.net>               #
+#                                                                    #
+# This file is part of Mu.                                           #
+#                                                                    #
+# Mu is free software: you can redistribute it and/or modify it      #
+# under the terms of the GNU General Public License as published by  #
+# the Free Software Foundation, either version 3 of the License, or  #
+# (at your option) any later version.                                #
+#                                                                    #
+# Mu is distributed in the hope that it will be useful, but WITHOUT  #
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY #
+# or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public   #
+# License for more details.                                          #
+#                                                                    #
+# You should have received a copy of the GNU General Public License  #
+# along with Mu.  If not, see <https://www.gnu.org/licenses/>.       #
+######################################################################
+
+# testsuite.at -- the main test suite
+
+## --------------------- ##
+## General helper macros ##
+## --------------------- ##
+
+# PROG_NAMES([PROG]...)
+# ---------------------
+# Set the $PROG_name variable to the name of the program for each
+# PROG.
+m4_define([PROG_NAMES],
+ [m4_foreach([PROG], [$@],
+   [PROG[]_name=`PROG --name`
+    status=$?
+    AT_FAIL_IF([test $status -ne 0])])])
+
+## ---------------------------------- ##
+## Macros for testing option parsing. ##
+## ---------------------------------- ##
+
+# CHECK_OPTIONS([STATUS = 0], [STDOUT], [STDERR], [ARGS], [OPTION]...)
+# --------------------------------------------------------------------
+# For each OPTION, pass that to 'options' and check the exit status
+# against STATUS, the standard output against STDOUT, and the standard
+# error against STDERR. ARGS are extra arguments to pass to
+# 'options'. If OPTION does not start with a '-', it will be passed as
+# an environment variable instead.
+m4_define([CHECK_OPTIONS],
+ [# We have to use 'expout' and 'experr' so that variable names and
+  # other stuff are expanded. Do this outside the loop for efficiency
+  # if the string 'OPT' does not appear in $[2]/$[3].
+  m4_if(m4_index([$2], [OPT]), [-1],
+   [AS_ECHO_N(["$2"]) > expout])
+  m4_if(m4_index([$3], [OPT]), [-1],
+   [AS_ECHO_N(["$3"]) > experr])
+  m4_foreach([OPT], [m4_shiftn(4, $@)],
+   [# Do this inside the loop if $[2]/$[3] reference OPT, because then
+    # the string will be different each iteration.
+    m4_if(m4_index([$2], [OPT]), [-1], [],
+     [AS_ECHO_N(["$2"]) > expout])
+    m4_if(m4_index([$3], [OPT]), [-1], [],
+     [AS_ECHO_N(["$3"]) > experr])
+    m4_if(m4_index(m4_expand(OPT), [-]), [0],
+     [AT_CHECK([options $4 OPT], [$1], [expout], [experr])],
+     [m4_if(m4_index(m4_expand(OPT), [=]), [-1],
+       [AT_CHECK([OPT= options $4], [$1], [expout], [experr])],
+       [AT_CHECK([OPT options $4], [$1], [expout], [experr])])
+   ])])])
+
+# CHECK_OPTS_ARG([STATUS = 0], [STDOUT], [STDERR], [ARGS],
+#		 REQ, ARG, [OPT]...)
+# --------------------------------------------------------
+# Check each OPT with ARG as its argument as if OPT requires an
+# argument if REQ is 'req', otherwise, if REQ is 'opt', as if OPT
+# optionally takes an argument. REQ must be either 'req' or
+# 'opt'. STDOUT and STDERR may use the macro OPT_ARG to reference
+# ARG. ARGS are extra arguments to pass to CHECK_OPTIONS.
+m4_define([CHECK_OPTS_ARG],
+ [m4_define([OPT_ARG], [$6])
+  m4_foreach([OPTION], [m4_shiftn(6, $@)],
+   [m4_if([$5], [req],
+     [m4_if(m4_index(OPTION, [-]), [0],
+       [CHECK_OPTIONS([$1], [$2], [$3], [$4], [OPTION '$6'])],
+       [CHECK_OPTIONS([$1], [$2], [$3], [$4], [OPTION='$6'])])],
+     [m4_if([$5], [opt], [], [m4_fatal(['$5' is not 'req' or 'opt'])])
+      m4_if(m4_bregexp(OPTION, [^-[^-]]), [0],
+       [CHECK_OPTIONS([$1], [$2], [$3], [$4], [OPTION'$6'])],
+       [CHECK_OPTIONS([$1], [$2], [$3], [$4], [OPTION='$6'])])])])])
+
+# CHECK_INT_OPT([STATUS = 0], [STDOUT], [STDERR], [NUM]...)
+# ---------------------------------------------------------
+# For each NUM, check NUM passed to the integer options. STDOUT and
+# STDERR may use the macro OPT_ARG to reference NUM.
+m4_define([CHECK_INT_OPT],
+ [m4_foreach([ARG], [m4_shift3($@)],
+   [CHECK_OPTS_ARG([$1], [$2], [$3], [], [req], [ARG],
+		   [-i], [--integer], [INTEGER])])])
+
+# CHECK_FLOAT_OPT([STATUS = 0], [STDOUT], [STDERR], [NUM]...)
+# -----------------------------------------------------------
+# For each NUM, check NUM passed to the floating-point options. STDOUT
+# and STDERR may use the macro OPT_ARG to reference NUM.
+m4_define([CHECK_FLOAT_OPT],
+ [m4_foreach([ARG], [m4_shift3($@)],
+   [CHECK_OPTS_ARG([$1], [$2], [$3], [], [req], [ARG],
+		   [-n], [--float], [FLOAT])])])
+
+# CHECK_BOOL_OPT([STATUS = 0], [STDOUT], [STDERR], [BOOL]...)
+# -----------------------------------------------------------
+# For each BOOL, check BOOL passed to the boolean options. STDOUT and
+# STDERR may use the macro OPT_ARG to reference BOOL.
+m4_define([CHECK_BOOL_OPT],
+ [m4_foreach([ARG], [m4_shift3($@)],
+   [CHECK_OPTS_ARG([$1], [$2], [$3], [], [req], [ARG],
+		   [-b], [--boolean], [BOOLEAN])])])
+
+# CHECK_FILE_OPT([STATUS = 0], [STDOUT], [STDERR], [FILE]...)
+# -----------------------------------------------------------
+# For each FILE, check FILE passed to the file options. STDOUT and
+# STDERR may use the macro OPT_ARG to reference FILE.
+m4_define([CHECK_FILE_OPT],
+ [m4_foreach([ARG], [m4_shift3($@)],
+   [CHECK_OPTS_ARG([$1], [$2], [$3], [], [req], [ARG],
+		   [-f], [--file], [FILE])])])
+
+# CHECK_DIR_OPT([STATUS = 0], [STDOUT], [STDERR], [DIR]...)
+# ---------------------------------------------------------
+# For each DIR, check DIR passed to the directory options. STDOUT and
+# STDERR may use the macro OPT_ARG to reference DIR.
+m4_define([CHECK_DIR_OPT],
+ [m4_foreach([ARG], [m4_shift3($@)],
+   [CHECK_OPTS_ARG([$1], [$2], [$3], [], [req], [ARG],
+		   [-d], [--directory], [DIRECTORY])])])
+
+# CHECK_SUBOPTS_OPT([STATUS = 0], [STDOUT], [STDERR], [SUBOPT]...)
+# ----------------------------------------------------------------
+# For each SUBOPT, check SUBOPT passed to the suboption
+# options. STDOUT and STDERR may use the macro OPT_ARG to reference
+# SUBOPT.
+m4_define([CHECK_SUBOPTS_OPT],
+ [m4_foreach([ARG], [m4_shift3($@)],
+   [CHECK_OPTS_ARG([$1], [$2], [$3], [], [opt], [ARG],
+		   [-s], [--subopts], [SUBOPTS])])])
+
+AT_INIT
+AT_COLOR_TESTS
+
+## ----- ##
+## Tests ##
+## ----- ##
+
+AT_BANNER([Option Parsing])
+AT_TESTED([options])
+
+AT_SETUP([Option Syntax])
+PROG_NAMES([options])
+
+# Check option bundling. -w and -x take no arguments, and should be
+# able to be bundled no matter what. -y and -z take optional and
+# required arguments respectively, and should only be able to be
+# bundled at the end.
+
+CHECK_OPTIONS([0],
+[Found option: 'w'
+Found option: 'x'
+], [], [BUNDLE], [-wx], [-w -x])
+
+CHECK_OPTIONS([0],
+[Found option: 'w'
+Found option: 'x'
+Found option: 'y', without an argument.
+], [], [BUNDLE], [-wxy], [-w -xy], [-wx -y], [-w -x -y])
+
+CHECK_OPTIONS([0],
+[Found option: 'w'
+Found option: 'x'
+Found option: 'z', with an argument: 'foo'.
+], [], [BUNDLE], [-wxzfoo], [-w -xz foo], [-wx -z foo], [-w -x -zfoo])
+
+CHECK_OPTIONS([0],
+[Found option: 'w'
+Found option: 'x'
+Found option: 'y', with an argument: 'z'.
+], [], [BUNDLE], [-wxyz], [-wx -yz], [-w -x -yz], [-w -xyz])
+
+# Check option abbreviation. Abbreviation should be allowed as long as
+# it is unambiguous.
+
+CHECK_OPTIONS([10], [],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --foobarbaz
+  --foobazbar
+  --foobarbazqux
+], [], [--foo], [--fo], [--fooba])
+
+CHECK_OPTIONS([10], [],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --foobarbaz
+  --foobarbazqux
+], [], [--foobar], [--foobarba])
+
+CHECK_OPTIONS([0],
+[Found option: 'm4_substr(OPT, 2)', without an argument.
+], [], [], [--foobarbaz], [--foobarbazqux])
+
+# Check option arguments. Options with optional argument must take
+# there argument as part of the option itself, whereas options with
+# required arguments can take there argument as part of the option
+# itself, or as the next argument on the command line.
+
+CHECK_OPTIONS([0],
+[Found option: 'm4_substr(OPT, 1, 1)', with an argument: 'm4_substr(OPT, 2)'.
+], [], [BUNDLE], [-zwxy], [-zfoo], [-yfoo])
+
+CHECK_OPTIONS([0],
+[Found option: 'm4_substr(OPT, 1, 1)', without an argument.
+1 remaining argument: {'m4_substr(OPT, 3)'}
+], [], [], [-y foo])
+
+CHECK_OPTIONS([0],
+[Found option: 'm4_substr(OPT, 2, m4_eval(m4_index(OPT, [ ]) - 2))', without an argument.
+1 remaining argument: {'m4_substr(OPT, m4_incr(m4_index(OPT, [ ])))'}
+], [], [], [--foobarbaz foo])
+
+CHECK_OPTIONS([0],
+[Found option: 'm4_substr(OPT, 2, m4_eval(m4_bregexp(OPT, [[ =]]) - 2))', with an argument: 'm4_substr(OPT, m4_incr(m4_bregexp(OPT, [[ =]])))'.
+], [], [], [--foobarbaz=foo], [--foobazbar=bar], [--foobazbar qux])
+
+# Check long options starting with a single '-'. Short options with
+# optional arguments should take precedence over long options, but
+# short options with required arguments should not. For an
+# explanation, see the MU_OPT_BUNDLE flag in (Mu) Option Parsing
+# Flags.
+
+CHECK_OPTIONS([0],
+[Found option: 'm4_substr(OPT, 1)', without an argument.
+], [], [], [-vroom], [-foobarbaz])
+
+CHECK_OPTIONS([10], [],
+[$options_name: 'tring': invalid suboption
+], [], [-string foo])
+
+# Check suboptions.
+
+CHECK_SUBOPTS_OPT([0],
+[Found a suboption which doesn't take an argument.
+Found a suboption which takes an optional argument, but it did not have an argument.
+Found a suboption which takes a required argument, and the argument is 'foo'.
+Found the --subopt option, and it had an argument.
+], [], [n,o,r=foo], [non,opt,req=foo], [none,optional,required=foo])
+
+CHECK_SUBOPTS_OPT([0],
+[Found a suboption which doesn't take an argument.
+Found a suboption which takes an optional argument, and the argument is 'foo'.
+Found a suboption which takes a required argument, and the argument is 'bar'.
+Found the --subopt option, and it had an argument.
+], [], [n,o=foo,r=bar], [non,opt=foo,req=bar],
+       [none,optional=foo,required=bar])
+
+CHECK_SUBOPTS_OPT([10],
+[Found a suboption which doesn't take an argument.
+Found a suboption which takes an optional argument, but it did not have an argument.
+],
+[$options_name: 'required': suboption requires argument
+], [n,o,r], [non,opt,req], [none,optional,required])
+
+CHECK_SUBOPTS_OPT([10], [],
+[$options_name: 'none': suboption does not take argument
+], [n=foo,o,r], [non=foo,opt,req], [none=foo,optional,required])
+
+# Make sure option parsing fails if a callback fails.
+
+CHECK_OPTIONS([10], [],
+[$options_name: an error occurred
+], [], [-e], [--error], [ERROR])
+
+AT_CLEANUP
+
+AT_SETUP([Integer Arguments])
+PROG_NAMES([options])
+
+CHECK_INT_OPT([0],
+[Found an integer argument: OPT_ARG
+], [], [5], [-5], [0])
+
+CHECK_INT_OPT([0],
+[Found an integer argument: m4_substr(OPT_ARG, 1)
+], [], [-0], [+0], [+5])
+
+CHECK_INT_OPT([0],
+[Found an integer argument: 10
+], [], [0xA], [0XA], [0xa], [0Xa], [012])
+
+CHECK_INT_OPT([0],
+[Found an integer argument: -10
+], [], [-0xA], [-0XA], [-0xa], [-0Xa], [-012])
+
+CHECK_INT_OPT([10], [],
+[$options_name: OPT_ARG: not an integer
+], [2.5], [0.0], [3foo])
+
+CHECK_INT_OPT([10], [],
+[$options_name: OPT_ARG: Numerical result out of range
+], [15], [+15], [-15])
+
+AT_CLEANUP
+
+AT_SETUP([Floating-point Arguments])
+PROG_NAMES([options])
+
+CHECK_FLOAT_OPT([0],
+[Found a floating-point number argument: OPT_ARG
+], [], [5], [-5], [0], [-2.5], [7.5])
+
+CHECK_FLOAT_OPT([10], [],
+[$options_name: OPT_ARG: not a floating-point number
+], [foo], [0abc], [3.0foo], [0xabcdefg])
+
+CHECK_FLOAT_OPT([10], [],
+[$options_name: OPT_ARG: Numerical result out of range
+], [15], [+15], [-15], [15.0], [-10.1], [0xF])
+
+AT_CLEANUP
+
+AT_SETUP([Boolean Arguments])
+PROG_NAMES([options])
+
+CHECK_BOOL_OPT([0],
+[Found a boolean argument: true
+], [], [1], [3], [y], [yes], [YeS], [t], [trU], [tRue],
+[0xfffffffffffffffffffffffffffffffff])
+
+CHECK_BOOL_OPT([0],
+[Found a boolean argument: false
+], [], [0], [n], [no], [nO], [NO], [f], [Fal], [falSE])
+
+CHECK_BOOL_OPT([10], [],
+[$options_name: OPT_ARG: not a yes or no value
+], [sure], [yeah], [nah], [no way])
+
+AT_CLEANUP
+
+AT_SETUP([File Arguments])
+PROG_NAMES([options])
+
+AT_DATA([test],
+[foo
+bar
+])
+
+CHECK_FILE_OPT([0],
+[file_callback: reading from OPT_ARG
+foo
+main: reading from OPT_ARG
+bar
+], [], [test])
+
+# Hopefully /nonexistent doesn't actually exist.
+CHECK_FILE_OPT([10], [],
+[$options_name: cannot open OPT_ARG: No such file or directory
+], [/nonexistent])
+
+# Make the file unreadable to test the behavior when we can't read a
+# file.
+chmod a-r test
+
+CHECK_FILE_OPT([10], [],
+[$options_name: cannot open OPT_ARG: Permission denied
+], [test])
+
+AT_CLEANUP
+
+AT_SETUP([Directory Arguments])
+PROG_NAMES([options])
+
+AS_MKDIR_P([dir/subdir/subdir])
+: > dir/file
+: > dir/subdir/file
+
+CHECK_DIR_OPT([0],
+[Reading 'OPT_ARG'...
+.
+..
+file
+subdir
+], [], [dir], [dir/subdir])
+
+# Hopefully /nonexistent doesn't actually exist.
+CHECK_DIR_OPT([10], [],
+[$options_name: cannot open directory OPT_ARG: No such file or directory
+], [/nonexistent])
+
+# Make the directory unreadable to test the behavior when we can't
+# read a directory.
+chmod a-r dir
+
+CHECK_DIR_OPT([10], [],
+[$options_name: cannot open directory OPT_ARG: Permission denied
+], [dir])
+
+AT_CLEANUP

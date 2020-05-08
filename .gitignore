@@ -48,9 +48,15 @@ Makefile.in
 /stamp-h1
 /doc/stamp-vti
 /doc/version.texi
+/tests/atconfig
+/tests/package.m4
+/tests/testsuite
+/tests/testsuite.log
+/tests/testsuite.dir/
 /src/.deps
 /lib/.deps
 /doc/examples/.deps
+/tests/programs/.deps
 
 # Libtool stuff
 /libtool
@@ -62,6 +68,8 @@ Makefile.in
 /lib/.libs
 /doc/examples/*.l[oa]
 /doc/examples/.libs
+/tests/programs/*.l[oa]
+/tests/programs/.libs
 
 # Built sources
 /doc/examples/run-example.sh.in
@@ -78,3 +86,5 @@ Makefile.in
 /doc/examples/subopts
 /doc/examples/environ
 /doc/examples/format
+/tests/programs/*.[oa]
+/tests/programs/options
