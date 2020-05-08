@@ -70,6 +70,33 @@ To quote the output of 'libtool --finish':
 See INSTALL for more information.
 
 
+Bootstrapping From Git
+======================
+
+If you downloaded a distribution tarball, the above commands should
+work to build and install the package. However, if you cloned the git
+repository, you can't simply run those commands since generated files
+required to build the package are not include in the git
+repository. Instead, you'll need to "bootstrap" the directory. To do
+so, you'll need Gnulib, Autoconf, and Automake (available from
+https://www.gnu.org/software/{gnulib,auto{conf,make}}). Then run
+'./bootstrap.sh' to bootstrap the directory. After you do that, you
+can follow the installation instructions above.
+
+You can also use the '-m' option to bootstrap, configure, and build in
+a single command. Simply run './bootstrap.sh -m'. You can also add
+options to 'make' after '-m' like so: "./bootstrap.sh -m'-j 3'" (note,
+however, that the options have to be in the same argument as '-m',
+i.e., you can't do "-m '-j 3'".
+
+You can even bootstrap, configure, build, and install with a single
+command: 'sudo ./bootstrap.sh -minstall'. However, this is not
+recommended, since it will build the package as root which can cause
+issues as well as being a security risk.
+
+Run './bootstrap --help' for more information.
+
+
 Documentation
 =============
 
