@@ -276,6 +276,33 @@ CHECK_OPTIONS([10], [],
 
 AT_CLEANUP
 
+AT_SETUP([Help Output])
+PROG_NAMES([options])
+
+# Don't check the help output exactly, because the format may
+# change. Let 'options' set the COLUMNS environment variable, because
+# 'options' may be a wrapper script run by 'bash', and 'bash' will
+# change COLUMNS.
+AT_CHECK([options COLUMNS=80 --help], [0], [stdout])
+AT_CHECK([head -n 1 stdout | grep '^Usage: ' || exit 99],
+	 [0], [ignore])
+AT_CHECK([grep '^Mandatory arguments to long options are mandatory for short options too\.$' stdout || exit 99],
+	 [0], [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([Man Page Output])
+PROG_NAMES([options])
+
+# Skip if we can't find the 'man' program.
+AT_CHECK([man --version || exit 77], [0], [ignore])
+
+# Make sure that man page output compiles properly.
+AT_CHECK([options --help=man | MANWIDTH=80 man -l -Tascii -],
+	 [0], [ignore])
+
+AT_CLEANUP
+
 AT_SETUP([Integer Arguments])
 PROG_NAMES([options])
 

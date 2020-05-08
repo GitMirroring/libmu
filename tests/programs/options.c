@@ -271,11 +271,12 @@ int main(int argc, char **argv) {
 
   test_create_help_option(options,
 			  "[PERMUTE|BUNDLE|ALLOW-INVALID]... "
-			  "[OPTIONS]...");
+			  "[ENV_VAR=VAL]... [OPTIONS]...");
 
-  /* Get the flags to use for parsing options. */
+  /* Get the flags to use for parsing options and also set any
+     environment variables passed on the command line. */
   while (argc > 1) {
-    const char *arg = argv[1];
+    char *arg = argv[1];
 
     if (!strcmp(arg, "PERMUTE"))
       flags |= MU_OPT_PERMUTE;
@@ -283,6 +284,11 @@ int main(int argc, char **argv) {
       flags |= MU_OPT_BUNDLE;
     else if (!strcmp(arg, "ALLOW-INVALID"))
       flags |= MU_OPT_ALLOW_INVALID;
+    else if (*arg != '-' && strchr(arg, '=')) {
+      if (putenv(arg))
+	mu_die(1, "%s: cannot set environment variable '%s': %s\n",
+	       argv[0], arg, strerror(errno));
+    }
     else
       break;
 
