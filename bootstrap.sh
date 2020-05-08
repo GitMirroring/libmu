@@ -209,7 +209,7 @@ for target in $available_targets; do
 done
 if [ "x$all_targets" = xyes ]; then
     if [ "x$do_configure" = xyes ]; then
-	if [ "$do_make" = xyes ]; then
+	if [ "x$do_make" = xyes ]; then
 	    banner "$package is now built and ready to install"
 	else
 	    banner "$package is now configured and ready to build"
