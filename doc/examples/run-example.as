@@ -32,6 +32,11 @@ AS_INIT
 : ${RM="rm -f"}
 : ${MV="mv -f"}
 
+# Act like 'grep -q' since not all greps support '-q'.
+fn_grep_q() {
+    $GREP "$@" > /dev/null 2>&1
+}
+
 # This command escapes Texinfo metacharacters.
 escape="$SED -e s,@,@@,g
 	     -e s,[{}],@&,g
@@ -63,7 +68,7 @@ for line in `cat $1`; do
     # Translate shell comments to Texinfo comments. Three pairs of
     # brackets for [[[:space:]]] because the outer pair quotes it for
     # M4.
-    AS_IF([AS_ECHO(["$line"]) | $GREP -q '^[[[:space:]]]*#'],
+    AS_IF([AS_ECHO(["$line"]) | fn_grep_q '^[[[:space:]]]*#'],
          [AS_ECHO(["$line"]) | $SED 's/^/@c /' >> $2
 	  continue])
 
@@ -86,7 +91,7 @@ for line in `cat $1`; do
     AS_IF([test $status -eq 127 ||					\
 	       { test $status -ne 0 &&					\
 		     AS_ECHO(["$err"]) |				\
-			 $GREP -q '^This script is just a wrapper for '; }],
+			 fn_grep_q '^This script is just a wrapper for '; }],
 	 [AS_ECHO(["$err"]) 1>&2
 	  AS_EXIT([$status])])
 
