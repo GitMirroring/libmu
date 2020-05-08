@@ -22,10 +22,24 @@ ACLOCAL_AMFLAGS = -I m4
 
 SUBDIRS = lib src doc tests
 
+EXTRA_DIST = m4/gnulib-cache.m4 bootstrap.sh
+
 # Generate ChangeLog from git history
 @GENERATE_CHANGELOG_RULES@
 CHANGELOG_GIT_FLAGS = --pretty=format:'%as  %an  <%ae>%n%n%B' \
 		      --stat=70 -M -C --no-color --no-decorate
 dist-hook: dist-ChangeLog
 
-EXTRA_DIST = m4/gnulib-cache.m4 bootstrap.sh
+# 'gitcheck' is like distcheck, except it runs 'distcheck' from a
+# directory freshly bootstrapped from git.
+gitcheck:
+	-rm -rf mu-git
+	$(GIT) clone . mu-git
+# Copy uncommitted changes as well.
+	for file in `$(GIT) ls-tree -r --name-only HEAD`; do	\
+	    test -d "$$file" || cp -f "$$file" "mu-git/$$file";	\
+	done
+	mu-git/bootstrap.sh -mdistcheck
+	mv -f mu-git/$(PACKAGE_TARNAME)-$(PACKAGE_VERSION).tar.* ./
+	rm -rf mu-git
+.PHONY: gitcheck

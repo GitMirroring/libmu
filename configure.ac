@@ -69,6 +69,9 @@ gl_EARLY
 AC_PROG_MKDIR_P
 AC_PROG_SED
 
+dnl Don't check for git because AX_GENERATE_CHANGELOG checks for it
+dnl anyway. TODO: Maybe we shouldn't depend on this?
+
 # These have to go after AC_USE_SYSTEM_EXTENSIONS
 
 # Check for `ar'
