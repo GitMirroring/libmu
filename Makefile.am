@@ -37,7 +37,7 @@ gitcheck:
 	$(GIT) clone . mu-git
 # Copy uncommitted changes as well.
 	for file in `$(GIT) ls-tree -r --name-only HEAD`; do	\
-	    test -d "$$file" || cp -f "$$file" "mu-git/$$file";	\
+	    cp -fP "$$file" "mu-git/$$file" || exit;		\
 	done
 	mu-git/bootstrap.sh -c
 	cd mu-git && $(MAKE) $(AM_MAKEFLAGS) distcheck
