@@ -39,7 +39,8 @@ gitcheck:
 	for file in `$(GIT) ls-tree -r --name-only HEAD`; do	\
 	    test -d "$$file" || cp -f "$$file" "mu-git/$$file";	\
 	done
-	mu-git/bootstrap.sh -mdistcheck
+	mu-git/bootstrap.sh -c
+	cd mu-git && $(MAKE) $(AM_MAKEFLAGS) distcheck
 	mv -f mu-git/$(PACKAGE_TARNAME)-$(PACKAGE_VERSION).tar.* ./
 	rm -rf mu-git
 .PHONY: gitcheck
