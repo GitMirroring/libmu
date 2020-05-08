@@ -179,7 +179,7 @@ AC_TYPE_SSIZE_T
 
 # Checks for library functions.
 AC_FUNC_FORK
-AC_CHECK_FUNCS([memset strchr strdup strerror \
+AC_CHECK_FUNCS([clock_gettime memset strchr strdup strerror \
 		strncasecmp strtod strtol vsnprintf], [],
 	       [AC_MSG_ERROR([required library function not found])])
 AC_CHECK_FUNCS([dup2 reallocarray strchrnul vasprintf])
