@@ -33,14 +33,15 @@ dist-hook: dist-ChangeLog
 # 'gitcheck' is like distcheck, except it runs 'distcheck' from a
 # directory freshly bootstrapped from git.
 gitcheck:
+	-chmod -R a+w mu-git
 	-rm -rf mu-git
 	$(GIT) clone . mu-git
 # Copy uncommitted changes as well.
 	for file in `$(GIT) ls-tree -r --name-only HEAD`; do	\
 	    cp -fP "$$file" "mu-git/$$file" || exit;		\
 	done
-	mu-git/bootstrap.sh -c
-	cd mu-git && $(MAKE) $(AM_MAKEFLAGS) distcheck
+	mu-git/bootstrap.sh --configure='$(AM_DISTCHECK_CONFIGURE_FLAGS) $(DISTCHECK_CONFIGURE_FLAGS) $(GITCHECK_CONFIGURE_FLAGS)'
+	cd mu-git && $(MAKE) $(AM_MAKEFLAGS) DISTCHECK_CONFIGURE_FLAGS='$(DISTCHECK_CONFIGURE_FLAGS)' distcheck
 	mv -f mu-git/$(PACKAGE_TARNAME)-$(PACKAGE_VERSION).tar.* ./
 	rm -rf mu-git
 .PHONY: gitcheck
