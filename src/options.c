@@ -186,8 +186,10 @@ static int format_opt_help_man(const MU_OPT *, enum opt_type,
 			       unsigned short *);
 static const char *get_opt_help(const char *, enum opt_type)
   __attribute__((pure));
-static char *format_man_str(const char *) __attribute__((malloc));
-static size_t format_man_str_no_alloc(char *, size_t, const char *);
+static char *format_man_str(const char *, int)
+  __attribute__((malloc));
+static size_t format_man_str_no_alloc(char *, size_t,
+				      const char *, int);
 static int write_out(char *, size_t *, size_t, const char *, ...)
   __attribute__((format(printf, 4, 5)));
 static int is_var_char(int);
@@ -2104,7 +2106,7 @@ static int format_help_man(const char *prog_name, char **usage,
   /* Format the possible usages. */
   assert(*usage);
   for (; *usage; usage++) {
-    tmp = format_man_str(*usage);
+    tmp = format_man_str(*usage, 0);
     ret = !tmp ||
       format(data, MAN_PARAGRAPH_WIDTH, 0, &cur_col, 0, 0,
 	     ".B %s%s%s\n%s", name, *tmp ? "\n" : "", tmp,
@@ -2122,7 +2124,7 @@ static int format_help_man(const char *prog_name, char **usage,
     return 1;
 
   if (desc) {
-    tmp = format_man_str(desc);
+    tmp = format_man_str(desc, 0);
     if (!tmp)
       return 1;
 
@@ -2187,7 +2189,7 @@ static int format_help_man(const char *prog_name, char **usage,
   }
 
   if (notes) {
-    tmp = format_man_str(notes);
+    tmp = format_man_str(notes, 0);
     if (!tmp)
       return 1;
 
@@ -2477,7 +2479,7 @@ static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
   }
 
   if (opt->has_arg) {
-    help = format_man_str(get_arg_help(opt));
+    help = format_man_str(get_arg_help(opt), 1);
     if (!help)
       return 1;
     /* Print the argument/value. */
@@ -2494,8 +2496,9 @@ static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
 
   /* Now print the help. If it's our default help, we don't want to
      format it. */
-  help = (opt->help ? format_man_str :
-	  strdup)(get_opt_help(opt->help, type));
+  help = opt->help ?
+    format_man_str(get_opt_help(opt->help, type), 0) :
+    strdup(get_opt_help(opt->help, type));
   if (!help)
     return 1;
   ret = format(data, MAN_PARAGRAPH_WIDTH, 0, col, 0, 0, "%s\n", help);
@@ -2525,21 +2528,23 @@ static const char *get_opt_help(const char *help,
 }
 
 /*
- * Format a string for man(7) output. Returns a dynamically allocated,
- * formatted string on success or NULL on error, in which case `errno'
- * will be set to indicate the error.
+ * Format a string for man(7) output. If the string is the `arg_help'
+ * field, then you should pass `is_arg_help' as a nonzero
+ * value. Otherwise, pass `is_arg_help' as zero. Returns a dynamically
+ * allocated, formatted string on success or NULL on error, in which
+ * case `errno' will be set to indicate the error.
  */
-static char *format_man_str(const char *str) {
+static char *format_man_str(const char *str, int is_arg_help) {
   size_t size;
   char *out;
 
-  size = format_man_str_no_alloc(NULL, 0, str);
+  size = format_man_str_no_alloc(NULL, 0, str, is_arg_help);
   if (!size)
     return NULL;
   out = malloc(size);
   if (!out)
     return NULL;
-  if (!format_man_str_no_alloc(out, size, str)) {
+  if (!format_man_str_no_alloc(out, size, str, is_arg_help)) {
     free(out);
     return NULL;
   }
@@ -2547,20 +2552,22 @@ static char *format_man_str(const char *str) {
 }
 
 /*
- * Format a string for man(7) output. Returns the result in `out', not
- * writing more that `out_max', including the terminating null byte
- * (unless `out' is NULL, in which case no limit will be enforced). If
- * `out' is NULL, don't write anything. Returns the size of `out' (or
- * what the size would be), including the terminating null byte on
- * success or zero on error, in which case `errno' will be set to
- * indicate the error.
+ * Format a string for man(7) output. If the string is the `arg_help'
+ * field, then you should pass `is_arg_help' as a nonzero
+ * value. Otherwise, pass `is_arg_help' as zero. Returns the result in
+ * `out', not writing more that `out_max', including the terminating
+ * null byte (unless `out' is NULL, in which case no limit will be
+ * enforced). If `out' is NULL, don't write anything. Returns the size
+ * of `out' (or what the size would be), including the terminating
+ * null byte on success or zero on error, in which case `errno' will
+ * be set to indicate the error.
  *
  * Note: Currently, this is pretty hacky, and there's no real way to
  * fix that. Actually, maybe we should implement a very simple markup
  * language (such as "@var{foo}" or something like Texinfo).
  */
 static size_t format_man_str_no_alloc(char *out, size_t out_max,
-				      const char *str) {
+				      const char *str, int is_arg_help) {
   size_t index, end;
   int first;
 
@@ -2598,9 +2605,9 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
       }
     }
 
-    if (!end && (first || !is_word_char(str[-1]))) {
+    if (!end && (first || is_arg_help || !is_word_char(str[-1]))) {
       /* Check for options we should put in bold. */
-      if (*str == '-') {
+      if (!is_arg_help && *str == '-') {
 	for (end = 0; str[end] && is_opt_char(str[end]); end++);
 	if (end && !is_word_char(str[end])) {
 	  int opt = 0;
@@ -2626,11 +2633,12 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
 
       /* Check for metasyntactic variables we should put in italics. */
       for (end = 0; str[end] && is_var_char(str[end]); end++);
-      /* Don't treat "A" and "I" as metasyntactic variables, because
-	 they are English words. This is pretty hacky, and they might
-	 actually be metasyntactic variables after all... */
-      if (end && !is_word_char(str[end]) &&
-	  !(end == 1 && strchr("AI", *str))) {
+      /* Don't treat "A" and "I" as metasyntactic variables unless
+	 `is_arg_help', because they are English words. This is pretty
+	 hacky, and they might actually be metasyntactic variables
+	 after all... */
+      if (end && (is_arg_help || !is_word_char(str[end])) &&
+	  !(!is_arg_help && end == 1 && strchr("AI", *str))) {
 	int var = 0;
 
 	/* Perform one more check: make sure it actually contains a
