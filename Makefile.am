@@ -30,6 +30,11 @@ CHANGELOG_GIT_FLAGS = --pretty=format:'%as  %an  <%ae>%n%n%B' \
 		      --stat=70 -M -C --no-color --no-decorate
 dist-hook: dist-ChangeLog
 
+# Run 'distcheck' and 'gitcheck' with '--enable-Werror' passed to
+# 'configure' by default. The user can still override it by putting
+# '--disable-Werror' in DISTCHECK_CONFIGURE_FLAGS.
+AM_DISTCHECK_CONFIGURE_FLAGS=--enable-Werror
+
 # 'gitcheck' is like distcheck, except it runs 'distcheck' from a
 # directory freshly bootstrapped from git.
 gitcheck:
