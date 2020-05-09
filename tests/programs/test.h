@@ -35,8 +35,11 @@
 #include <options.h>
 #include <format.h>
 
+#define STR(x)	#x
+#define XSTR(x)	STR(x)
+
 /* This must be the last "option" to appear in the option list. */
-#define TEST_HELP_END						\
+#define TEST_OPT_END						\
   _test_name_opt, _test_version_opt, { 0 }, { 0 }, { 0 }, { 0 }
 
 #define _TEST_DESC_START				\
@@ -49,15 +52,40 @@
 # define _TEST_FULL_DESC _TEST_DESC_START
 #endif
 
+#define _TEST_NOTES						\
+  "Report bugs and test failures to " PACKAGE_BUGREPORT "."
+
+#ifndef TEST_USAGE
+# define TEST_USAGE NULL
+#endif
+
 /* A convenience macro to create a help option. */
-#define test_create_help_option(options, usage)			\
-  mu_create_help_option(options, argv[0], usage, "test "	\
+#define test_create_help_option(options)			\
+  mu_create_help_option(options, argv[0], TEST_USAGE, "test "	\
 			TEST_SUBJECT, _TEST_FULL_DESC,		\
-			"Report bugs and test failures to "	\
-			PACKAGE_BUGREPORT ".", "1", NULL,	\
+			_TEST_NOTES, "1", NULL,			\
 			PACKAGE_STRING " Test Suite",		\
 			NULL, MU_HELP_ALL)
 
+/* Like the above, but format the help directly instead of creating an
+   option for it. */
+#define test_format_help(stream, options)		\
+  mu_format_help(stream, argv[0], TEST_USAGE,		\
+		 _TEST_FULL_DESC, _TEST_NOTES, options)
+
+/*
+ * An option to print out the name of the program (argv[0]). We have
+ * to #define it so we can use 'argv[0]'.
+ */
+#define _test_name_opt {					\
+    .long_opt	= "name",					\
+    .has_arg	= MU_OPT_NONE,					\
+    .callback_none = _test_print_name,				\
+    .cb_data	= argv[0],					\
+    .help	= "print the name of this program and exit"	\
+  }
+
+#ifdef TEST_NAME
 /*
  * Print version information and exit.
  */
@@ -84,41 +112,22 @@ For more information, see the file COPYING.\n") < 0 ||
 }
 
 /*
- * Print the name of the program (passed in `data') and exit.
- */
-static int _test_print_name(void *data, char *err) {
-  const char *name = data;
-  if (puts(name) == EOF) {
-    snprintf(err, MU_OPT_ERR_MAX,
-	     "cannot print program name, '%s': %s",
-	     name, strerror(errno));
-    return 1;
-  }
-  exit(0);
-}
-
-/*
  * An option to print version information. This is used by
  * ../testsuite.
  */
-const MU_OPT _test_version_opt = {
+static const MU_OPT _test_version_opt = {
   .short_opt	= 'v',
   .long_opt	= "version",
   .has_arg	= MU_OPT_NONE,
   .callback_none = _test_print_version,
   .help		= "print version information and exit"
 };
+#endif /* TEST_NAME */
 
-/*
- * An option to print out the name of the program (argv[0]). We have
- * to #define it so we can use 'argv[0]'.
- */
-#define _test_name_opt {					\
-    .long_opt	= "name",					\
-    .has_arg	= MU_OPT_NONE,					\
-    .callback_none = _test_print_name,				\
-    .cb_data	= argv[0],					\
-    .help	= "print the name of this program and exit"	\
-  }
+int _test_print_name(void *, char *);
+int get_int_str(int *, const char **, const char *, char *);
+int get_str_char(char **, char *, const char *, char *);
+int get_size_1(size_t *, const char *, char *);
+int get_size_2(size_t *, size_t *, const char *, char *);
 
 #endif /* !_TEST_H */

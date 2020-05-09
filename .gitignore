@@ -88,3 +88,6 @@ Makefile.in
 /doc/examples/format
 /tests/programs/*.[oa]
 /tests/programs/options
+/tests/programs/format
+/tests/programs/safety
+/tests/programs/compat

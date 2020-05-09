@@ -18,10 +18,13 @@
 # along with Mu.  If not, see <https://www.gnu.org/licenses/>.       #
 ######################################################################
 
-EXTRA_PROGRAMS = options
+EXTRA_PROGRAMS = options format safety compat
 CLEANFILES = $(EXTRA_PROGRAMS)
 
-EXTRA_DIST = test.h
+options_SOURCES = options.c test.c test.h
+format_SOURCES = format.c test.c test.h
+safety_SOURCES = safety.c test.c test.h
+compat_SOURCES = compat.c test.c test.h
 
 # Make sure we can include the Mu headers.
 AM_CPPFLAGS = -I$(top_srcdir)/src

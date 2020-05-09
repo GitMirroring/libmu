@@ -38,10 +38,12 @@
 #include <options.h>
 #include <safe.h>
 
-/* The name of this test, what it tests, and a short usage
-   description. */
+/* The name of this test, what it tests, a description of the command
+   line options and arguments, and a short usage description. */
 #define TEST_NAME	"Options"
 #define TEST_SUBJECT	"option parsing"
+#define TEST_USAGE						     \
+  "[PERMUTE|BUNDLE|ALLOW-INVALID]... [ENV_VAR=VAL]... [OPTIONS]..."
 #define TEST_DESC						\
   "The first arguments specified are the flags to pass to "	\
   "mu_parse_opts(). The arguments after (and including) the "	\
@@ -264,14 +266,12 @@ int main(int argc, char **argv) {
      .cb_data	= "z",
      .help	= "an option named 'z'"
     },
-    TEST_HELP_END
+    TEST_OPT_END
   };
   int ret;
   int flags = 0;
 
-  test_create_help_option(options,
-			  "[PERMUTE|BUNDLE|ALLOW-INVALID]... "
-			  "[ENV_VAR=VAL]... [OPTIONS]...");
+  test_create_help_option(options);
 
   /* Get the flags to use for parsing options and also set any
      environment variables passed on the command line. */

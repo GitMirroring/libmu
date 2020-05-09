@@ -24,15 +24,33 @@
 ## General helper macros ##
 ## --------------------- ##
 
+# SUBSHELL(VAR, COMMANDS)
+# -----------------------
+# Run COMMANDS in a subshell and set VAR to the output, failing the
+# test group if COMMANDS exited with a nonzero status.
+m4_define([SUBSHELL],
+ [$1=`$2`
+  status=$?
+  AT_FAIL_IF([test $status -ne 0])])
+
 # PROG_NAMES([PROG]...)
 # ---------------------
 # Set the $PROG_name variable to the name of the program for each
 # PROG.
 m4_define([PROG_NAMES],
  [m4_foreach([PROG], [$@],
-   [PROG[]_name=`PROG --name`
-    status=$?
-    AT_FAIL_IF([test $status -ne 0])])])
+   [SUBSHELL([PROG[]_name], [PROG --name])])])
+
+# SIZE_MAX()
+# ----------
+# Get the three numbers returned by `safety --size-max` and store them
+# in $size_max, $size_divisor, and $size_quotient respectively.
+m4_define([SIZE_MAX],
+ [SUBSHELL([size_str], [safety --size-max])
+  size_exp='^\(..*\),\(..*\),\(..*\)$'
+  SUBSHELL([size_max], [echo "$size_str" | sed "s/$size_exp/\1/"])
+  SUBSHELL([size_divisor], [echo "$size_str" | sed "s/$size_exp/\2/"])
+  SUBSHELL([size_quotient], [echo "$size_str" | sed "s/$size_exp/\3/"])])
 
 ## ---------------------------------- ##
 ## Macros for testing option parsing. ##
@@ -141,6 +159,46 @@ m4_define([CHECK_SUBOPTS_OPT],
  [m4_foreach([ARG], [m4_shift3($@)],
    [CHECK_OPTS_ARG([$1], [$2], [$3], [], [opt], [ARG],
 		   [-s], [--subopts], [SUBOPTS])])])
+
+## ----------------------------------- ##
+## Macros for testing text formatting. ##
+## ----------------------------------- ##
+
+# _FORMAT_OPT(OPT, VAL)
+# ---------------------
+# Expand to 'OPT VAL' if VAL is not the empty string, or expand to the
+# empty string if VAL is the empty string.
+m4_define([_FORMAT_OPT], [m4_if([$2], [], [], [$1 $2])])
+
+# _CHECK_FORMAT(TEXT, [STATUS = 0], [STDOUT], [STDERR],
+#		[GOAL], [WIDTH], [INDENT], [SUBINDENT], [TAB-STOP])
+# -----------------------------------------------------------------
+# Format TEXT with a goal of GOAL, a width of WIDTH, an indent of
+# INDENT, and a subindent of SUBINDENT. Expand tabs to a width of
+# TAB-STOP. The rest of the parameters are passed directly to
+# AT_CHECK, except that STDOUT defaults to TEXT if STDOUT is not given
+# (or checking against 'input' if TEXT is 'input'). If TEXT is the
+# literal 'input', format from a file called 'input' instead.
+m4_define([_CHECK_FORMAT],
+ [m4_if([$1], [input], [AS_LN_S([input], [expout])])
+  AT_CHECK(m4_normalize([format _FORMAT_OPT([--goal],	   [$5])
+				_FORMAT_OPT([--width],	   [$6])
+				_FORMAT_OPT([--indent],	   [$7])
+				_FORMAT_OPT([--subindent], [$8])
+				_FORMAT_OPT([--tab-stop],  [$9])]) \
+	   m4_if([$1], [input], [--file input], ["AS_ESCAPE([$1])"]),
+	   [$2], [m4_default([$3], [m4_if([$1], [input],
+				     [expout], [$1])])], [$4])])
+
+# CHECK_FORMAT(TEXT, [STATUS = 0], [STDOUT], [STDERR],
+#	       [GOAL], [WIDTH], [INDENT], [SUBINDENT], [TAB-STOP])
+# ----------------------------------------------------------------
+# Call _CHECK_FORMAT first with TEXT literally, then with 'input'
+# instead of TEXT, and with TEXT as the contents of the file 'input'.
+m4_define([CHECK_FORMAT],
+ [_CHECK_FORMAT($@)
+  AT_DATA([input], [$1])
+  _CHECK_FORMAT([input], m4_shift($@))])
 
 AT_INIT
 AT_COLOR_TESTS
@@ -424,5 +482,159 @@ chmod a-r dir
 CHECK_DIR_OPT([10], [],
 [$options_name: cannot open directory OPT_ARG: Permission denied
 ], [dir])
+
+AT_CLEANUP
+
+AT_BANNER([Text Formatting])
+AT_TESTED([format])
+
+AT_SETUP([Line Wrapping and Breaking])
+
+CHECK_FORMAT([Hello. This is some pretty long text. Aaaaaaaaaaaaaaaaaaaaaaaaaaaaand that's a pretty long word.
+], [0],
+[Hello. This is some
+pretty long text.
+Aaaaaaaaaaaaaaaaaaaaaaaaaaaaa-
+nd that's a pretty
+long word.
+], [], [20], [30])
+
+CHECK_FORMAT([There should be a line break right here:
+This text should be wrapped because it's pretty long[,] but here's a new paragraph:
+
+Here's some more text
+], [0],
+[There should be a line break
+right here:
+This text should be wrapped
+because it's pretty long[,] but
+here's a new paragraph:
+
+Here's some more text
+], [], [], [30])
+
+AT_CLEANUP
+
+AT_SETUP([Indentation])
+
+CHECK_FORMAT([This text is indented.
+
+Following lines are indented differently.
+], [0],
+[    This text is indented.
+
+  Following lines are indented differently.
+], [], [], [0], [4], [2])
+
+CHECK_FORMAT([It also works the same way even if the following lines were a result of wrapping.
+], [0],
+[    It also works the same way
+        even if the following
+        lines were a result of
+        wrapping.
+], [], [], [30], [4], [8])
+
+AT_CLEANUP
+
+AT_SETUP([Tab Stops])
+
+CHECK_FORMAT([Tabs[,] such as this one: "	"[,] are expanded to spaces. The current tab stop is 8. Here is one more tab: "	".
+], [0],
+[Tabs[,] such as this one: "       "[,] are expanded to spaces.
+The current tab stop is 8. Here is one more tab: "      ".
+], [], [60], [0], [], [], [8])
+
+CHECK_FORMAT([This time[,] the tab stop is 16. Here are two more tabs[,] between the strings "TAB": TAB	TAB	TAB.
+], [0],
+[This time[,] the tab stop is 16. Here are two more tabs[,]
+between the strings "TAB": TAB  TAB             TAB.
+], [], [60], [0], [], [], [16])
+
+AT_CLEANUP
+
+AT_BANNER([Safety Functions])
+AT_TESTED([safety])
+
+AT_SETUP([Die and Warn])
+
+AT_CHECK([safety --die=10,message], [10], [], [stderr])
+# The '|| exit 1' is just in case grep fails with a status other than 1.
+AT_CHECK([grep -v 'safety\.c:@<:@0-9@:>@@<:@0-9@:>@* in function die_callback: message$' stderr || exit 1], [1])
+
+AT_CHECK([safety --die=20,'message
+'], [20], [], [message
+])
+
+AT_CHECK([safety --die=-1,message], [134], [], [stderr])
+# Most shells add an 'Aborted' message to the stderr output.
+AT_CHECK([head -n 1 stderr | grep 'safety\.c:@<:@0-9@:>@@<:@0-9@:>@* in function die_callback: message$'],
+	 [0], [ignore])
+
+AT_CHECK([safety --warn=message], [0], [], [stderr])
+# The '|| exit 1' is just in case grep fails with a status other than 1.
+AT_CHECK([grep -v 'safety\.c:@<:@0-9@:>@@<:@0-9@:>@* in function warn_callback: message$' stderr || exit 1], [1])
+
+AT_CHECK([safety --warn='message
+'], [0], [], [message
+])
+
+AT_CLEANUP
+
+AT_SETUP([Memory Allocation])
+SIZE_MAX
+
+# Make sure allocating sane amounts of memory works.
+AT_CHECK([safety --malloc=100 --calloc=10,10 --realloc=100 --reallocarray=10,10], [0],
+[mu_xmalloc(100)
+mu_xcalloc(10, 10)
+mu_xrealloc(PTR, 100)
+mu_xreallocarray(PTR, 10, 10)
+])
+
+# Now let's try some insane amounts of memory.
+m4_foreach([OPT], [malloc=$size_max,
+		   calloc=$size_divisor[,]$size_quotient,
+		   realloc=$size_max,
+		   reallocarray=$size_divisor[,]$size_quotient],
+ [AT_CHECK([safety --OPT], [134], [], [stderr])
+  AT_CHECK([head -n 1 stderr | grep 'safety\.c:@<:@0-9@:>@@<:@0-9@:>@* in function x[]m4_substr(m4_expand(OPT), 0, m4_index(m4_expand(OPT), [=]))_callback: '],
+	   [0], [ignore])])
+
+AT_CLEANUP
+
+AT_BANNER([Compatibility Functions])
+AT_TESTED([compat])
+
+AT_SETUP([String Functions])
+
+AT_CHECK([compat --asprintf=message], [0],
+[ret = asprintf(&str[,] "%s"[,] "message");
+ret: 7
+str: "message"
+])
+
+AT_CHECK([compat --strchrnul=foobarbaz[,]b --strchrnul=foobarbaz[,]c],
+[0],
+[pos = strchrnul("foobarbaz"[,] 'b');
+pos: "barbaz"
+pos = strchrnul("foobarbaz"[,] 'c');
+pos: "" (empty)
+])
+
+AT_CLEANUP
+
+AT_SETUP([Allocation Functions])
+SIZE_MAX
+
+AT_CHECK([compat --reallocarray=10,10], [0],
+[ptr = reallocarray(mu_xmalloc(1)[,] 10[,] 10);
+ptr: <valid pointer>
+])
+
+# We have to use 'expout' so that variables are expanded.
+AS_ECHO(["ptr = reallocarray(mu_xmalloc(1)[,] $size_divisor[,] $size_quotient);
+ptr: NULL"]) > expout
+AT_CHECK([compat --reallocarray=$size_divisor[,]$size_quotient],
+	 [0], [expout])
 
 AT_CLEANUP
