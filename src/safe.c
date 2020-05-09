@@ -171,6 +171,19 @@ char *_MU_SAFE_DECL(mu_xstrdup, const char *str) {
 	   strlen(str), str);
 }
 
+char *_MU_SAFE_DECL(mu_xstrndup, const char *str, size_t max) {
+  char *newstr = strndup(str, max);
+  size_t len;
+
+  if (newstr)
+    return newstr;
+
+  /* If we're here, we failed to allocate memory. */
+  len = strlen(str);
+  SAFE_DIE("failed to allocate %zu bytes of memory for a string of "
+	   "length %zu, \"%s\"", (len > max) ? max : len, len, str);
+}
+
 /*
  * These printf()-style functions return 'unsigned' simply to indicate
  * that the return value will never be negative. They will not,

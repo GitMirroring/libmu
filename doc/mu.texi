@@ -2018,6 +2018,14 @@ null-terminated. The returned pointer must be passed to
 @code{free}. @xref{Copying Strings and Arrays,,, libc}.
 @end deftypefun
 
+@deftypefun {char *} mu_xstrndup @
+  (const char *@var{string}, size_t @var{max})
+Like @code{mu_xstrdup}, but only copies @var{max} bytes if there was no
+null byte in the first @var{max} bytes of @var{string}. The returned
+string will always be terminated with a null byte. @xref{Truncating
+Strings,,, libc}.
+@end deftypefun
+
 @deftypefun {unsigned int} mu_xasprintf @
   (char **@var{ptr}, const char *@var{format}, @dots{})
 Allocates memory large enough to hold the output string, and returns the

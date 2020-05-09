@@ -50,8 +50,8 @@ Release info for Mu:
       *warn functions will not.
 
     + mu_xmalloc, mu_xcalloc, mu_xrealloc, mu_xreallocarray,
-      mu_xstrdup, mu_xasprintf, mu_xvasprintf, mu_xformat,
-      mu_xformat_string, mu_xvformat, mu_xvformat_string,
+      mu_xstrdup, mu_xstrndup, mu_xasprintf, mu_xvasprintf,
+      mu_xformat, mu_xformat_string, mu_xvformat, mu_xvformat_string,
       mu_xformat_help, mu_xformat_help_string, mu_xformat_help_man,
       mu_xformat_help_man_string, mu_xconcat_opts: Safe versions of
       their non-x equivalents. These functions terminate the program
