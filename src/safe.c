@@ -41,13 +41,13 @@
 #include "safe.h"
 
 #define SAFE_DIE(fmt, ...)					     \
-  SAFE_CALL(mu_die, -1, fmt ": %s\n", __VA_ARGS__, strerror(errno));
+  SAFE_CALL(mu_die, -1, fmt ": %s", __VA_ARGS__, strerror(errno));
 
 /* Like SAFE_DIE, but only takes one argument. This is required
    because it is not really possible to use __VA_ARGS__ portably when
    there are no arguments. */
 #define SAFE_DIE_NOARGS(msg)					\
-  SAFE_CALL(mu_die, -1, msg ": %s\n" , strerror(errno));
+  SAFE_CALL(mu_die, -1, msg ": %s" , strerror(errno));
 
 /* Call another safe function from within one. */
 #define SAFE_CALL(name, ...)				\
@@ -135,7 +135,8 @@ void *_MU_SAFE_DECL(mu_xcalloc, size_t nmemb, size_t size) {
     return ptr;
 
   /* If we're here, we failed to allocate memory. */
-  SAFE_DIE("failed to allocate %zu bytes of memory", size);
+  SAFE_DIE("failed to allocate %zu elements of size %zu",
+	   nmemb, size);
 }
 
 void *_MU_SAFE_DECL(mu_xrealloc, void *ptr, size_t size) {
