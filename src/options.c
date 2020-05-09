@@ -2476,12 +2476,17 @@ static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
     break;
   }
 
-  if (opt->has_arg &&
-      /* Print the argument/value. */
+  if (opt->has_arg) {
+    help = format_man_str(get_arg_help(opt));
+    if (!help)
+      return 1;
+    /* Print the argument/value. */
+    ret =
       format(data, 0, 0, col, 0, 0, (opt->has_arg == MU_OPT_REQUIRED)
-	     ? "%s\\fI%s\\fR" : "[%s\\fI%s\\fR]",
-	     get_arg_separator(opt, type), get_arg_help(opt))) {
-    return 1;
+	     ? "%s%s" : "[%s%s]", get_arg_separator(opt, type), help);
+    free(help);
+    if (ret)
+      return 1;
   }
 
   if (format(data, 0, 0, col, 0, 0, "\n"))
