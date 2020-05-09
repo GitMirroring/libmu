@@ -188,7 +188,7 @@ int main(int argc, char **argv) {
   /* Now format the text. */
   col = 0;
   if (do_string) {
-    char *formatted = mu_format_string(goal, width, &col, indent,
+    char *formatted = mu_format_string(&col, goal, width, indent,
 				       subindent, "%s", text);
     if (formatted) {
       ret = fputs(formatted, stdout) == EOF;
@@ -198,7 +198,7 @@ int main(int argc, char **argv) {
       ret = 1;
   }
   else
-    ret = mu_format(stdout, goal, width, &col,
+    ret = mu_format(stdout, &col, goal, width,
 		    indent, subindent, "%s", text);
   free(text);
   if (ret)

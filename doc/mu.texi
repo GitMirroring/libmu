@@ -1750,8 +1750,8 @@ The default value for @code{mu_format_tab_stop} (see above). Equal to
 @end defvr
 
 @deftypefun int mu_format (FILE *@var{stream}, @
-  unsigned short @var{goal}, unsigned short @var{width}, @
-  unsigned short *@var{cursor}, unsigned short @var{indent}, @
+  unsigned short *@var{cursor}, unsigned short @var{goal}, @
+  unsigned short @var{width},   unsigned short @var{indent}, @
   unsigned short @var{subindent}, const char *@var{format}, @dots{})
 First, this function creates an internal string based on the
 @code{printf}-style format string, @var{format}, and a variable number
@@ -1769,8 +1769,8 @@ case @code{errno} will be set to indicate the error (@pxref{Error
 Reporting,,, libc}).
 @end deftypefun
 
-@deftypefun {char *} mu_format_string (unsigned short @var{goal}, @
-  unsigned short @var{width}, unsigned short *@var{cursor}, @
+@deftypefun {char *} mu_format_string (unsigned short *@var{cursor}, @
+  unsigned short @var{goal}, unsigned short @var{width}, @
   unsigned short @var{indent}, unsigned short @var{subindent}, @
   const char *@var{format}, @dots{})
 This function is just like @code{mu_format} (see above), except that it
@@ -1785,8 +1785,8 @@ after Malloc,,, libc}).
 @end deftypefun
 
 @deftypefun int mu_vformat (FILE *@var{stream}, @
-  unsigned short @var{goal}, unsigned short @var{width}, @
-  unsigned short *@var{cursor}, unsigned short @var{indent}, @
+  unsigned short *@var{cursor}, unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short @var{indent}, @
   unsigned short @var{subindent}, const char *@var{format}, @
   va_list @var{ap})
 This function is nearly identical to @code{mu_format}, except that it
@@ -1796,9 +1796,10 @@ which calls @code{mu_vformat} on its arguments (@pxref{Variadic
 Functions,,, libc}).
 @end deftypefun
 
-@deftypefun {char *} mu_vformat_string (unsigned short @var{goal}, @
-  unsigned short @var{width}, unsigned short *@var{cursor}, @
-  unsigned short @var{indent}, unsigned short @var{subindent}, @
+@deftypefun {char *} mu_vformat_string @
+  (unsigned short *@var{cursor}, unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short @var{indent}, @
+  unsigned short @var{subindent}, @
   const char *@var{format}, va_list @var{ap})
 This function is nearly identical to @code{mu_format_string}, except
 that it takes a @code{va_list} argument, @var{ap}, rather than a
@@ -2047,21 +2048,22 @@ guaranteed to be available even if your system does not define
 @end deftypefun
 
 @deftypefun void mu_xformat (FILE *@var{stream}, @
-  unsigned short @var{goal}, unsigned short @var{width}, @
-  unsigned short *@var{cursor}, unsigned short @var{indent}, @
+  unsigned short *@var{cursor}, unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short @var{indent}, @
   unsigned short @var{subindent}, const char *@var{format}, @dots{})
-@deftypefunx {char *} mu_xformat_string (unsigned short @var{goal}, @
-  unsigned short @var{width}, unsigned short *@var{cursor}, @
-  unsigned short @var{indent}, unsigned short @var{subindent}, @
-  const char *@var{format}, @dots{})
+@deftypefunx {char *} mu_xformat_string @
+  (unsigned short *@var{cursor}, unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short @var{indent}, @
+  unsigned short @var{subindent}, const char *@var{format}, @dots{})
 @deftypefunx void mu_xvformat (FILE *@var{stream}, @
-  unsigned short @var{goal}, unsigned short @var{width}, @
-  unsigned short *@var{cursor}, unsigned short @var{indent}, @
+  unsigned short *@var{cursor}, unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short @var{indent}, @
   unsigned short @var{subindent}, const char *@var{format}, @
   va_list @var{ap})
-@deftypefunx {char *} mu_xvformat_string (unsigned short @var{goal}, @
-  unsigned short @var{width}, unsigned short *@var{cursor}, @
-  unsigned short @var{indent}, unsigned short @var{subindent}, @
+@deftypefunx {char *} mu_xvformat_string @
+  (unsigned short *@var{cursor}, unsigned short @var{goal}, @
+  unsigned short @var{width}, unsigned short @var{indent}, @
+  unsigned short @var{subindent}, @
   const char *@var{format}, va_list @var{ap})
 These functions are like their non-@code{x} counterparts, except that
 they terminate the program on error. @xref{Formatting Text}.

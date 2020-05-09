@@ -48,8 +48,8 @@ struct string_list {
 /*
  * Static helper functions
  */
-static int format_part(char **, unsigned short, unsigned short,
-		       unsigned short *, unsigned short, char **);
+static int format_part(char **, unsigned short *, unsigned short,
+		       unsigned short, unsigned short, char **);
 
 /* The number of spaces per tab. */
 unsigned short mu_format_tab_stop = MU_FORMAT_TAB_STOP;
@@ -58,27 +58,29 @@ unsigned short mu_format_tab_stop = MU_FORMAT_TAB_STOP;
  * These simply call the corresponding v* functions (see below).
  */
 
-int mu_format(FILE *stream, unsigned short goal, unsigned short width,
-	      unsigned short *col, unsigned short indent,
-	      unsigned short subindent, const char *fmt, ...) {
+int mu_format(FILE *stream, unsigned short *col,
+	      unsigned short goal, unsigned short width,
+	      unsigned short indent, unsigned short subindent,
+	      const char *fmt, ...) {
   va_list ap;
   int ret;
 
   va_start(ap, fmt);
-  ret = mu_vformat(stream, goal, width, col, indent, subindent, fmt, ap);
+  ret = mu_vformat(stream, col, goal, width, indent, subindent, fmt, ap);
   va_end(ap);
 
   return ret;
 }
 
-char *mu_format_string(unsigned short goal, unsigned short width,
-		       unsigned short *col, unsigned short indent,
-		       unsigned short subindent, const char *fmt, ...) {
+char *mu_format_string(unsigned short *col, unsigned short goal,
+		       unsigned short width, unsigned short indent,
+		       unsigned short subindent,
+		       const char *fmt, ...) {
   va_list ap;
   char *ret;
 
   va_start(ap, fmt);
-  ret = mu_vformat_string(goal, width, col, indent, subindent, fmt, ap);
+  ret = mu_vformat_string(col, goal, width, indent, subindent, fmt, ap);
   va_end(ap);
 
   return ret;
@@ -88,9 +90,10 @@ char *mu_format_string(unsigned short goal, unsigned short width,
  * Print a formatted string to `stream'. Returns zero on success,
  * nonzero on error. See format_part().
  */
-int mu_vformat(FILE *stream, unsigned short goal, unsigned short width,
-	       unsigned short *col, unsigned short indent,
-	       unsigned short subindent, const char *fmt, va_list ap) {
+int mu_vformat(FILE *stream, unsigned short *col,
+	       unsigned short goal, unsigned short width,
+	       unsigned short indent, unsigned short subindent,
+	       const char *fmt, va_list ap) {
   char *str, *str_beg, *formatted;
   int ret;
 
@@ -103,7 +106,7 @@ int mu_vformat(FILE *stream, unsigned short goal, unsigned short width,
   str_beg = str;
 
   /* Print the formatted string. */
-  while ((ret = format_part(&formatted, goal, width, col, indent, &str))) {
+  while ((ret = format_part(&formatted, col, goal, width, indent, &str))) {
     if (ret < 0)
       break;
 
@@ -127,8 +130,8 @@ int mu_vformat(FILE *stream, unsigned short goal, unsigned short width,
  * Like vformat(), but returns a string instead (or NULL on
  * error). See vformat() and format_part().
  */
-char *mu_vformat_string(unsigned short goal, unsigned short width,
-			unsigned short *col, unsigned short indent,
+char *mu_vformat_string(unsigned short *col, unsigned short goal,
+			unsigned short width, unsigned short indent,
 			unsigned short subindent, const char *fmt,
 			va_list ap) {
   char *str, *str_beg;
@@ -151,7 +154,7 @@ char *mu_vformat_string(unsigned short goal, unsigned short width,
   str_beg = str;
 
   /* Get the list of strings to be concatenated. */
-  while ((ret = format_part(&pos->str, goal, width, col, indent, &str))) {
+  while ((ret = format_part(&pos->str, col, goal, width, indent, &str))) {
     if (ret == -1)
       break;
 
@@ -243,8 +246,8 @@ char *mu_vformat_string(unsigned short goal, unsigned short width,
  * This algorithm only makes a half-hearted attempt to preserve manual
  * indentation. That part could be improved.
  */
-static int format_part(char **formatted, unsigned short goal,
-		       unsigned short width, unsigned short *col,
+static int format_part(char **formatted, unsigned short *col,
+		       unsigned short goal, unsigned short width,
 		       unsigned short indent, char **str) {
   char *pos;
   size_t size, index;

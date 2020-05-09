@@ -38,16 +38,16 @@
    prefer. */
 extern unsigned short mu_format_tab_stop;
 
-int mu_format(FILE *, unsigned short, unsigned short, unsigned short *,
+int mu_format(FILE *, unsigned short *, unsigned short, unsigned short,
 	      unsigned short, unsigned short, const char *, ...)
   __attribute__((format(printf, 7, 8)));
-char *mu_format_string(unsigned short, unsigned short, unsigned short *,
+char *mu_format_string(unsigned short *, unsigned short, unsigned short,
 		       unsigned short, unsigned short, const char *, ...)
   __attribute__((format(printf, 6, 7), malloc));
-int mu_vformat(FILE *, unsigned short, unsigned short, unsigned short *,
+int mu_vformat(FILE *, unsigned short *, unsigned short, unsigned short,
 	       unsigned short, unsigned short, const char *, va_list)
   __attribute__((format(printf, 7, 0)));
-char *mu_vformat_string(unsigned short, unsigned short, unsigned short *,
+char *mu_vformat_string(unsigned short *, unsigned short, unsigned short,
 			unsigned short, unsigned short, const char *, va_list)
   __attribute__((format(printf, 6, 0), malloc));
 

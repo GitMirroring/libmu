@@ -2749,7 +2749,7 @@ static int format_help_file_callback(void *data, unsigned short goal,
   va_list ap;
 
   va_start(ap, fmt);
-  ret = mu_vformat(file, goal, width, col,
+  ret = mu_vformat(file, col, goal, width,
 		   indent, subindent, fmt, ap);
   va_end(ap);
 
@@ -2772,7 +2772,7 @@ static int format_help_str_callback(void *data, unsigned short goal,
 
   va_start(ap, fmt);
   list->str =
-    mu_vformat_string(goal, width, col, indent, subindent, fmt, ap);
+    mu_vformat_string(col, goal, width, indent, subindent, fmt, ap);
   va_end(ap);
 
   if (!list->str)

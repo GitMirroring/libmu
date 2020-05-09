@@ -214,44 +214,47 @@ unsigned _MU_SAFE_DECL(mu_xvasprintf,
  */
 
 void _MU_SAFE_DECL(mu_xformat,
-		   FILE *stream, unsigned short goal, unsigned short width,
-		   unsigned short *col, unsigned short indent,
-		   unsigned short subindent, const char *fmt, ...) {
+		   FILE *stream, unsigned short *col,
+		   unsigned short goal, unsigned short width,
+		   unsigned short indent, unsigned short subindent,
+		   const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   SAFE_CALL(mu_xvformat,
-	    stream, goal, width, col, indent, subindent, fmt, ap);
+	    stream, col, goal, width, indent, subindent, fmt, ap);
   va_end(ap);
 }
 
 char *_MU_SAFE_DECL(mu_xformat_string,
-		    unsigned short goal, unsigned short width,
-		    unsigned short *col, unsigned short indent,
+		    unsigned short *col, unsigned short goal,
+		    unsigned short width, unsigned short indent,
 		    unsigned short subindent, const char *fmt, ...) {
   va_list ap;
   char *ret;
 
   va_start(ap, fmt);
-  ret = SAFE_CALL(mu_xvformat_string, goal, width,
-		  col, indent, subindent, fmt, ap);
+  ret = SAFE_CALL(mu_xvformat_string, col, goal, width,
+		  indent, subindent, fmt, ap);
   va_end(ap);
 
   return ret;
 }
 
 void _MU_SAFE_DECL(mu_xvformat,
-		   FILE *stream, unsigned short goal, unsigned short width,
-		   unsigned short *col, unsigned short indent,
-		   unsigned short subindent, const char *fmt, va_list ap) {
-  if (mu_vformat(stream, goal, width, col, indent, subindent, fmt, ap))
+		   FILE *stream, unsigned short *col,
+		   unsigned short goal, unsigned short width,
+		   unsigned short indent, unsigned short subindent,
+		   const char *fmt, va_list ap) {
+  if (mu_vformat(stream, col, goal, width, indent, subindent, fmt, ap))
     SAFE_DIE("failed to format a string with format \"%s\" to a file", fmt);
 }
 
 char *_MU_SAFE_DECL(mu_xvformat_string,
+		    unsigned short *col,
 		    unsigned short goal, unsigned short width,
-		    unsigned short *col, unsigned short indent,
-		    unsigned short subindent, const char *fmt, va_list ap) {
-  char *ret = mu_vformat_string(goal, width, col, indent, subindent, fmt, ap);
+		    unsigned short indent, unsigned short subindent,
+		    const char *fmt, va_list ap) {
+  char *ret = mu_vformat_string(col, goal, width, indent, subindent, fmt, ap);
   if (!ret)
     SAFE_DIE("failed to format a string with format \"%s\" to a string", fmt);
   return ret;

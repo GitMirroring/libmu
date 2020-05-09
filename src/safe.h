@@ -64,14 +64,14 @@
 #define mu_xasprintf(strp, ...)	_MU_SAFE_DEF(mu_xasprintf, strp, __VA_ARGS__)
 #define mu_xvasprintf(strp, fmt, ap)		\
   _MU_SAFE_DEF(mu_xvasprintf, strp, fmt, ap)
-#define mu_xformat(s, w, c, i, si, ...)			\
-  _MU_SAFE_DEF(mu_xformat, s, w, c, i, si, __VA_ARGS__)
-#define mu_xformat_string(w, c, i, s, ...)		\
-  _MU_SAFE_DEF(mu_xformat, w, c, i, s, __VA_ARGS__)
-#define mu_xvformat(s, w, c, i, si, f, a)		\
-  _MU_SAFE_DEF(mu_xvformat, s, w, c, i, si, f, a)
-#define mu_xvformat_string(w, c, i, s, f, a)		\
-  _MU_SAFE_DEF(mu_xvformat_string, w, c, i, s, f, a)
+#define mu_xformat(s, c, g, w, i, si, ...)			\
+  _MU_SAFE_DEF(mu_xformat, s, c, g, w, i, si, __VA_ARGS__)
+#define mu_xformat_string(c, g, w, i, s, ...)		\
+  _MU_SAFE_DEF(mu_xformat, c, g, w, i, s, __VA_ARGS__)
+#define mu_xvformat(s, c, g, w, i, si, f, a)		\
+  _MU_SAFE_DEF(mu_xvformat, s, c, g, w, i, si, f, a)
+#define mu_xvformat_string(c, g, w, i, s, f, a)		\
+  _MU_SAFE_DEF(mu_xvformat_string, c, g, w, i, s, f, a)
 #define mu_xformat_help(s, n, u, d, nt, o)		\
   _MU_SAFE_DEF(mu_xformat_help, s, n, u, d, nt, o)
 #define mu_xformat_help_string(n, u, d, nt, o, g, w)		\
@@ -107,19 +107,19 @@ unsigned _MU_SAFE_DECL(mu_xasprintf, char **, const char *, ...)
 unsigned _MU_SAFE_DECL(mu_xvasprintf, char **, const char *, va_list)
   __attribute__((_mu_safe_format_attr(printf, 2, 0)));
 void _MU_SAFE_DECL(mu_xformat,
-		   FILE *, unsigned short, unsigned short, unsigned short *,
+		   FILE *, unsigned short *, unsigned short, unsigned short,
 		   unsigned short, unsigned short, const char *, ...)
   __attribute__((_mu_safe_format_attr(printf, 7, 8)));
 char *_MU_SAFE_DECL(mu_xformat_string,
-		    unsigned short, unsigned short, unsigned short *,
+		    unsigned short *, unsigned short, unsigned short,
 		    unsigned short, unsigned short, const char *, ...)
   __attribute__((_mu_safe_format_attr(printf, 6, 7), malloc));
 void _MU_SAFE_DECL(mu_xvformat,
-		   FILE *, unsigned short, unsigned short, unsigned short *,
+		   FILE *, unsigned short *, unsigned short, unsigned short,
 		   unsigned short, unsigned short, const char *, va_list)
   __attribute__((_mu_safe_format_attr(printf, 7, 0)));
 char *_MU_SAFE_DECL(mu_xvformat_string,
-		    unsigned short, unsigned short, unsigned short *,
+		    unsigned short *, unsigned short, unsigned short,
 		    unsigned short, unsigned short, const char *, va_list)
   __attribute__((_mu_safe_format_attr(printf, 6, 0), malloc));
 void _MU_SAFE_DECL(mu_xformat_help,

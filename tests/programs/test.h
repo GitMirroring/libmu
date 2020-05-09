@@ -91,7 +91,7 @@
  */
 static int _test_print_version(void *data, char *err) {
   unsigned short col = 0;
-  if (mu_format(stdout, 0, 70, &col, 0, 0,
+  if (mu_format(stdout, &col, 0, 70, 0, 0,
 TEST_NAME ": part of the " PACKAGE_STRING " test suite.\n\
 Copyright (C) 2020 Asher Gordon <AsDaGo@posteo.net>\n\
 \n\
