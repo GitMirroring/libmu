@@ -78,12 +78,9 @@
 /* The separator for suboptions. */
 #define SUBOPT_SEPARATOR ','
 
-/* The absolute maximum line length for usage messages. Undefine for
-   no max. */
-#define USAGE_MAX_WIDTH		80
-
-/* The default line length for usage messages. */
-#define USAGE_DEFAULT_WIDTH	USAGE_MAX_WIDTH
+/* The default line length for usage messages if we can't determine
+   the terimanl width. */
+#define USAGE_DEFAULT_WIDTH 80
 
 /* Types to pass to handle_option(). */
 enum opt_type {
@@ -642,12 +639,17 @@ int mu_format_help(FILE *file, const char *prog_name,
 
   goal = width = columns;
 
-#ifdef USAGE_MAX_WIDTH
-  /* The help message will look kind of weird if the goal width is
-     more than USAGE_MAX_WIDTH. */
-  if (goal > USAGE_MAX_WIDTH)
-    goal = USAGE_MAX_WIDTH;
-#endif
+  /* Set `goal' to 93% of `width' (same as fmt(1)), unless
+     'width * 93 / 100 <= USAGE_DEFAULT_WIDTH', in which case default
+     to USAGE_DEFAULT_WIDTH or `width', whichever is smaller. */
+  /* Do it like this so it doesn't overflow but we still get more
+     accuracy if we can. */
+  if (width > USHRT_MAX / 93)
+    goal = (width / 100) * 93;
+  else
+    goal = (width * 93) / 100;
+  if (goal <= USAGE_DEFAULT_WIDTH && width > USAGE_DEFAULT_WIDTH)
+    goal = USAGE_DEFAULT_WIDTH;
 
   /* Finally format the help message. */
   usage_list = create_usage_list(usage);

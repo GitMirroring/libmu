@@ -1444,14 +1444,15 @@ None of the strings passed to this function should contain newlines
 unless you want to explicitly insert a line break there. This also
 applies to the @var{help} and @var{arg_help} fields in @var{options}
 (@pxref{Option Structure}). Lines are automatically wrapped using
-@code{mu_format}, with the terminal width passed in the @var{goal} and
-@var{width} parameters. However, if the terminal is wider than 80
-columns, @code{80} will be passed in the @var{goal} parameter, but the
-actual terminal width will still be passed in the @var{width}
-parameter. If the @env{COLUMNS} environment variable is set, it will
-override the actual terminal width. If the terminal width cannot be
-determined, it will default to 80 columns. @xref{Formatting Text} for
-more information on how text is formatted.
+@code{mu_format}, with the terminal width passed in the @var{width}
+parameter, and 93% of the terminal width passed in the @var{goal}
+parameter. However, if @var{goal} would be less than 80, it will instead
+be passed as 80 or @var{width}, whichever is smaller. If the
+@env{COLUMNS} environment variable is set, it will override the actual
+terminal width. If the terminal width cannot be determined and the
+@env{COLUMNS} environment variable is not set, it will default to 80
+columns. @xref{Formatting Text} for more information on how text is
+formatted.
 
 @var{options} is the option list that will be used to generate the help
 message. It should be the same @var{options} that you pass to
