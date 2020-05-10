@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <errno.h>
 
 /* Mu includes */
@@ -37,6 +38,26 @@
 
 #define STR(x)	#x
 #define XSTR(x)	STR(x)
+
+/* Define strtoullt() to the next best thing if we don't have
+   strtoull(). `ullong_t' is the type that strtoullt() returns, and
+   ULLONG_T_MAX is the maximum value a `ullong_t' can hold. */
+#ifdef HAVE_STRTOULL
+typedef unsigned long long ullong_t;
+# define ULLONG_T_MAX ULLONG_MAX
+# define PRIdULLT "llu"
+# define strtoullt strtoull
+#else
+typedef unsigned long ullong_t;
+# define PRIdULLT "lu"
+# ifdef HAVE_STRTOUL
+#  define ULLONG_T_MAX ULONG_MAX
+#  define strtoullt strtoul
+# else
+#  define ULLONG_T_MAX LONG_MAX
+#  define strtoullt(n, e, b) (ullong_t)strtol(n, e, b)
+# endif
+#endif
 
 /* This must be the last "option" to appear in the option list. */
 #define TEST_OPT_END						\

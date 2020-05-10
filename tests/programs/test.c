@@ -23,6 +23,10 @@
  * test.c -- common functions that can be used by all test programs
  */
 
+#ifdef HAVE_CONFIG_H
+# include <config.h>
+#endif
+
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -120,11 +124,11 @@ int get_str_char(char **outstr, char *c, const char *str, char *err) {
  */
 
 int get_size_1(size_t *size, const char *str, char *err) {
-  unsigned long long result;
+  ullong_t result;
   char *endptr;
 
   errno = 0;
-  result = strtoull(str, &endptr, 0);
+  result = strtoullt(str, &endptr, 0);
   if (errno) {
     snprintf(err, MU_OPT_ERR_MAX, "'%s': %s", str, strerror(errno));
     return 1;
@@ -140,7 +144,7 @@ int get_size_1(size_t *size, const char *str, char *err) {
 
 int get_size_2(size_t *size1, size_t *size2,
 	       const char *str, char *err) {
-  unsigned long long result1, result2;
+  ullong_t result1, result2;
   char *endptr1, *endptr2;
 
   if (!*str) {
@@ -148,7 +152,7 @@ int get_size_2(size_t *size1, size_t *size2,
     return 1;
   }
   errno = 0;
-  result1 = strtoull(str, &endptr1, 0);
+  result1 = strtoullt(str, &endptr1, 0);
   if (errno) {
     snprintf(err, MU_OPT_ERR_MAX, "'%s': %s", str, strerror(errno));
     return 1;
@@ -168,7 +172,7 @@ int get_size_2(size_t *size1, size_t *size2,
   endptr1++;
 
   errno = 0;
-  result2 = strtoull(endptr1, &endptr2, 0);
+  result2 = strtoullt(endptr1, &endptr2, 0);
   if (errno) {
     snprintf(err, MU_OPT_ERR_MAX, "'%s': %s",
 	     endptr1, strerror(errno));

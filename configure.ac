@@ -183,9 +183,10 @@ AC_TYPE_SSIZE_T
 # Checks for library functions.
 AC_FUNC_FORK
 AC_CHECK_FUNCS([clock_gettime memset strchr strdup strerror \
-		strncasecmp strtod strtol vsnprintf], [],
+		strncasecmp strndup strtod strtol vsnprintf], [],
 	       [AC_MSG_ERROR([required library function not found])])
-AC_CHECK_FUNCS([dup2 reallocarray strchrnul vasprintf])
+AC_CHECK_FUNCS([dup2 reallocarray setenv strchrnul \
+		strtoul strtoull vasprintf])
 
 # After we've performed all the checks, it should be safe to add
 # -Werror to AM_CFLAGS if that was requested

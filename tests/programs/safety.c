@@ -30,7 +30,6 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <ctype.h>
-#include <limits.h>
 #include <errno.h>
 
 /* Mu includes */
@@ -206,9 +205,12 @@ static int xreallocarray_callback(int has_arg, const char *arg,
 }
 
 /*
- * Print SIZE_MAX and some other stuff.
+ * Print ULLONG_T_MAX and some other stuff. We use ULLONG_T_MAX,
+ * because that is the maximum integer we can *parse*, although it may
+ * or may not be the maximum number a `size_t' can hold.
  */
 static int print_size_max(void *data, char *err) {
-  printf("%zu,8,%zu\n", SIZE_MAX, SIZE_MAX / 8);
+  printf("%"PRIdULLT",8,%"PRIdULLT"\n",
+	 ULLONG_T_MAX, ULLONG_T_MAX / 8);
   return 0;
 }

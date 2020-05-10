@@ -284,10 +284,24 @@ int main(int argc, char **argv) {
       flags |= MU_OPT_BUNDLE;
     else if (!strcmp(arg, "ALLOW-INVALID"))
       flags |= MU_OPT_ALLOW_INVALID;
-    else if (*arg != '-' && strchr(arg, '=')) {
-      if (putenv(arg))
-	mu_die(1, "%s: cannot set environment variable '%s': %s\n",
-	       argv[0], arg, strerror(errno));
+    else if (*arg != '-') {
+#ifdef HAVE_SETENV
+      char *var, *val;
+
+      val = strchr(arg, '=');
+      if (!val)
+	break;
+      var = mu_xstrndup(arg, val - arg);
+      val++;
+      if (setenv(var, val, 1))
+	mu_die(1, "%s: cannot set environment variable '%s' to "
+	       "'%s': %s\n", argv[0], var, val, strerror(errno));
+      free(var);
+#else /* !HAVE_SETENV */
+      if (strchr(arg, '='))
+	exit(77);		/* Skip the test. */
+      break;
+#endif
     }
     else
       break;
