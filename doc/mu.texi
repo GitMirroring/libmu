@@ -246,8 +246,7 @@ If you would like to use option parsing features, include
 @file{mu/options.h}.
 
 @deftypefun int mu_parse_opts (int @var{argc}, char **@var{argv}, @
-  char **@var{environment} MU_OPT *@var{options}, @
-  int @var{flags}[, MU_OPT_DATA *@var{data}])
+  MU_OPT *@var{options}, int @var{flags}[, MU_OPT_DATA *@var{data}])
 This is the main option parsing function. @var{argv} is the list of
 arguments to be parsed. @code{@var{argv}[0]} should be the name the
 program was invoked as, and the rest of @var{argv} should be the
@@ -257,11 +256,10 @@ from @code{main}.
 
 @code{mu_parse_opts} also supports parsing environment variables through
 the @code{env_var} field of the option structure (@pxref{Option
-Structure}). @var{environment} is a list of environment variables, with
-the same structure as the external @code{environ} variable, and in fact
-usually should be @code{environ} (@pxref{Environment Access,,,
-libc}). If @var{environment} is @code{NULL}, no environment variable
-parsing will be performed. @var{environment} is never modified.
+Structure}). Environment variables are parsed in the program environment
+(@pxref{Environment Access,,, libc}). If you want to use an alternative
+environment, use @code{mu_parse_opts_env} (see below). The program
+environment is never modified (unless callbacks modify the environment).
 
 This function parses all arguments at once, and should only be called
 once unless you care about the order in which you receive options and
@@ -282,6 +280,17 @@ If you want to use @code{mu_parse_opts} in a function which parses some
 options, but then leaves the rest for the caller to parse, consider
 using the @code{MU_OPT_ALLOW_INVALID} flag (@pxref{Option Parsing
 Flags}).
+@end deftypefun
+
+@deftypefun int mu_parse_opts_env (int @var{argc}, @
+  char **@var{argv}, char **@var{environment}, @
+  MU_OPT *@var{options}, int @var{flags}[, MU_OPT_DATA *@var{data}])
+This function is like @code{mu_parse_opts} (see above), except that
+instead of parsing environment variables in the program environment, it
+uses the @var{environment} parameter. You can also pass
+@var{environment} as @code{NULL} to disable environment parsing.
+
+@var{environment} is never modified, unless callbacks modify it.
 @end deftypefun
 
 @deftp {Data Type} MU_OPT_DATA
@@ -1016,12 +1025,13 @@ the @code{env_var} field (@pxref{Option Structure}). Values of
 environment variables are specified in the same way as arguments are
 specified to options (@pxref{Option Arguments}).
 
-Unlike options, environment variables are parsed in the
-@var{environment} argument to @code{mu_parse_opts}, rather than in
-@var{argv} (@pxref{Parsing Options and Environment}). And unlike long
-options and suboptions, environment variables may @strong{not} be
-abbreviated. And whereas an invalid @emph{option} will cause an error,
-an invalid @emph{environment variable} will be ignored.
+Unlike options, environment variables are parsed in the program
+environment (or the @var{environment} parameter to
+@code{mu_parse_opts_env}), rather than in @var{argv} (@pxref{Parsing
+Options and Environment}). And unlike long options and suboptions,
+environment variables may @strong{not} be abbreviated. And whereas an
+invalid @emph{option} will cause an error, an invalid @emph{environment
+variable} will be ignored.
 
 Environment variables may be specified for suboptions, and environment
 variables may take suboptions as a value as well. For example, you might

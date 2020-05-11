@@ -31,8 +31,6 @@
 #include <stdio.h>
 #include <mu/options.h>
 
-extern char **environ;
-
 int subopt_none(void *data, char *err) {
   puts("suboption found: none");
   return 0;
@@ -103,7 +101,7 @@ int main(int argc, char **argv) {
                         NULL, NULL, NULL, MU_HELP_BOTH);
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, environ, options, MU_OPT_PERMUTE);
+  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
   if (MU_OPT_ERR(ret))
     return 1;
 

@@ -52,8 +52,6 @@
 
 #include "test.h"
 
-extern char **environ;
-
 #define FILE_OPT						\
   .has_arg	= MU_OPT_REQUIRED,				\
   .arg_type	= MU_OPT_FILE,					\
@@ -310,7 +308,7 @@ int main(int argc, char **argv) {
   }
 
   /* Now parse the options. */
-  ret = mu_parse_opts(argc, argv, environ, options, flags);
+  ret = mu_parse_opts(argc, argv, options, flags);
   if (MU_OPT_ERR(ret))
     return 10;		    /* 10 to indicate failed option parsing */
   MU_SHIFT_ARGS(ret);

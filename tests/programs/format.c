@@ -49,8 +49,6 @@
 
 #include "test.h"
 
-extern char **environ;
-
 struct buf_list {
   struct buf_list *next;
   char buf[4096];
@@ -157,7 +155,7 @@ int main(int argc, char **argv) {
 
   test_create_help_option(options);
 
-  ret = mu_parse_opts(argc, argv, environ, options,
+  ret = mu_parse_opts(argc, argv, options,
 		      MU_OPT_PERMUTE | MU_OPT_BUNDLE);
   if (MU_OPT_ERR(ret))
     return 1;

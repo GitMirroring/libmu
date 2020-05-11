@@ -33,8 +33,6 @@
 #include <mu/options.h>
 #include <mu/compat.h>          /* For __attribute__() */
 
-extern char **environ;
-
 /* These are messages to output in the help text. */
 #define USAGE "[OPTION]..."
 #define DESCRIPTION                                             \
@@ -94,7 +92,7 @@ int main(int argc, char **argv) {
                         "Mu Examples", NULL, MU_HELP_ALL);
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, environ, options,
+  ret = mu_parse_opts(argc, argv, options,
                       MU_OPT_BUNDLE | MU_OPT_PERMUTE);
   if (MU_OPT_ERR(ret)) {
     /* Error! If the error was an option parsing error, print a

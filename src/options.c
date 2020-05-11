@@ -52,6 +52,8 @@
 # include <fcntl.h>
 #endif
 
+extern char **environ;
+
 #include "sig2str.h"
 #include "safe.h"
 #include "format.h"
@@ -216,6 +218,26 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
 }
 
 /*
+ * Call mu_parse_opts_env() (below) with the `env' parameter set to
+ * `environ'.
+ */
+int mu_parse_opts(int argc, char **argv,
+		  MU_OPT *options, int flags, ...) {
+  MU_OPT_DATA *data;
+
+  if (flags & MU_OPT_CONTINUE) {
+    va_list ap;
+    va_start(ap, flags);
+    data = va_arg(ap, MU_OPT_DATA *);
+    va_end(ap);
+  }
+  else
+    data = NULL;
+
+  return mu_parse_opts_env(argc, argv, environ, options, flags, data);
+}
+
+/*
  * Parse options. If MU_OPT_PERMUTE is passed in `flags' and the
  * environment variable POSIXLY_CORRECT is not set, '*argv' + the
  * return value will contain only non-option positional arguments
@@ -238,8 +260,8 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
  * must have a `short_opt' of '\0', a `long_opt' of NULL, and an
  * `env_var' of NULL.
  */
-int mu_parse_opts(int argc, char **argv, char **env,
-		  MU_OPT *options, int flags, ...) {
+int mu_parse_opts_env(int argc, char **argv, char **env,
+		      MU_OPT *options, int flags, ...) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
   MU_OPT_DATA *data;
 

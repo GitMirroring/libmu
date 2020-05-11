@@ -42,8 +42,6 @@
 
 #include "test.h"
 
-extern char **environ;
-
 /*
  * Static helper functions
  */
@@ -126,7 +124,7 @@ int main(int argc, char **argv) {
   int ret;
 
   test_create_help_option(options);
-  ret = mu_parse_opts(argc, argv, environ, options, 0);
+  ret = mu_parse_opts(argc, argv, options, 0);
   if (MU_OPT_ERR(ret))
     return 1;
   MU_SHIFT_ARGS(ret);
