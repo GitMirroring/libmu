@@ -37,15 +37,11 @@
 #  --no-conditional-dependencies \
 #  --libtool \
 #  --macro-prefix=gl \
-#  fdl-1.3 \
-#  gpl-3.0 \
 #  sig2str
 
 # Specification in the form of a few gnulib-tool.m4 macro invocations:
 gl_LOCAL_DIR([])
 gl_MODULES([
-  fdl-1.3
-  gpl-3.0
   sig2str
 ])
 gl_AVOID([])
