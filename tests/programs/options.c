@@ -64,7 +64,6 @@
 #define DIR_OPT						\
   .has_arg	= MU_OPT_REQUIRED,			\
   .arg_type	= MU_OPT_DIRECTORY,			\
-  .arg		= &dir,					\
   .callback_directory = dir_callback,			\
   .arg_help	= "DIR",				\
   .help		= "list the contents of DIR"
@@ -88,7 +87,6 @@ static int read_and_print(FILE *);
 int main(int argc, char **argv) {
   const char *file_name;
   FILE *file;
-  DIR *dir;
   int found_subopt, found_subopt_arg;
   MU_OPT suboptions[] = {
     {
