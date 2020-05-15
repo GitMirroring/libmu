@@ -175,6 +175,11 @@ functions correctly. You should also include any error messages if
 applicable, and a backtrace if you can. If possible, include a source
 file (preferably minimal) that causes the bug to occur.
 
+If you are report a test failure (run by @code{make check}), include the
+file @file{tests/testsuite.log} in your report. Even if you're not
+reporting a test failure, it can still be helpful to run @code{make
+check} and include @file{tests/testsuite.log}.
+
 For more information on writing effective bug reports, I suggest reading
 Simon Tatham's excellent essay,
 @url{https://www.chiark.greenend.org.uk/~sgtatham/bugs.html, @cite{How
