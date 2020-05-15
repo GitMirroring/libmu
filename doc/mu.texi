@@ -162,21 +162,27 @@ change. Feel free to use Mu, but please keep this in mind.
 
 @cindex bugs, reporting
 @cindex reporting bugs
-Please report bugs to @email{AsDaGo@@posteo.net}. Include enough
-information to reproduce the bug if possible, as well as the version of
-the library, your machine architecture, operating system, etc. Make sure
-to read the documentation for the functions you are using, and ensure
-that you are using the functions correctly. You should also include any
-error messages if applicable, and a backtrace if you can. If possible,
-include a source file (preferably minimal) that causes the bug to occur.
+Please report bugs to the
+@url{https://savannah.nongnu.org/bugs/?group=libmu&func=additem, bug
+tracker at Savannah}. You may also email bug reports to the
+@email{libmu-bug@@nongnu.org} mailing list. See also the
+@url{https://lists.nongnu.org/mailman/listinfo/libmu-bug, list
+information page for libmu-bug}. Include enough information to reproduce
+the bug if possible, as well as the version of Mu, your machine
+architecture, operating system, etc. Make sure to read the documentation
+for the functions you are using, and ensure that you are using the
+functions correctly. You should also include any error messages if
+applicable, and a backtrace if you can. If possible, include a source
+file (preferably minimal) that causes the bug to occur.
 
 For more information on writing effective bug reports, I suggest reading
 Simon Tatham's excellent essay,
 @url{https://www.chiark.greenend.org.uk/~sgtatham/bugs.html, @cite{How
 to Report Bugs Effectively}}
 
-You can also send bug reports for the manual itself to
-@email{AsDaGo@@posteo.net}.
+You can also send reports for bugs in this manual itself to the
+@url{https://savannah.nongnu.org/bugs/?group=libmu&func=additem, bug
+tracker} or @email{libmu-bug@@nongnu.org, mailing list}.
 
 @node Parsing Options and Environment
 @chapter Parsing Options and Environment
