@@ -39,6 +39,9 @@
 #define STR(x)	#x
 #define XSTR(x)	STR(x)
 
+/* The name the program was invoked as. */
+extern const char *prog_name;
+
 /* Define strtoullt() to the next best thing if we don't have
    strtoull(). `ullong_t' is the type that strtoullt() returns, and
    ULLONG_T_MAX is the maximum value a `ullong_t' can hold. */
@@ -94,43 +97,24 @@ typedef unsigned long ullong_t;
   mu_format_help(stream, argv[0], TEST_USAGE,		\
 		 _TEST_FULL_DESC, _TEST_NOTES, options)
 
-/*
- * An option to print out the name of the program (argv[0]). We have
- * to #define it so we can use 'argv[0]'.
- */
-#define _test_name_opt {					\
-    .long_opt	= "name",					\
-    .has_arg	= MU_OPT_NONE,					\
-    .callback_none = _test_print_name,				\
-    .cb_data	= argv[0],					\
-    .help	= "print the name of this program and exit"	\
-  }
+int _test_print_name(void *, char *);
+int _test_print_version(void *, char *);
+void test_init(int, char **);
+int get_int_str(int *, const char **, const char *, char *);
+int get_str_char(char **, char *, const char *, char *);
+int get_size_1(size_t *, const char *, char *);
+int get_size_2(size_t *, size_t *, const char *, char *);
 
 #ifdef TEST_NAME
 /*
- * Print version information and exit.
+ * An option to print out the name of the program.
  */
-static int _test_print_version(void *data, char *err) {
-  unsigned short col = 0;
-  if (mu_format(stdout, &col, 0, 70, 0, 0,
-TEST_NAME ": part of the " PACKAGE_STRING " test suite.\n\
-Copyright (C) 2020 Asher Gordon <AsDaGo@posteo.net>\n\
-\n\
-This test suite is part of " PACKAGE_NAME ".\n\
-\n"
-PACKAGE_NAME " comes with ABSOLUTELY NO WARRANTY. You can \
-redistribute and/or modify " PACKAGE_NAME " under the terms of the \
-GNU General Public License, version 3 or, at your option, any later \
-version.\n\
-\n\
-For more information, see the file COPYING.\n") < 0 ||
-      fflush(stdout) == EOF) {
-    snprintf(err, MU_OPT_ERR_MAX,
-	     "cannot print version information: %s", strerror(errno));
-    return 1;
-  }
-  exit(0);
-}
+static const MU_OPT _test_name_opt = {
+  .long_opt	= "name",
+  .has_arg	= MU_OPT_NONE,
+  .callback_none = _test_print_name,
+  .help		= "print the name of this program and exit"
+};
 
 /*
  * An option to print version information. This is used by
@@ -141,14 +125,9 @@ static const MU_OPT _test_version_opt = {
   .long_opt	= "version",
   .has_arg	= MU_OPT_NONE,
   .callback_none = _test_print_version,
+  .cb_data	= TEST_NAME,
   .help		= "print version information and exit"
 };
 #endif /* TEST_NAME */
-
-int _test_print_name(void *, char *);
-int get_int_str(int *, const char **, const char *, char *);
-int get_str_char(char **, char *, const char *, char *);
-int get_size_1(size_t *, const char *, char *);
-int get_size_2(size_t *, size_t *, const char *, char *);
 
 #endif /* !_TEST_H */

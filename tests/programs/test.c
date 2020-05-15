@@ -28,9 +28,11 @@
 #endif
 
 #include <stdio.h>
+#include <unistd.h>
 #include <string.h>
 #include <ctype.h>
 #include <limits.h>
+#include <assert.h>
 
 /* Mu includes */
 #include <options.h>
@@ -39,18 +41,116 @@
 
 #include "test.h"
 
+/* The name the program was invoked as; set by test_init(). */
+const char *prog_name = NULL;
+
 /*
- * Print the name of the program (passed in `data') and exit.
+ * Static helper functions
+ */
+char **split(const char *, int, char **);
+
+/*
+ * Print the name of the program and exit.
  */
 int _test_print_name(void *data, char *err) {
-  const char *name = data;
-  if (puts(name) == EOF) {
+  if (puts(prog_name) == EOF) {
     snprintf(err, MU_OPT_ERR_MAX,
 	     "cannot print program name, '%s': %s",
-	     name, strerror(errno));
+	     prog_name, strerror(errno));
     return 1;
   }
   exit(0);
+}
+
+/*
+ * Print version information and exit.
+ */
+int _test_print_version(void *data, char *err) {
+  const char *name = data;
+  unsigned short col = 0;
+
+  if (mu_format(stdout, &col, 0, 70, 0, 0,
+"%s: part of the " PACKAGE_STRING " test suite.\n\
+Copyright (C) 2020 Asher Gordon <AsDaGo@posteo.net>\n\
+\n\
+This test suite is part of " PACKAGE_NAME ".\n\
+\n"
+PACKAGE_NAME " comes with ABSOLUTELY NO WARRANTY. You can \
+redistribute and/or modify " PACKAGE_NAME " under the terms of the \
+GNU General Public License, version 3 or, at your option, any later \
+version.\n\
+\n\
+For more information, see the file COPYING.\n", name) < 0 ||
+      fflush(stdout) == EOF) {
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot print version information: %s", strerror(errno));
+    return 1;
+  }
+  exit(0);
+}
+
+/*
+ * Initialize the test program. This must be called first thing in
+ * main().
+ */
+void test_init(int argc, char **argv) {
+  int has_version_opt;
+  MU_OPT options[] = {
+    {
+     .short_opt	= 'v',
+     .long_opt	= "version",
+     /* Make this take an optional argument, because we don't want to
+	diagnose an argument passed to --version here, but rather when
+	the test program calls mu_parse_opts(). */
+     .has_arg	= MU_OPT_OPTIONAL,
+     .arg_type	= MU_OPT_STRING,
+     .found_opt	= &has_version_opt,
+    },
+    { 0 }
+  };
+  const char *valgrind;
+  char **vg_argv;
+
+  prog_name = argv[0];
+
+  if (getenv("RUN_UNDER_VALGRIND"))
+    return;
+  valgrind = getenv("VALGRIND");
+  if (!valgrind)
+    return;
+
+  /* Check if we were given the '--version' option. If we were, we
+     don't want to run under valgrind, because we're being probably
+     being called from AT_TESTED, not as an actual test. */
+  if (MU_OPT_ERR(mu_parse_opts(argc, argv, options,
+			       MU_OPT_ALLOW_INVALID))) {
+    mu_die(-1, "error while looking for '--version' "
+	   "(this should not be happening)");
+  }
+  if (has_version_opt)
+    return;
+
+  /* Set the RUN_UNDER_VALGRIND environment variable so that the child
+     knows it was run under Valgrind. */
+  if (setenv("RUN_UNDER_VALGRIND", "yes", 0))
+    mu_die(-1, "%s: cannot set RUN_UNDER_VALGRIND: %s\n",
+	   prog_name, strerror(errno));
+
+  /* We need to run ourselves under Valgrind. Believe it or not, it's
+     actually easier to do it here rather than in the testsuite
+     script, because of wrapper script and Libtool complications. */
+  errno = 0;
+  vg_argv = split(valgrind, argc, argv);
+  if (!vg_argv) {
+    if (errno)
+      mu_die(1, "%s: cannot split '%s': %s\n",
+	     prog_name, valgrind, strerror(errno));
+    /* VALGRIND was empty, so don't run it after all. */
+    return;
+  }
+  execvp(vg_argv[0], vg_argv);
+  mu_die(1, "%s: failed to execute '%s': %s\n",
+	 prog_name, vg_argv[0], strerror(errno));
 }
 
 /*
@@ -186,4 +286,78 @@ int get_size_2(size_t *size1, size_t *size2,
   *size1 = result1;
   *size2 = result2;
   return 0;
+}
+
+/***************************\
+|* Static helper functions *|
+\***************************/
+
+/*
+ * Perform very simple argument splitting on spaces. `append_argc' and
+ * `append_argv' specify extra arguments to append after splitting is
+ * performed. Returns a dynamically allocated argument vector on
+ * success. If an error occured, NULL is returned and `errno' is set
+ * to indicate the error. If the returned argument vector would be
+ * empty except for `append_argv', NULL is returned and `errno' is
+ * left unchanged.
+ */
+char **split(const char *arg, int append_argc, char **append_argv) {
+  int argc;
+  char **argv;
+  const char *pos;
+  int errno_save;
+
+  errno_save = errno;
+
+  assert(append_argc >= 0);
+
+  /* Strip leading spaces. */
+  while (*arg && isspace(*arg)) arg++;
+
+  /* Now get `argc'. */
+  argc = 0;
+  pos = arg;
+  while (*pos) {
+    while (*pos && !isspace(*pos)) pos++;
+    while (*pos && isspace(*pos)) pos++;
+    if (++argc == INT_MAX) {
+      errno = E2BIG;
+      return NULL;
+    }
+  }
+
+  if (!argc) {
+    errno = errno_save;
+    return NULL;
+  }
+
+  /* Now get `argv'. +1 for the terminating NULL. */
+  argv = malloc(sizeof(*argv) * (argc + append_argc + 1));
+  if (!argv)
+    return NULL;
+  for (int i = 0; i < argc; i++) {
+    pos = arg;
+    while (*pos && !isspace(*pos)) pos++;
+    argv[i] = strndup(arg, pos - arg);
+    if (!argv[i]) {
+      errno_save = errno;
+      while (--i >= 0)
+	free(argv[i]);
+      free(argv);
+      errno = errno_save;
+      return NULL;
+    }
+    arg = pos;
+    while (*arg && isspace(*arg)) arg++;
+  }
+  assert(!*arg);
+
+  /* Now append the rest of the arguments. */
+  memcpy(argv + argc, append_argv,
+	 sizeof(*append_argv) * append_argc);
+
+  /* And terminate the argument vector. */
+  argv[argc + append_argc] = NULL;
+
+  return argv;
 }

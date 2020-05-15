@@ -153,6 +153,8 @@ int main(int argc, char **argv) {
   char *text;
   unsigned short col;
 
+  test_init(argc, argv);
+
   test_create_help_option(options);
 
   ret = mu_parse_opts(argc, argv, options,

@@ -61,6 +61,7 @@ int main(int argc, char **argv) {
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
      .callback_string = die_callback,
+     .cb_data	= options,
      .arg_help	= "STATUS,MESSAGE",
      .help	= "call mu_die(STATUS, MESSAGE)"
     },
@@ -123,6 +124,8 @@ int main(int argc, char **argv) {
   };
   int ret;
 
+  test_init(argc, argv);
+
   test_create_help_option(options);
   ret = mu_parse_opts(argc, argv, options, 0);
   if (MU_OPT_ERR(ret))
@@ -149,8 +152,15 @@ static int die_callback(int has_arg, const char *arg,
 			void *data, char *err) {
   int status;
   const char *msg;
+  MU_OPT *options = data;
+
   if (get_int_str(&status, &msg, arg, err))
     return 1;
+
+  /* This isn't really necessary, but it stops valgrind from warning,
+     which allows us to check for real leaks. */
+  mu_free_opts(options);
+
   mu_die(status, "%s", msg);
 }
 
@@ -208,7 +218,16 @@ static int xreallocarray_callback(int has_arg, const char *arg,
  * or may not be the maximum number a `size_t' can hold.
  */
 static int print_size_max(void *data, char *err) {
-  printf("%"PRIdULLT",8,%"PRIdULLT"\n",
-	 ULLONG_T_MAX, ULLONG_T_MAX / 8);
+  if (ULLONG_T_MAX > SIZE_MAX / 2 && getenv("RUN_UNDER_VALGRIND")) {
+    /* This is so that Valgrind doesn't warn about fishy argument
+       values. */
+    printf("%"PRIdULLT",8,%"PRIdULLT"\n",
+	   (ullong_t)(SIZE_MAX / 2), (ullong_t)(SIZE_MAX / 16));
+  }
+  else {
+    printf("%"PRIdULLT",8,%"PRIdULLT"\n",
+	   ULLONG_T_MAX, ULLONG_T_MAX / 8);
+  }
+
   return 0;
 }

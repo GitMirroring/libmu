@@ -267,6 +267,8 @@ int main(int argc, char **argv) {
   int ret;
   int flags = 0;
 
+  test_init(argc, argv);
+
   test_create_help_option(options);
 
   /* Get the flags to use for parsing options and also set any

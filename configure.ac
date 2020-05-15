@@ -33,8 +33,12 @@ AC_CONFIG_FILES([doc/examples/run-example.sh],
 AM_INIT_AUTOMAKE([-Wall -Werror])
 
 # Build examples recursively. This provides an 'examples' target that
-# we can use to build examples, since they aren't built by default.
-AM_EXTRA_RECURSIVE_TARGETS([examples])
+# we can use to build examples, since they aren't built by
+# default. Also provide rules to run the self tests under Valgrind
+# only or without Valgrind only.
+AM_EXTRA_RECURSIVE_TARGETS([examples check-no-valgrind
+			    installcheck-no-valgrind
+			    check-valgrind installcheck-valgrind])
 
 # Don't override user variables (CFLAGS, CPPFLAGS, etc.); instead, use
 # the AM_* variants.
@@ -156,13 +160,35 @@ AS_IF([test "x$enable_Wall" = xyes],
 # Make all warnings fatal
 AC_ARG_ENABLE([Werror],
 	      [AS_HELP_STRING([--enable-Werror],
-	      [Make all warnings fatal])],
+	      [make all warnings fatal])],
 	      # Don't put -Werror in AM_CFLAGS yet, because it should
 	      # not be set when we check for functions; just make sure
 	      # our argument was either "yes" or "no"
 	      [AS_IF([test "x$enableval" != xyes -a "x$enableval" != xno],
 	       [AC_MSG_ERROR(
 		[unsupported argument for --enable-Werror: \`$enableval'])])])
+
+# Support for running self tests under Valgrind. Both Gnulib and the
+# Autoconf Archive have macros for this, but neither are quite
+# flexible enough.
+AC_ARG_WITH([valgrind],
+	    [AS_HELP_STRING([--without-valgrind@<:@=VALGRIND@:>@],
+	    [disable running self tests under Valgrind (default is to
+	     use Valgrind if available); if VALGRIND is given, it will
+	     be used instead of 'valgrind'])])
+
+AS_IF([test "x$with_valgrind" != xno],
+ [AS_IF([test "x$with_valgrind" = xyes || \
+	 test "x${with_valgrind+set}" != xset],
+   [valgrind=valgrind],
+   [valgrind=$with_valgrind])
+  AC_CHECK_PROGS([VALGRIND], [$valgrind])
+  AS_IF([test "x${VALGRIND+set}" != xset],
+   [AS_IF([test "x${with_valgrind+set}" = xset],
+     [AC_MSG_ERROR([cannot find $valgrind])],
+     [with_valgrind=no])])])
+
+AM_CONDITIONAL([WITH_VALGRIND], [test "x$with_valgrind" != xno])
 
 # Initialize Gnulib
 gl_INIT

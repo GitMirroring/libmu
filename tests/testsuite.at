@@ -29,7 +29,9 @@
 # Run COMMANDS in a subshell and set VAR to the output, failing the
 # test group if COMMANDS exited with a nonzero status.
 m4_define([SUBSHELL],
- [$1=`$2`
+ [# There's no need to run $2 under valgrind, since we only want to
+  # get its output.
+  $1=`VALGRIND= $2`
   status=$?
   AT_FAIL_IF([test $status -ne 0])])
 
@@ -51,6 +53,16 @@ m4_define([SIZE_MAX],
   SUBSHELL([size_max], [echo "$size_str" | sed "s/$size_exp/\1/"])
   SUBSHELL([size_divisor], [echo "$size_str" | sed "s/$size_exp/\2/"])
   SUBSHELL([size_quotient], [echo "$size_str" | sed "s/$size_exp/\3/"])])
+
+# SETUP(NAME)
+# -----------
+# Invoke AT_SETUP(NAME) and AT_CAPTURE_FILE([valgrind.log]). Ideally
+# we would be able to only capture valgrind.log if we are running
+# under Valgrind, but, unfortunately, this is impossible since
+# AT_CAPTURE_FILES just defines some M4 stuff and expands to nothing.
+m4_define([SETUP],
+ [AT_SETUP($@)
+  AT_CAPTURE_FILE([valgrind.log])])
 
 ## ---------------------------------- ##
 ## Macros for testing option parsing. ##
@@ -210,7 +222,7 @@ AT_COLOR_TESTS
 AT_BANNER([Option Parsing])
 AT_TESTED([options])
 
-AT_SETUP([Option Syntax])
+SETUP([Option Syntax])
 PROG_NAMES([options])
 
 # Check option bundling. -w and -x take no arguments, and should be
@@ -334,7 +346,7 @@ CHECK_OPTIONS([10], [],
 
 AT_CLEANUP
 
-AT_SETUP([Help Output])
+SETUP([Help Output])
 PROG_NAMES([options])
 
 # Don't check the help output exactly, because the format may
@@ -349,19 +361,19 @@ AT_CHECK([grep '^Mandatory arguments to long options are mandatory for short opt
 
 AT_CLEANUP
 
-AT_SETUP([Man Page Output])
+SETUP([Man Page Output])
 PROG_NAMES([options])
 
 # Skip if we can't find the 'man' program.
 AT_CHECK([man --version || exit 77], [0], [ignore])
 
 # Make sure that man page output compiles properly.
-AT_CHECK([options --help=man | MANWIDTH=80 man -l -Tascii -],
-	 [0], [ignore])
+AT_CHECK([options --help=man], [0], [stdout])
+AT_CHECK([MANWIDTH=80 man -l -Tascii stdout], [0], [ignore])
 
 AT_CLEANUP
 
-AT_SETUP([Integer Arguments])
+SETUP([Integer Arguments])
 PROG_NAMES([options])
 
 CHECK_INT_OPT([0],
@@ -390,7 +402,7 @@ CHECK_INT_OPT([10], [],
 
 AT_CLEANUP
 
-AT_SETUP([Floating-point Arguments])
+SETUP([Floating-point Arguments])
 PROG_NAMES([options])
 
 CHECK_FLOAT_OPT([0],
@@ -407,7 +419,7 @@ CHECK_FLOAT_OPT([10], [],
 
 AT_CLEANUP
 
-AT_SETUP([Boolean Arguments])
+SETUP([Boolean Arguments])
 PROG_NAMES([options])
 
 CHECK_BOOL_OPT([0],
@@ -425,7 +437,7 @@ CHECK_BOOL_OPT([10], [],
 
 AT_CLEANUP
 
-AT_SETUP([File Arguments])
+SETUP([File Arguments])
 PROG_NAMES([options])
 
 AT_DATA([test],
@@ -455,7 +467,7 @@ CHECK_FILE_OPT([10], [],
 
 AT_CLEANUP
 
-AT_SETUP([Directory Arguments])
+SETUP([Directory Arguments])
 PROG_NAMES([options])
 
 AS_MKDIR_P([dir/subdir/subdir])
@@ -488,7 +500,7 @@ AT_CLEANUP
 AT_BANNER([Text Formatting])
 AT_TESTED([format])
 
-AT_SETUP([Line Wrapping and Breaking])
+SETUP([Line Wrapping and Breaking])
 
 CHECK_FORMAT([Hello. This is some pretty long text. Aaaaaaaaaaaaaaaaaaaaaaaaaaaaand that's a pretty long word.
 ], [0],
@@ -515,7 +527,7 @@ Here's some more text
 
 AT_CLEANUP
 
-AT_SETUP([Indentation])
+SETUP([Indentation])
 
 CHECK_FORMAT([This text is indented.
 
@@ -536,7 +548,7 @@ CHECK_FORMAT([It also works the same way even if the following lines were a resu
 
 AT_CLEANUP
 
-AT_SETUP([Tab Stops])
+SETUP([Tab Stops])
 
 CHECK_FORMAT([Tabs[,] such as this one: "	"[,] are expanded to spaces. The current tab stop is 8. Here is one more tab: "	".
 ], [0],
@@ -555,7 +567,7 @@ AT_CLEANUP
 AT_BANNER([Safety Functions])
 AT_TESTED([safety])
 
-AT_SETUP([Die and Warn])
+SETUP([Die and Warn])
 
 AT_CHECK([safety --die=10,message], [10], [], [stderr])
 # The '|| exit 1' is just in case grep fails with a status other than 1.
@@ -580,7 +592,7 @@ AT_CHECK([safety --warn='message
 
 AT_CLEANUP
 
-AT_SETUP([Memory Allocation])
+SETUP([Memory Allocation])
 SIZE_MAX
 
 # Make sure allocating sane amounts of memory works.
@@ -605,7 +617,7 @@ AT_CLEANUP
 AT_BANNER([Compatibility Functions])
 AT_TESTED([compat])
 
-AT_SETUP([String Functions])
+SETUP([String Functions])
 
 AT_CHECK([compat --asprintf=message], [0],
 [ret = asprintf(&str[,] "%s"[,] "message");
@@ -623,7 +635,7 @@ pos: "" (empty)
 
 AT_CLEANUP
 
-AT_SETUP([Allocation Functions])
+SETUP([Allocation Functions])
 SIZE_MAX
 
 AT_CHECK([compat --reallocarray=10,10], [0],

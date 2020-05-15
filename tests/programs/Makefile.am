@@ -31,5 +31,10 @@ AM_CPPFLAGS = -I$(top_srcdir)/src
 
 LDADD = $(top_builddir)/src/libmu.la
 
-# Build the test programs for the testsuite.
-check-local: $(EXTRA_PROGRAMS)
+# Build the test programs for the testsuite. The
+# {install,}check-no-valgrind rules are always built, even for
+# {install,}check-valgrind. That's because {install,}check-valgrind
+# just calls 'make {install,}check-no-valgrind' with the appropriate
+# variables set up.
+check-no-valgrind-local: $(EXTRA_PROGRAMS)
+installcheck-no-valgrind-local: $(EXTRA_PROGRAMS)

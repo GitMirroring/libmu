@@ -84,6 +84,8 @@ int main(int argc, char **argv) {
   };
   int ret;
 
+  test_init(argc, argv);
+
   test_create_help_option(options);
   ret = mu_parse_opts(argc, argv, options, 0);
   if (MU_OPT_ERR(ret))
@@ -137,12 +139,17 @@ static int strchrnul_callback(int has_arg, const char *arg,
 static int reallocarray_callback(int has_arg, const char *arg,
 				 void *data, char *err) {
   size_t nmemb, size;
-  void *ptr;
+  void *ptr, *newptr;
+
   if (get_size_2(&nmemb, &size, arg, err))
     return 1;
-  ptr = reallocarray(mu_xmalloc(1), nmemb, size);
-  free(ptr);
+  ptr = mu_xmalloc(1);
+  newptr = reallocarray(ptr, nmemb, size);
+  if (!newptr)
+    free(ptr);
+  free(newptr);
   printf("ptr = reallocarray(mu_xmalloc(1), %zu, %zu);\n"
-	 "ptr: %s\n", nmemb, size, ptr ? "<valid pointer>" : "NULL");
+	 "ptr: %s\n",
+	 nmemb, size, newptr ? "<valid pointer>" : "NULL");
   return 0;
 }
