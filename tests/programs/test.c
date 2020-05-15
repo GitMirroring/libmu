@@ -120,8 +120,8 @@ void test_init(int argc, char **argv) {
     return;
 
   /* Check if we were given the '--version' option. If we were, we
-     don't want to run under valgrind, because we're being probably
-     being called from AT_TESTED, not as an actual test. */
+     don't want to run under valgrind, because we're probably being
+     called from AT_TESTED, not as an actual test. */
   if (MU_OPT_ERR(mu_parse_opts(argc, argv, options,
 			       MU_OPT_ALLOW_INVALID))) {
     mu_die(-1, "error while looking for '--version' "
