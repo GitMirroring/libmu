@@ -168,16 +168,6 @@ int main(int argc, char **argv) {
   if (!subindent_given)
     subindent = indent;
 
-  if (width && (indent >= width || subindent >= width)) {
-    if (indent >= width)
-      fprintf(stderr, "%s: indent (%ld) must be less than "
-	      "width (%ld)\n", argv[0], indent, width);
-    if (subindent_given && subindent >= width)
-      fprintf(stderr, "%s: subindent (%ld) must be less than "
-	      "width (%ld)\n", argv[0], subindent, width);
-    return 1;
-  }
-
   /* Get the text to format. */
   text = get_text(argc, argv, file, filename, options);
 
@@ -205,7 +195,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "%s: cannot format text: %s\n",
 	    argv[0], strerror(errno));
 
-  return ret;
+  return !!ret;
 }
 
 /***************************\

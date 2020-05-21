@@ -188,19 +188,16 @@ m4_define([_FORMAT_OPT], [m4_if([$2], [], [], [$1 $2])])
 # Format TEXT with a goal of GOAL, a width of WIDTH, an indent of
 # INDENT, and a subindent of SUBINDENT. Expand tabs to a width of
 # TAB-STOP. The rest of the parameters are passed directly to
-# AT_CHECK, except that STDOUT defaults to TEXT if STDOUT is not given
-# (or checking against 'input' if TEXT is 'input'). If TEXT is the
-# literal 'input', format from a file called 'input' instead.
+# AT_CHECK. If TEXT is the literal 'input', format from a file called
+# 'input' instead.
 m4_define([_CHECK_FORMAT],
- [m4_if([$1], [input], [AS_LN_S([input], [expout])])
-  AT_CHECK(m4_normalize([format _FORMAT_OPT([--goal],	   [$5])
+ [AT_CHECK(m4_normalize([format _FORMAT_OPT([--goal],	   [$5])
 				_FORMAT_OPT([--width],	   [$6])
 				_FORMAT_OPT([--indent],	   [$7])
 				_FORMAT_OPT([--subindent], [$8])
 				_FORMAT_OPT([--tab-stop],  [$9])]) \
 	   m4_if([$1], [input], [--file input], ["AS_ESCAPE([$1])"]),
-	   [$2], [m4_default([$3], [m4_if([$1], [input],
-				     [expout], [$1])])], [$4])])
+	   [$2], [$3], [$4])])
 
 # CHECK_FORMAT(TEXT, [STATUS = 0], [STDOUT], [STDERR],
 #	       [GOAL], [WIDTH], [INDENT], [SUBINDENT], [TAB-STOP])
@@ -211,6 +208,17 @@ m4_define([CHECK_FORMAT],
  [_CHECK_FORMAT($@)
   AT_DATA([input], [$1])
   _CHECK_FORMAT([input], m4_shift($@))])
+
+# CHECK_FORMAT_ERR([GOAL], [WIDTH], [INDENT],
+#		   [SUBINDENT], [TAB-STOP], [STDOUT])
+# ---------------------------------------------------
+# Call CHECK_FORMAT, expecting an error of EINVAL. If STDOUT is given,
+# it will be passed to CHECK_FORMAT.
+m4_define([CHECK_FORMAT_ERR],
+ [# We have to use 'experr' so that $format_name gets expanded.
+  AS_ECHO(["$format_name: cannot format text: Invalid argument"]) > experr
+  CHECK_FORMAT([This is some text test--er[,] test text.
+], [1], [$6], [experr], [$1], [$2], [$3], [$4], [$5])])
 
 AT_INIT
 AT_COLOR_TESTS
@@ -561,6 +569,18 @@ CHECK_FORMAT([This time[,] the tab stop is 16. Here are two more tabs[,] between
 [This time[,] the tab stop is 16. Here are two more tabs[,]
 between the strings "TAB": TAB  TAB             TAB.
 ], [], [60], [0], [], [], [16])
+
+AT_CLEANUP
+
+SETUP([Format Function Error Handling])
+PROG_NAMES([format])
+
+CHECK_FORMAT_ERR([0], [5], [10], [0])
+# mu_format() (and mu_format_string()) might first write some output
+# before it discovers that the subindent is invalid. So ignore
+# standard output.
+CHECK_FORMAT_ERR([0], [5], [0], [10], [], [ignore])
+CHECK_FORMAT_ERR([10], [5], [0], [0])
 
 AT_CLEANUP
 

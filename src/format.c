@@ -255,8 +255,10 @@ static int format_part(char **formatted, unsigned short *col,
   unsigned short n_indent;
   enum { SPLIT_NONE = 0, SPLIT_SPACE, SPLIT_WORD } split;
 
-  if (width)
-    assert(indent < width);
+  if (!col || (width && (indent >= width || goal > width))) {
+    errno = EINVAL;
+    return -1;
+  }
 
   if (!**str)
     return 0;
