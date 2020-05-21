@@ -15,9 +15,11 @@ Release info for Mu:
       rather than '...'. The *_string variants return a string with
       the formatted text rather than printing it to a file.
 
-    + mu_parse_opts: Parse options and environment variables. Intended
-      to be a replacement for GNU getopt_long() and
-      getopt_long_only(). Supports both long and short options.
+    + mu_parse_opts, mu_parse_opts_env: Parse options and environment
+      variables. Intended to be a replacement for GNU getopt_long()
+      and getopt_long_only(). Supports both long and short options.
+
+    + mu_opt_data_init: Initialize a value of type MU_OPT_DATA.
 
     + mu_parse_subopts: Parse suboptions. Normally, you should not use
       this directly.

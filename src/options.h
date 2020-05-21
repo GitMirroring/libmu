@@ -78,10 +78,8 @@ enum MU_OPT_ARG_TYPE {
   MU_OPT_SUBOPT
 };
 
-/* An opaque data structure to pass to mu_parse_opts(). */
-typedef struct _mu_opt_data {
-  char stop_parsing, skip_env;
-} MU_OPT_DATA;
+/* An opaque data type to pass to mu_parse_opts(). */
+typedef int MU_OPT_DATA;
 
 typedef struct _mu_opt {
   enum MU_OPT_HAS_ARG has_arg; /* Whether the option has an argument */
@@ -147,6 +145,7 @@ typedef struct _mu_opt {
 
 int mu_parse_opts(int, char **, MU_OPT *, int, ...);
 int mu_parse_opts_env(int, char **, char **, MU_OPT *, int, ...);
+void mu_opt_data_init(MU_OPT_DATA *);
 int mu_parse_subopts(const char *, char *, MU_OPT *);
 void mu_shift_args(int *, char ***, int);
 void mu_free_opts(MU_OPT *);

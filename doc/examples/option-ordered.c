@@ -59,10 +59,13 @@ int main(int argc, char **argv) {
     },
     { 0 }       /* So `mu_parse_opts' knows where to stop */
   };
+  MU_OPT_DATA data;
+
+  /* Initialize `data' once before calling mu_parse_opts(). */
+  mu_opt_data_init(&data);
 
   while (argc > 1) {
     int ret;
-    static MU_OPT_DATA data = { 0 };
 
     /* Parse options. */
     ret = mu_parse_opts(argc, argv, options,

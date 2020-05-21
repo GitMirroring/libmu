@@ -84,6 +84,10 @@ extern char **environ;
    the terimanl width. */
 #define USAGE_DEFAULT_WIDTH 80
 
+/* Internal flags for mu_parse_opts{,_env}(). */
+#define FLAG_STOP_PARSING	0b00000001
+#define FLAG_SKIP_ENV		0b00000010
+
 /* Types to pass to handle_option(). */
 enum opt_type {
   OPT_TYPE_SHORT,
@@ -223,18 +227,19 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
  */
 int mu_parse_opts(int argc, char **argv,
 		  MU_OPT *options, int flags, ...) {
-  MU_OPT_DATA *data;
+  MU_OPT_DATA *internal_flags;
 
   if (flags & MU_OPT_CONTINUE) {
     va_list ap;
     va_start(ap, flags);
-    data = va_arg(ap, MU_OPT_DATA *);
+    internal_flags = va_arg(ap, MU_OPT_DATA *);
     va_end(ap);
   }
   else
-    data = NULL;
+    internal_flags = NULL;
 
-  return mu_parse_opts_env(argc, argv, environ, options, flags, data);
+  return mu_parse_opts_env(argc, argv, environ, options,
+			   flags, internal_flags);
 }
 
 /*
@@ -263,18 +268,18 @@ int mu_parse_opts(int argc, char **argv,
 int mu_parse_opts_env(int argc, char **argv, char **env,
 		      MU_OPT *options, int flags, ...) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
-  MU_OPT_DATA *data;
+  MU_OPT_DATA *internal_flags;
 
   if (flags & MU_OPT_CONTINUE) {
     va_list ap;
 
     va_start(ap, flags);
-    data = va_arg(ap, MU_OPT_DATA *);
+    internal_flags = va_arg(ap, MU_OPT_DATA *);
     va_end(ap);
 
-    assert(data);
+    assert(internal_flags);
 
-    if (data->stop_parsing)
+    if (*internal_flags & FLAG_STOP_PARSING)
       return 0;
   }
   else {
@@ -282,7 +287,7 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
        that 'flags &= ~MU_OPT_PERMUTE' might cause 'flags &
        MU_OPT_CONTINUE' to be 0, but it's not smart enough to realize
        that it actually won't). */
-    data = NULL;
+    internal_flags = NULL;
   }
 
   init_opts(argv[0], options, 0);
@@ -294,7 +299,8 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
 
   /* Parse the environment first (because command line options should
      take precedence). */
-  if (env && !(flags & MU_OPT_CONTINUE && data->skip_env)) {
+  if (env && !(flags & MU_OPT_CONTINUE &&
+	       *internal_flags & FLAG_SKIP_ENV)) {
     for (; *env; env++) {
       ret = parse_env_var(argv[0], *env, options, flags);
       if (MU_OPT_ERR(ret)) {
@@ -326,7 +332,7 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
       /* Remember to stop parsing options if we're going to be called
 	 again. */
       if (flags & MU_OPT_CONTINUE)
-	data->stop_parsing = 1;
+	*internal_flags |= FLAG_STOP_PARSING;
 
       break;
     }
@@ -368,6 +374,14 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
     mu_free_opts(options);
 
   return args_parsed;
+}
+
+/*
+ * Initialize '*data'. This should be called before passing `data' to
+ * mu_parse_opts{,_env}().
+ */
+void mu_opt_data_init(MU_OPT_DATA *data) {
+  *data = 0;
 }
 
 /*
