@@ -319,13 +319,18 @@ static int format_part(char **formatted, unsigned short *col,
 	const char *s = pos;
 
 	while (s > *str && !isspace(*s)) s--;
-	while (s > *str && isspace(*s)) s--;
 
-	/* If `s' == '*str', the word takes up the whole
-	   line. Otherwise, split the line. */
+	/* If 's == *str', the word takes up the whole
+	   line. Otherwise, we might need to split it. */
 	if (s > *str) {
-	  split = SPLIT_WORD;
-	  break;
+	  while (s > *str && isspace(*s)) s--;
+
+	  /* If 's == *str && isspace(*s)', the word takes up the
+	     whole line. Otherwise, split the line. */
+	  if (s > *str || !isspace(*s)) {
+	    split = SPLIT_WORD;
+	    break;
+	  }
 	}
       }
     }
@@ -386,10 +391,10 @@ static int format_part(char **formatted, unsigned short *col,
     for (i = size - 1; i && !isspace((*formatted)[i]); i--);
     for (j = i; j && isspace((*formatted)[j]); j--);
 
-    if (j || isspace(**str)) {
+    if (j || !isspace((*formatted)[j]) || isspace(**str)) {
       do pos--; while (pos > *str && !isspace(*pos));
       if (isspace(*pos)) pos++;
-      size = j + !!j;
+      size = j + !isspace(**str);
     }
     else {
       /* The word takes up the whole line, so just put a dash at the
