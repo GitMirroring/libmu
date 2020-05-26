@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
   };
   MU_OPT options[] = {
     {
-     .short_opt       = 'a',
+     .short_opt       = "a",
      .long_opt        = "an-option",
      .env_var         = "AN_ENV_VAR",
      .has_arg         = MU_OPT_OPTIONAL,
@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
      "an option with an equivalent environment variable"
     },
     {
-     .short_opt       = 'b',
+     .short_opt       = "b",
      .long_opt        = "another-option",
      .has_arg         = MU_OPT_OPTIONAL,
      .arg_type        = MU_OPT_STRING,

@@ -97,7 +97,7 @@ void test_init(int argc, char **argv) {
   int has_version_opt;
   MU_OPT options[] = {
     {
-     .short_opt	= 'v',
+     .short_opt	= "v",
      .long_opt	= "version",
      /* Make this take an optional argument, because we don't want to
 	diagnose an argument passed to --version here, but rather when

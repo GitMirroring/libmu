@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
   };
   MU_OPT options[] = {
     {
-     .short_opt = 'o',
+     .short_opt = "o",
      .long_opt  = "options",
      .has_arg   = MU_OPT_REQUIRED,
      .arg_type  = MU_OPT_SUBOPT,

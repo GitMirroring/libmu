@@ -56,7 +56,7 @@ static int print_size_max(void *, char *);
 int main(int argc, char **argv) {
   MU_OPT options[] = {
     {
-     .short_opt	= 'd',
+     .short_opt	= "d",
      .long_opt	= "die",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
      .help	= "call mu_die(STATUS, MESSAGE)"
     },
     {
-     .short_opt	= 'w',
+     .short_opt	= "w",
      .long_opt	= "warn",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
      .help	= "call mu_xmalloc(BYTES)"
     },
     {
-     .short_opt	= 'c',
+     .short_opt	= "c",
      .long_opt	= "calloc",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
      .help	= "call mu_xcalloc(COUNT, ELTSIZE)"
     },
     {
-     .short_opt	= 'r',
+     .short_opt	= "r",
      .long_opt	= "realloc",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
      .help	= "call mu_xrealloc(mu_xmalloc(1), BYTES)"
     },
     {
-     .short_opt	= 'a',
+     .short_opt	= "a",
      .long_opt	= "reallocarray",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
@@ -111,7 +111,7 @@ int main(int argc, char **argv) {
      .help	= "call mu_xrealloc(mu_xmalloc(1), COUNT, ELTSIZE)"
     },
     {
-     .short_opt	= 'z',
+     .short_opt	= "z",
      .long_opt	= "size-max",
      .has_arg	= MU_OPT_NONE,
      .callback_none = print_size_max,

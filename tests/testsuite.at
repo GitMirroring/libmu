@@ -170,7 +170,8 @@ m4_define([CHECK_DIR_OPT],
 m4_define([CHECK_SUBOPTS_OPT],
  [m4_foreach([ARG], [m4_shift3($@)],
    [CHECK_OPTS_ARG([$1], [$2], [$3], [], [opt], [ARG],
-		   [-s], [--subopts], [SUBOPTS])])])
+		   [-s], [-u], [--subopts], [--alias],
+		   [SUBOPTS], [ALIAS])])])
 
 ## ----------------------------------- ##
 ## Macros for testing text formatting. ##
@@ -502,6 +503,26 @@ chmod a-r dir
 CHECK_DIR_OPT([10], [],
 [$options_name: cannot open directory OPT_ARG: Permission denied
 ], [dir])
+
+AT_CLEANUP
+
+SETUP([Option Aliases])
+PROG_NAMES([options])
+
+# CHECK_SUBOPTS_OPT already uses all the aliases for --subopts.
+CHECK_SUBOPTS_OPT([0],
+[Found a suboption which takes an optional argument, and the argument is 'foo'.
+Found the --subopt option, and it had an argument.
+], [], [optional=foo], [alias=foo], [al=foo])
+
+# Check the environment variable alias for the 'optional' suboption as
+# well.
+CHECK_OPTIONS([0],
+[Found a suboption which takes an optional argument, and the argument is 'foo'.
+], [], [], [SUBOPT_OPTIONAL=foo], [SUBOPT_ALIAS=foo])
+
+# Make sure we don't accidentally allow abbreviations.
+CHECK_OPTIONS([0], [], [], [], [SUBOPT_O=foo], [SUBOPT_AL=foo])
 
 AT_CLEANUP
 

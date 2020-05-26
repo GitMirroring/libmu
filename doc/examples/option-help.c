@@ -50,13 +50,13 @@ int main(int argc, char **argv) {
   int ret;
   MU_OPT options[] = {
     {
-     .short_opt = 'n',
+     .short_opt = "n",
      .long_opt  = "none",
      .has_arg   = MU_OPT_NONE,
      .help      = "an option which takes no argument"
     },
     {
-     .short_opt = 'o',
+     .short_opt = "o",
      .long_opt  = "optional",
      .has_arg   = MU_OPT_OPTIONAL,
      .arg_type  = MU_OPT_STRING,
@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
      .help      = "an option which optionally takes an argument"
     },
     {
-     .short_opt = 'r',
+     .short_opt = "r",
      .long_opt  = "required",
      .has_arg   = MU_OPT_REQUIRED,
      .arg_type  = MU_OPT_STRING,
@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
     { 0 }, { 0 }, { 0 },
     {
      /* Options can appear after the help option. */
-     .short_opt = 'v',
+     .short_opt = "v",
      .long_opt  = "version",
      .has_arg   = MU_OPT_NONE,
      .callback_none = print_version,

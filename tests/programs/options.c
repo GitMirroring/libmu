@@ -105,8 +105,8 @@ int main(int argc, char **argv) {
      .help		= "a suboption taking no argument"
     },
     {
-     .subopt_name	= "optional",
-     .env_var		= "SUBOPT_OPTIONAL",
+     .subopt_name	= "optional|alias",
+     .env_var		= "SUBOPT_OPTIONAL|SUBOPT_ALIAS",
      .has_arg		= MU_OPT_OPTIONAL,
      .arg_type		= MU_OPT_STRING,
      .callback_string	= subopt_arg,
@@ -126,21 +126,21 @@ int main(int argc, char **argv) {
   };
   MU_OPT options[] = {
     {
-     .short_opt	= 'f',
+     .short_opt	= "f",
      .long_opt	= "file",
      .env_var	= "FILE",
      FILE_OPT
     },
     {
-     .short_opt	= 'd',
+     .short_opt	= "d",
      .long_opt	= "directory",
      .env_var	= "DIRECTORY",
      DIR_OPT
     },
     {
-     .short_opt	= 's',
-     .long_opt	= "subopts",
-     .env_var	= "SUBOPTS",
+     .short_opt	= "su",
+     .long_opt	= "subopts|alias",
+     .env_var	= "SUBOPTS|ALIAS",
      .has_arg	= MU_OPT_OPTIONAL,
      .arg_type	= MU_OPT_SUBOPT,
      .found_opt	= &found_subopt,
@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
      .help	= "parse SUBOPTS as suboptions"
     },
     {
-     .short_opt	= 'a',
+     .short_opt	= "a",
      .long_opt	= "string",
      .env_var	= "STRING",
      .has_arg	= MU_OPT_REQUIRED,
@@ -159,7 +159,7 @@ int main(int argc, char **argv) {
      .help	= "take a string argument"
     },
     {
-     .short_opt	= 'i',
+     .short_opt	= "i",
      .long_opt	= "integer",
      .env_var	= "INTEGER",
      .has_arg	= MU_OPT_REQUIRED,
@@ -170,7 +170,7 @@ int main(int argc, char **argv) {
      "take an integer argument between -10 and 10 inclusive"
     },
     {
-     .short_opt	= 'n',
+     .short_opt	= "n",
      .long_opt	= "float",
      .env_var	= "FLOAT",
      .has_arg	= MU_OPT_REQUIRED,
@@ -182,7 +182,7 @@ int main(int argc, char **argv) {
      "inclusive"
     },
     {
-     .short_opt	= 'b',
+     .short_opt	= "b",
      .long_opt	= "boolean",
      .env_var	= "BOOLEAN",
      .has_arg	= MU_OPT_REQUIRED,
@@ -191,7 +191,7 @@ int main(int argc, char **argv) {
      .help	= "take a boolean argument"
     },
     {
-     .short_opt	= 'e',
+     .short_opt	= "e",
      .long_opt	= "error",
      .env_var	= "ERROR",
      .has_arg	= MU_OPT_NONE,
@@ -233,21 +233,21 @@ int main(int argc, char **argv) {
      "short option (that's right, all the others were taken)"
     },
     {
-     .short_opt	= 'w',
+     .short_opt	= "w",
      .has_arg	= MU_OPT_NONE,
      .callback_none = print_opt,
      .cb_data	= "w",
      .help	= "an option named 'w'"
     },
     {
-     .short_opt	= 'x',
+     .short_opt	= "x",
      .has_arg	= MU_OPT_NONE,
      .callback_none = print_opt,
      .cb_data	= "x",
      .help	= "an option named 'x'"
     },
     {
-     .short_opt	= 'y',
+     .short_opt	= "y",
      .has_arg	= MU_OPT_OPTIONAL,
      .arg_type	= MU_OPT_STRING,
      .callback_string = print_opt_arg,
@@ -255,7 +255,7 @@ int main(int argc, char **argv) {
      .help	= "an option named 'y'"
     },
     {
-     .short_opt	= 'z',
+     .short_opt	= "z",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
      .callback_string = print_opt_arg,

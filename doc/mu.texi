@@ -221,7 +221,7 @@ You can use designated initializers like this:
 @smallexample
 MU_OPT options[] = @{
   @{
-   .short_opt = 's',
+   .short_opt = "s",
    .long_opt  = "long",
    .has_arg   = MU_OPT_NONE
   @},
@@ -248,7 +248,7 @@ designated initializers:
 @cindex declaration, before definition, example
 @smallexample
 MU_OPT options[2] = @{ 0 @};
-options[0].short_opt = 's';
+options[0].short_opt = "s";
 options[0].long_opt  = "long";
 options[0].has_arg   = MU_OPT_NONE;
 @end smallexample
@@ -374,6 +374,7 @@ though it were empty. @var{a} and @var{b} are also allowed to both be
 
 @menu
 * Option Structure::            The @code{MU_OPT} structure.
+* Option Aliases::              Alternative names for options.
 * Option Arguments::            Arguments to options.
 * Option Callbacks::            Functions to be called when an option is found.
 * Parsing Suboptions::          Parsing options within options.
@@ -394,12 +395,12 @@ though it were empty. @var{a} and @var{b} are also allowed to both be
 @deftp {Data Type} MU_OPT
 This structure specifies a single option, the arguments the option
 takes, and the actions to perform when the option is found. If the
-@code{short_opt} field is @samp{\0}, the @code{long_opt} field is
-@code{NULL}, and the @code{env_var} field is also @code{NULL}, when
-passed to @code{mu_parse_opts} that will indicate that this is the end
-of the options list (@pxref{Parsing Options and Environment}). Or, when
-passed to @code{mu_create_help_option}, it will indicate that this is
-the place to insert the help option (@pxref{Formatting Help}).
+@code{short_opt} field, the @code{long_opt} field, and the
+@code{env_var} field are all @code{NULL}, when passed to
+@code{mu_parse_opts} that will indicate that this is the end of the
+options list (@pxref{Parsing Options and Environment}). Or, when passed
+to @code{mu_create_help_option}, it will indicate that this is the place
+to insert the help option (@pxref{Formatting Help}).
 
 Unless otherwise specified, these fields may be used both in regular
 options and suboptions. If an option takes suboptions as arguments,
@@ -409,9 +410,14 @@ which @emph{it} may not use. See below for details. @xref{Parsing
 Suboptions} for more information on suboptions.
 
 @table @code
-@item char short_opt
-This is the short option character if any, or @samp{\0} if this option
-does not have a short option equivalent.
+@item const char *short_opt
+This is the short option character if any, possibly including aliases,
+or @code{NULL} if this option does not have a short option equivalent.
+
+You may specify multiple aliases by simply including more characters in
+the @code{short_opt} (@pxref{Option Aliases}). Note that if
+@code{short_opt} is not @code{NULL}, it must be terminated by a null
+byte.
 
 This field must not be used in suboptions (@pxref{Parsing Suboptions}).
 
@@ -420,6 +426,8 @@ This is the long option string (without leading dashes), or @code{NULL}
 if this option does not have a short option equivalent. @code{long_opt}
 must not contain the @samp{=} character, because that is used for
 passing arguments.
+
+You may specify aliases separated by @samp{|} (@pxref{Option Aliases}).
 
 This field must not be used in suboptions (@pxref{Parsing Suboptions}).
 
@@ -430,6 +438,8 @@ as it is unambiguous.
 This is the name of the suboption. Like @code{long_opt}, it may not
 contain the @samp{=} character. Also like @code{long_opt}, matching
 allows abbreviation as long as it is not ambiguous.
+
+You may specify aliases separated by @samp{|} (@pxref{Option Aliases}).
 
 This field must only be used in suboptions (@pxref{Parsing Suboptions}).
 
@@ -442,6 +452,8 @@ indicating the value of an environment variable.
 
 Unlike @code{long_opt} and @code{subopt_name} (above), abbreviation is
 @strong{not} allowed.
+
+You may specify aliases separated by @samp{|} (@pxref{Option Aliases}).
 
 @xref{Parsing the Environment} for more information about parsing the
 environment with @code{mu_parse_opts} and @ref{Environment Variables,,,
@@ -589,6 +601,39 @@ will default to @samp{TODO: add help for this
 <option/suboption/environment variable>}.
 @end table
 @end deftp
+
+@node Option Aliases
+@section Aliases for Options and Environment Variables
+@cindex aliases for options
+@cindex aliases for environment variables
+@cindex options, aliases
+@cindex environment variables, aliases
+
+The fields @code{long_opt}, @code{subopt_name}, and @code{env_var} of
+the @code{MU_OPT} structure (@pxref{Option Structure}) allow aliases
+separated by @samp{|}. The @code{short_opt} field allows aliases to be
+specified as multiple characters in the string (which must be terminated
+by a null byte).
+
+For example, the string @samp{abc}, when specified as the
+@code{short_opt} field, indicates three equivalent short options:
+@option{-a}, @option{-b}, and @option{-c}. In the @code{long_opt} field,
+@samp{foo|bar|baz} would specify three equivalent long options:
+@option{--foo}, @option{--bar}, and @option{--baz}. The same goes for
+@code{subopt_name} and @code{env_var}.
+
+Duplicate aliases are not allowed, and will be diagnosed as an
+error. For example, in the @code{short_opt} field, @samp{abcb} will be
+diagnosed because the @samp{b} is repeated. Likewise, @samp{foo|bar|foo}
+would be diagnosed in any of the @code{long_option}, @code{subopt_name},
+or @code{env_var} fields. Empty aliases are diagnosed as well (including
+the entire string being empty). So @samp{foo||bar} would be diagnosed in
+any of the @code{long_option}, @code{subopt_name}, or @code{env_var}
+fields, because there is an empty alias between @samp{foo} and
+@samp{bar}. In any of the same fields, in addition to @code{short_opt},
+the empty string (@samp{}) will be diagnosed as well. Leave a field as
+@code{NULL} if you don't want any options (or environment variables) of
+that type.
 
 @node Option Arguments
 @section Option Arguments
@@ -1339,18 +1384,17 @@ automatically generating a usage message through the use of the
   const char *@var{source}, const char *@var{date}, int @var{flags})
 This function inserts a number of help options, starting at the first
 empty option in @var{options} (i.e., the first option which has a
-@code{short_opt} of @samp{\0}, a @code{long_opt} of @code{NULL}, and a
-@code{env_var} of @code{NULL}; see @ref{Option Structure}). Following
-options (if any) will be inserted in empty options after the first empty
-option, and non-empty options may occur between these empty options. If
-one of the help options is found when parsing options,
-@code{mu_parse_opts} will print a help message to standard output and
-terminate the program with a zero status, unless @code{mu_parse_opts}
-was unable to print the help message, in which case it will print an
-error message to standard error and return an error code (@pxref{Option
-Parsing Errors}). The help message is formatted using
-@code{mu_format_help} or @code{mu_format_help_man} depending on various
-conditions (see below).
+@code{short_opt}, a @code{long_opt}, and an @code{env_var} of
+@code{NULL}; see @ref{Option Structure}). Following options (if any)
+will be inserted in empty options after the first empty option, and
+non-empty options may occur between these empty options. If one of the
+help options is found when parsing options, @code{mu_parse_opts} will
+print a help message to standard output and terminate the program with a
+zero status, unless @code{mu_parse_opts} was unable to print the help
+message, in which case it will print an error message to standard error
+and return an error code (@pxref{Option Parsing Errors}). The help
+message is formatted using @code{mu_format_help} or
+@code{mu_format_help_man} depending on various conditions (see below).
 
 Please note: this function should only be called on a list of regular
 options, not suboptions (@pxref{Parsing Suboptions}).
@@ -1386,13 +1430,16 @@ may be passed in flags, and can be combined with @code{|} (bitwise OR).
 @item MU_HELP_SHORT
 @vindex MU_HELP_LONG
 @itemx MU_HELP_LONG
+@vindex MU_HELP_QUESTION_MARK
+@itemx MU_HELP_QUESTION_MARK
 These flags tell @code{mu_create_help_option} to create an option which
 takes a single optional argument, @var{format}. @code{MU_HELP_SHORT}
 will create a short option, @option{-h}, while @code{MU_HELP_LONG} will
-create a long option, @option{--help}. @var{format} specifies the output
-format to use when outputting help. It can either be @samp{man} to
-output in a format which can be parsed by the @command{man} program, or
-it can be @samp{plain} or @samp{text} to output in a human-readable,
+create a long option, @option{--help}, and @code{MU_HELP_QUESTION_MARK}
+will create a short option, @option{-?}. @var{format} specifies the
+output format to use when outputting help. It can either be @samp{man}
+to output in a format which can be parsed by the @command{man} program,
+or it can be @samp{plain} or @samp{text} to output in a human-readable,
 plain-text format.
 
 If @var{format} is omitted, it will default to the value of the
@@ -1401,6 +1448,11 @@ passed in @var{flags}. Otherwise, if the @env{MU_HELP_FORMAT}
 environment variable is not set or does not have a value or
 @code{MU_HELP_ENV} was not passed in @var{flags}, @var{format} will
 default to @samp{plain}.
+
+@strong{Note:} @code{MU_HELP_QUESTION_MARK} is not included in
+@code{MU_HELP_ALL} (see below). If you want to pass all flags including
+@code{MU_HELP_QUESTION_MARK}, you must pass it explicitly, like so:
+@code{MU_HELP_ALL | MU_HELP_QUESTION_MARK}.
 
 @vindex MU_HELP_MAN_SHORT
 @item MU_HELP_MAN_SHORT
@@ -1430,8 +1482,8 @@ Equivalent to @code{MU_HELP_MAN_SHORT | MU_HELP_MAN_LONG}.
 
 @vindex MU_HELP_ALL
 @item MU_HELP_ALL
-Equivalent to passing all flags, i.e., @code{MU_HELP_BOTH |
-MU_HELP_MAN_BOTH | MU_HELP_ENV}.
+Equivalent to passing all flags except for @code{MU_HELP_QUESTION_MARK},
+i.e., @code{MU_HELP_BOTH | MU_HELP_MAN_BOTH | MU_HELP_ENV}.
 @end table
 
 Output formatted for the @command{man} program will be piped to

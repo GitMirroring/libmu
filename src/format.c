@@ -391,7 +391,7 @@ static int format_part(char **formatted, unsigned short *col,
     for (i = size - 1; i && !isspace((*formatted)[i]); i--);
     for (j = i; j && isspace((*formatted)[j]); j--);
 
-    if (j || !isspace((*formatted)[j]) || isspace(**str)) {
+    if (j || (i && !isspace((*formatted)[j])) || isspace(**str)) {
       do pos--; while (pos > *str && !isspace(*pos));
       if (isspace(*pos)) pos++;
       size = j + !isspace(**str);

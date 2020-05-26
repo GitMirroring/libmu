@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
   const char *filename;
   MU_OPT options[] = {
     {
-     .short_opt	= 'g',
+     .short_opt	= "g",
      .long_opt	= "goal",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_INT,
@@ -81,7 +81,7 @@ int main(int argc, char **argv) {
      "the same as '--width' (the default)"
     },
     {
-     .short_opt	= 'w',
+     .short_opt	= "w",
      .long_opt	= "width",
      .env_var	= "COLUMNS",
      .has_arg	= MU_OPT_REQUIRED,
@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
      "the maximum formatting width; 0 for infinite; default 80"
     },
     {
-     .short_opt	= 'i',
+     .short_opt	= "i",
      .long_opt	= "indent",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_INT,
@@ -104,7 +104,7 @@ int main(int argc, char **argv) {
      .help	= "indent text by AMOUNT; default 0"
     },
     {
-     .short_opt	= 's',
+     .short_opt	= "s",
      .long_opt	= "subindent",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_INT,
@@ -117,7 +117,7 @@ int main(int argc, char **argv) {
      "defaults to the same as '--indent'"
     },
     {
-     .short_opt	= 'f',
+     .short_opt	= "f",
      .long_opt	= "file",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_FILE,
@@ -135,7 +135,7 @@ int main(int argc, char **argv) {
      "format the output to a string first, and then print it"
     },
     {
-     .short_opt	= 't',
+     .short_opt	= "t",
      .long_opt	= "tab-stop",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_INT,

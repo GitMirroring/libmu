@@ -41,9 +41,10 @@
 
 #define MU_HELP_SHORT		0b00000001
 #define MU_HELP_LONG		0b00000010
-#define MU_HELP_MAN_SHORT	0b00000100
-#define MU_HELP_MAN_LONG	0b00001000
-#define MU_HELP_ENV		0b00010000
+#define MU_HELP_QUESTION_MARK	0b00000100
+#define MU_HELP_MAN_SHORT	0b00001000
+#define MU_HELP_MAN_LONG	0b00010000
+#define MU_HELP_ENV		0b00100000
 #define MU_HELP_BOTH		(MU_HELP_SHORT | MU_HELP_LONG)
 #define MU_HELP_MAN_BOTH	(MU_HELP_MAN_SHORT | MU_HELP_MAN_LONG)
 #define MU_HELP_ALL (MU_HELP_BOTH | MU_HELP_MAN_BOTH | MU_HELP_ENV)
@@ -89,13 +90,13 @@ typedef struct _mu_opt {
   union {
     struct {
       /* Regular option. */
-      char short_opt;		/* The short option (if any) */
-      const char *long_opt;	/* The long option (if any) */
+      const char *short_opt;	/* The short option(s) (if any) */
+      const char *long_opt;	/* The long option(s) (if any) */
     };
     /* Suboption. */
-    const char *subopt_name;	/* The suboption name (if any) */
+    const char *subopt_name;	/* The suboption name(s) (if any) */
   };
-  const char *env_var;	       /* The environment variable (if any) */
+  const char *env_var;	    /* The environment variable(s) (if any) */
   union {
     struct {
       /* Simple arguments. */

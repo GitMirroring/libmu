@@ -67,18 +67,25 @@ extern char **environ;
 
 #define MAN_PARAGRAPH_WIDTH 70
 
-#define OPT_END(opt)					\
-  ((opt)->short_opt == '\0' &&				\
-   (opt)->long_opt == NULL && (opt)->env_var == NULL)
-#define SUBOPT_END(opt) ((opt)->subopt_name == NULL)
+#define OPT_END(opt)						\
+  (!((opt)->short_opt || (opt)->long_opt || (opt)->env_var))
+#define SUBOPT_END(opt) (!(opt)->subopt_name)
 #define ANYOPT_END(opt, is_subopt)			\
   ((is_subopt) ? SUBOPT_END(opt) : OPT_END(opt))
+
+/* Set `opts' to the next alias in `opts'. If there are no more
+   aliases, set `opts' to NULL. */
+#define NEXT_ALIAS(opts)					\
+  ((void)(((opts) = strchr(opts, ALIAS_SEPARATOR)) && (opts)++))
 
 /* The argument separator for long options, suboptions, and
    environment variables. */
 #define ARG_SEPARATOR '='
 /* The separator for suboptions. */
 #define SUBOPT_SEPARATOR ','
+/* The separator for long option, suboption, and environment variable
+   aliases. */
+#define ALIAS_SEPARATOR '|'
 
 /* The default line length for usage messages if we can't determine
    the terimanl width. */
@@ -88,7 +95,7 @@ extern char **environ;
 #define FLAG_STOP_PARSING	0b00000001
 #define FLAG_SKIP_ENV		0b00000010
 
-/* Types to pass to handle_option(). */
+/* Types of options. */
 enum opt_type {
   OPT_TYPE_SHORT,
   OPT_TYPE_LONG,
@@ -136,12 +143,21 @@ struct help_callback_data {
   MU_OPT *options;
 };
 
+/* This is used for find_unambiguously(). */
+struct match {
+  const char *name;
+  size_t index;
+};
+
 /*
  * Static helper functions
  */
 static void switch_args(char **, int, int);
 static size_t get_opts_len(const MU_OPT *);
 static void init_opts(const char *, const MU_OPT *, int);
+static void check_dups(const char *, const char *,
+		       const char *, enum opt_type);
+static int check_internal_dups(const char **, const char *, int);
 static int parse_opt(const char *, char *, char *, const MU_OPT *, int);
 static int parse_short_opt(const char *, char *, char *,
 			   const MU_OPT *, int, int);
@@ -149,12 +165,23 @@ static int parse_long_opt(const char *, const char *,
 			  char *, const MU_OPT *, int, int);
 static int parse_env_var(const char *, const char *,
 			 const MU_OPT *, int);
-static int check_env_var(const char *, const MU_OPT *,
-			 const char *, size_t);
-static int handle_option(const char *, enum opt_type,
+static int search_env_var(const char *, const MU_OPT *,
+			  const char *, const char *);
+static int handle_option(const char *, enum opt_type, const char *,
 			 const MU_OPT *, char *, ...);
-static unsigned find_unambiguously(unsigned **, int *,
-				   const MU_OPT *, const char *, int);
+static size_t find_unambiguously(struct match **, int *,
+				 const MU_OPT *, const char *,
+				 enum opt_type);
+static const char *opt_name(const MU_OPT *, enum opt_type)
+  __attribute__((pure));
+static int print_matches(FILE *, const char *,
+			 struct match *, size_t);
+static int print_opt(FILE *, const char *);
+static int print_opt_generic(FILE *, const char *,
+			     enum opt_type, const char *);
+static char *get_opt_str(const char *);
+static size_t get_opt_len(const char *);
+static const char *opt_type_name(enum opt_type) __attribute__((pure));
 static int index_sort(const void *, const void *);
 static const char *get_arg_help(const MU_OPT *) __attribute__((pure));
 static const char *get_arg_separator(const MU_OPT *, enum opt_type)
@@ -179,6 +206,11 @@ static int print_subopts_header(const MU_OPT *, const char *,
 				FORMAT_HELP_CALLBACK, void *,
 				unsigned short *,
 				unsigned short, unsigned short);
+static int print_aliases(const char *, FORMAT_HELP_CALLBACK, void *,
+			 unsigned short *, unsigned short,
+			 unsigned short, const char *, const char *,
+			 const char *, ...)
+  __attribute__((format(printf, 9, 10)));
 static int format_opt_help(const MU_OPT *, enum opt_type, int,
 			   FORMAT_HELP_CALLBACK, void *,
 			   unsigned short, unsigned short,
@@ -400,8 +432,10 @@ int mu_parse_subopts(const char *prog_name,
   init_opts(prog_name, subopts, 1);
 
   for (char *str = suboptstr; str; str = next) {
-    unsigned *matches, n_matches;
+    struct match *matches;
+    size_t n_matches;
     char *argstr;
+    const char *name;
 
     next = strchr(str, SUBOPT_SEPARATOR);
     if (next)
@@ -415,17 +449,14 @@ int mu_parse_subopts(const char *prog_name,
     }
 
     /* Search for the suboption. */
-    n_matches = find_unambiguously(&matches, NULL, subopts, str, 1);
+    n_matches = find_unambiguously(&matches, NULL, subopts,
+				   str, OPT_TYPE_SUBOPT);
     if (n_matches != 1) {
       if (n_matches) {
 	fprintf(stderr,
 		"%s: '%s': suboption is ambiguous: possibilities:\n",
 		prog_name, suboptstr);
-	/* Sort the matches so they appear in the same order as they
-	   do in the help message. */
-	qsort(matches, n_matches, sizeof(*matches), index_sort);
-	for (unsigned i = 0; i < n_matches; i++)
-	  fprintf(stderr, "  %s\n", subopts[matches[i]].subopt_name);
+	print_matches(stderr, "", matches, n_matches);
       }
       else
 	fprintf(stderr, "%s: '%s': invalid suboption\n",
@@ -437,7 +468,8 @@ int mu_parse_subopts(const char *prog_name,
       break;
     }
 
-    subopt = subopts + *matches;
+    subopt = subopts + matches->index;
+    name = matches->name;
 
     free(matches);
 
@@ -445,7 +477,8 @@ int mu_parse_subopts(const char *prog_name,
     if (argstr)
       argstr++;
 
-    ret = handle_option(prog_name, OPT_TYPE_SUBOPT, subopt, argstr);
+    ret = handle_option(prog_name, OPT_TYPE_SUBOPT,
+			name, subopt, argstr);
     if (ret)
       break;
   }
@@ -571,7 +604,10 @@ plain text. If FORMAT is omitted, it will default to"
     memset(opt, 0, sizeof(*opt));
 
     if (flags & MU_HELP_SHORT)
-      opt->short_opt		= 'h';
+      opt->short_opt		=
+	(flags & MU_HELP_QUESTION_MARK) ? "h?" : "h";
+    else if (flags & MU_HELP_QUESTION_MARK)
+      opt->short_opt		= "?";
     if (flags & MU_HELP_LONG)
       opt->long_opt		= "help";
     opt->has_arg		= MU_OPT_OPTIONAL;
@@ -594,7 +630,7 @@ plain text. If FORMAT is omitted, it will default to"
     memset(opt, 0, sizeof(*opt));
 
     if (flags & MU_HELP_MAN_SHORT)
-      opt->short_opt		= 'm';
+      opt->short_opt		= "m";
     if (flags & MU_HELP_MAN_LONG)
       opt->long_opt		= "man";
     opt->has_arg		= MU_OPT_NONE;
@@ -843,30 +879,22 @@ static size_t get_opts_len(const MU_OPT *opts) {
 static void init_opts(const char *prog_name,
 		      const MU_OPT *options, int subopts) {
   for (const MU_OPT *opt = options; !ANYOPT_END(opt, subopts); opt++) {
-    if (opt->long_opt && !*opt->long_opt)
-      mu_die(-1, "%s: \"\" is not a valid long option name\n",
-	     prog_name);
-
     /* Make sure there are no duplicates of this option. */
     for (const MU_OPT *check_opt = opt + 1;
 	 !ANYOPT_END(check_opt, subopts); check_opt++) {
-      if (subopts) {
-	if (!strcmp(opt->subopt_name, check_opt->subopt_name))
-	  mu_die(-1, "%s: duplicate suboption: '%s'\n",
-		 prog_name, opt->subopt_name);
-      }
+      if (subopts)
+	check_dups(prog_name, opt->subopt_name,
+		   check_opt->subopt_name, OPT_TYPE_SUBOPT);
       else {
-	if (opt->short_opt && opt->short_opt == check_opt->short_opt)
-	  mu_die(-1, "%s: duplicate option: '-%c'\n",
-		 prog_name, opt->short_opt);
-	if (opt->long_opt && check_opt->long_opt &&
-	    !strcmp(opt->long_opt, check_opt->long_opt))
-	  mu_die(-1, "%s: duplicate option: '--%s'\n",
-		 prog_name, opt->long_opt);
-	if (opt->env_var && check_opt->env_var &&
-	    !strcmp(opt->env_var, check_opt->env_var))
-	  mu_die(-1, "%s: duplicate environment variable: '%s'\n",
-		 prog_name, opt->env_var);
+	if (opt->short_opt && check_opt->short_opt)
+	  check_dups(prog_name, opt->short_opt,
+		     check_opt->short_opt, OPT_TYPE_SHORT);
+	if (opt->long_opt && check_opt->long_opt)
+	  check_dups(prog_name, opt->long_opt,
+		     check_opt->long_opt, OPT_TYPE_LONG);
+	if (opt->env_var && check_opt->env_var)
+	  check_dups(prog_name, opt->env_var,
+		     check_opt->env_var, OPT_TYPE_LONG);
       }
     }
 
@@ -905,7 +933,8 @@ static void init_opts(const char *prog_name,
 	    init_opts(prog_name, opt->subopts, 1);
 	  break;
 	default:
-	  mu_die(-1, "%s: invalid option type (type code %u)\n",
+	  mu_die(-1,
+		 "%s: invalid option argument type (type code %u)\n",
 		 prog_name, opt->arg_type);
 	}
       }
@@ -917,8 +946,139 @@ static void init_opts(const char *prog_name,
 }
 
 /*
+ * Check for duplicate items in `a' and `b', which are strings with
+ * substrings separated by ALIAS_SEPARATOR. `type' should be the type
+ * of option being checked (short option, long option, environment
+ * variable...). If a duplicate or empty option is found, die with an
+ * appropriate message. Otherwise, return.
+ */
+static void check_dups(const char *prog_name,
+		       const char *a, const char *b,
+		       enum opt_type type) {
+  int ret;
+  const char *c, *dup, *type_name;
+  int is_short_opts = type == OPT_TYPE_SHORT;
+
+  /* Check for internal dups. */
+  ret = check_internal_dups(&dup, a, is_short_opts);
+  if (ret < 0)
+    ret = check_internal_dups(&dup, b, is_short_opts);
+  /* Now check for duplicates between `a' and `b'. */
+  if (is_short_opts) {
+    for (; ret < 0 && *a; a++) {
+      for (c = b; ret < 0 && *c; c++) {
+	if (*a == *b) {
+	  /* Duplicate found. */
+	  dup = a;
+	  ret = 1;
+	}
+      }
+    }
+  }
+  else {
+    for (; ret < 0 && a; NEXT_ALIAS(a)) {
+      size_t a_len = strchrnul(a, ALIAS_SEPARATOR) - a;
+      for (c = b; ret < 0 && c; NEXT_ALIAS(c)) {
+	size_t c_len = strchrnul(c, ALIAS_SEPARATOR) - c;
+	if (a_len == c_len && !memcmp(a, c, a_len)) {
+	  /* Duplicate found. */
+	  dup = a;
+	  ret = 1;
+	}
+      }
+    }
+  }
+
+  /* Return if no duplicates or empty aliases were found. */
+  if (ret < 0)
+    return;
+
+  switch (type) {
+  case OPT_TYPE_SHORT:
+    type_name = "short option";
+    break;
+  case OPT_TYPE_LONG:
+    type_name = "long option";
+    break;
+  case OPT_TYPE_ENV:
+    type_name = "environment variable";
+    break;
+  case OPT_TYPE_SUBOPT:
+    type_name = "suboption";
+    break;
+  default:
+    mu_die(-1, "invalid option type (type code %u)", type);
+  }
+
+  if (ret) {
+    fprintf(stderr, "%s: duplicate %s: '", prog_name, type_name);
+    if (is_short_opts)
+      putc(*dup, stderr);
+    else
+      print_opt(stderr, dup);
+    mu_die(-1, "'\n");
+  }
+  if (is_short_opts)
+    mu_die(-1, "%s: empty %s found\n", prog_name, type_name);
+  else
+    mu_die(-1, "%s: empty %s found in '%s'\n",
+	   prog_name, type_name, dup);
+}
+
+/*
+ * Check for duplicated aliases in the string `str'. `is_short_opts'
+ * should be set to nonzero if `str' is a string of short options, or
+ * zero if it's not. If a duplicate is found, return a positive number
+ * and set '*dup' to a pointer to the duplicate. If a zero-length
+ * string is found, return 0 and set '*dup' to `str'. Otherwise, if no
+ * duplicate is found, return a negative number.
+ */
+static int check_internal_dups(const char **dup, const char *str,
+			       int is_short_opts) {
+  const char *a, *b;
+
+  *dup = str;
+
+  /* We won't catch this otherwise. */
+  if (!*str)
+    return 0;
+
+  if (is_short_opts) {
+    for (a = str; *a; a++) {
+      for (b = a + 1; *b; b++) {
+	if (*a == *b) {
+	  /* Duplicate found. */
+	  *dup = a;
+	  return 1;
+	}
+      }
+    }
+  }
+  else {
+    for (a = str; a; NEXT_ALIAS(a)) {
+      size_t a_len = strchrnul(a, ALIAS_SEPARATOR) - a;
+      if (!a_len)
+	return 0;
+      for (b = a, NEXT_ALIAS(b); b; NEXT_ALIAS(b)) {
+	size_t b_len = strchrnul(b, ALIAS_SEPARATOR) - b;
+	if (!b_len)
+	  return 0;
+	if (a_len == b_len && !memcmp(a, b, a_len)) {
+	  /* Duplicate found. */
+	  *dup = a;
+	  return 1;
+	}
+      }
+    }
+  }
+
+  /* No duplicates were found. */
+  return -1;
+}
+
+/*
  * Try to parse an option as a short option, and if that doesn't work,
- * try parsing it as a long option instead. Returns 0 on sucess if
+ * try parsing it as a long option instead. Returns 0 on success if
  * `argument' wasn't used, 1 on success if `argument' was used, 2 if
  * it's not an option, and an error code if a fatal error occured (in
  * which case an error message will be printed to
@@ -986,7 +1146,7 @@ static int parse_short_opt(const char *prog_name, char *optstr,
 
     /* Find the short option. */
     for (opt = options; !OPT_END(opt); opt++) {
-      if (opt->short_opt == c)
+      if (opt->short_opt && strchr(opt->short_opt, c))
 	break;
     }
 
@@ -1018,7 +1178,7 @@ static int parse_short_opt(const char *prog_name, char *optstr,
       used_arg = 1;
     }
 
-    ret = handle_option(prog_name, OPT_TYPE_SHORT, opt, argstr);
+    ret = handle_option(prog_name, OPT_TYPE_SHORT, &c, opt, argstr);
     if (MU_OPT_ERR(ret))
       return ret;
 
@@ -1043,11 +1203,12 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
 			  char *argument, const MU_OPT *options,
 			  int could_be_short, int flags) {
   int used_arg = 0, ret;
-  unsigned *matches, n_matches;
+  struct match *matches;
+  size_t n_matches;
   const MU_OPT *opt;
   char *argstr;	/* Must be writable because we might pass it to
 		   mu_parse_subopts(). */
-  const char *dash;
+  const char *dash, *name;
   int exact_match;
 
   if (*(optstr++) != '-')
@@ -1078,8 +1239,8 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   }
 
   /* Search for the option. */
-  n_matches =
-    find_unambiguously(&matches, &exact_match, options, optstr, 0);
+  n_matches = find_unambiguously(&matches, &exact_match,
+				 options, optstr, OPT_TYPE_LONG);
   if (could_be_short && !exact_match) {
     /* It didn't match exactly, so treat it as a short option. */
     free(matches);
@@ -1094,11 +1255,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
     if (n_matches) {
       fprintf(stderr, "%s: '%s%s': option is ambiguous; possibilities:\n",
 	      prog_name, dash, optstr);
-      /* Sort the matches so they appear in the same order as they do
-	 in the help message. */
-      qsort(matches, n_matches, sizeof(*matches), index_sort);
-      for (unsigned i = 0; i < n_matches; i++)
-	fprintf(stderr, "  %s%s\n", dash, options[matches[i]].long_opt);
+      print_matches(stderr, dash, matches, n_matches);
     }
     else
       fprintf(stderr, "%s: '%s%s': invalid option\n",
@@ -1109,7 +1266,8 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
     return MU_OPT_ERR_PARSE;
   }
 
-  opt = options + *matches;
+  opt = options + matches->index;
+  name = matches->name;
 
   free(matches);		/* Seriously! */
 
@@ -1121,7 +1279,8 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
     used_arg = 1;
   }
 
-  ret = handle_option(prog_name, OPT_TYPE_LONG, opt, argstr, dash);
+  ret = handle_option(prog_name, OPT_TYPE_LONG,
+		      name, opt, argstr, dash);
   return MU_OPT_ERR(ret) ? ret : used_arg;
 }
 
@@ -1129,117 +1288,119 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
  * Parse an environment variable. Note that, unlike options, if an
  * unknown environment variable is encountered, it is not treated as
  * an error. Also note that, unlike long options and suboptions,
- * abbreviation is not allowed.
+ * abbreviation is not allowed. Returns zero on success, or an error
+ * code on error.
  */
 static int parse_env_var(const char *prog_name, const char *env_var,
 			 const MU_OPT *options, int flags) {
-  const char *equals;
-  size_t eq_ind;
-  int ret = 0;
+  const char *arg;
+  int ret;
 
-  equals = strchr(env_var, ARG_SEPARATOR);
-  if (!equals || equals == env_var)
-    mu_die(-1, "invalid environment variable: '%s'\n", env_var);
-  eq_ind = equals - env_var;
+  arg = strchr(env_var, ARG_SEPARATOR);
+  if (!arg || arg == env_var) {
+    fprintf(stderr, "%s: invalid environment variable: '%s'\n",
+	    prog_name, env_var);
+    return MU_OPT_ERR_PARSE;
+  }
+  if (!*++arg)
+    arg = NULL;
 
-  for (const MU_OPT *opt = options; !(ret || OPT_END(opt)); opt++) {
-    ret = check_env_var(prog_name, opt, env_var, eq_ind);
+  /* Search for the environment variable among regular options. */
+  ret = search_env_var(prog_name, options, env_var, arg);
+  if (ret)
+    return MU_OPT_ERR(ret) ? ret : 0;
 
-    if (!ret && opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
-      /* Search the suboptions as well. */
-      for (const MU_OPT *subopt = opt->subopts;
-	   !(ret || SUBOPT_END(subopt)); subopt++)
-	ret = check_env_var(prog_name, subopt, env_var, eq_ind);
+  /* Search for the environment variable among suboptions. */
+  for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
+    if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT) {
+      ret = search_env_var(prog_name, opt->subopts, env_var, arg);
+      if (ret)
+	return MU_OPT_ERR(ret) ? ret : 0;
     }
   }
 
-  return MU_OPT_ERR(ret) ? ret : 0;
-}
-
-/*
- * Check if `opt' matches the environment variable `env', and call
- * handle_option() if it does. `eq_ind' is the index of the argument
- * separator ('=') in `env_var', so we don't have to search for it
- * every time we're called. Returs zero if it doesn't match, one if it
- * does match, or an error code if an error occured.
- */
-static int check_env_var(const char *prog_name, const MU_OPT *opt,
-			 const char *env_var, size_t eq_ind) {
-  if (opt->env_var && strlen(opt->env_var) == eq_ind &&
-      !strncmp(opt->env_var, env_var, eq_ind)) {
-    const char *arg;
-    char *arg_copy;
-    int ret;
-
-    arg = env_var + eq_ind + 1;
-    if (*arg) {
-      /* Make a copy because if there are suboptions, we don't want to
-	 actually modify the environment. However, we don't want to
-	 make a copy if the argument is not suboptions, because then
-	 when we free the copy, '*(opt->argstr)' will be rendered
-	 invalid. */
-      if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT)
-	arg_copy = mu_xstrdup(arg);
-      else {
-	/* Since we know that 'opt->arg_type' is not MU_OPT_SUBOPT
-	   (and thus handle_option() won't modify `arg_copy'), we can
-	   perform this cast safely. */
-	arg_copy = (char *)arg;
-      }
-    }
-    else
-      arg_copy = NULL;
-
-    ret = handle_option(prog_name, OPT_TYPE_ENV, opt, arg_copy);
-
-    if (arg_copy && arg_copy != arg)
-      free(arg_copy);
-
-    return MU_OPT_ERR(ret) ? ret : 1;
-  }
-
+  /* No match was found. */
   return 0;
 }
 
 /*
- * Handle an option. Returns zero on success, or an error code on
+ * Search for an environment variable `var', with argument `arg', and
+ * call handle_option() if found. Returs zero if no match was found, a
+ * positive number if it does match, or an error code if an error
+ * occured.
+ */
+static int search_env_var(const char *prog_name,
+			  const MU_OPT *options,
+			  const char *var, const char *arg) {
+  
+  struct match *matches;
+  size_t n_matches;
+  int exact;
+  int ret;
+  const MU_OPT *opt;
+  char *arg_copy;
+
+  n_matches = find_unambiguously(&matches, &exact, options,
+				 var, OPT_TYPE_ENV);
+  /* We only allow exact matches for environment variables. */
+  if (!exact) {
+    free(matches);
+    return 0;
+  }
+  assert(n_matches == 1);
+
+  /* We found a match; handle it. */
+  opt = options + matches->index;
+  free(matches);
+  if (arg) {
+    if (opt->has_arg && opt->arg_type == MU_OPT_SUBOPT)
+      arg_copy = mu_xstrdup(arg);
+    else {
+      /* Since we know that 'opt->arg_type' is not MU_OPT_SUBOPT (and
+	 thus handle_option() won't modify `arg_copy'), we can perform
+	 this cast safely. This is actually necessary, in case the
+	 `argstr' field is used. */
+      arg_copy = (char *)arg;
+    }
+  }
+  else
+    arg_copy = NULL;
+  ret = handle_option(prog_name, OPT_TYPE_ENV, var, opt, arg_copy);
+  if (arg_copy && arg_copy != arg)
+    free(arg_copy);
+  return MU_OPT_ERR(ret) ? ret : 1;
+}
+
+/*
+ * Handle an option. `name' is the name of the option, as it was
+ * passed on the command line. If `type' is OPT_TYPE_SHORT, `name'
+ * should point to a single character. Otherwise, `name' will end at
+ * either the first ARG_SEPARATOR, ALIAS_SEPARATOR, or null byte;
+ * whichever comes first. Returns zero on success, or an error code on
  * error (in which case an error message will be printed to `stderr').
  */
-static int handle_option(const char *prog_name, enum opt_type opt_type,
+static int handle_option(const char *prog_name, enum opt_type type,
+			 const char *name,
 			 const MU_OPT *opt, char *argstr, ...) {
   OPT_ARG arg = { 0 };
   OPT_ARG *p_arg = opt->arg ? opt->arg : &arg;
   int cb_ret;
   const char *dash;
 
-  if (opt_type == OPT_TYPE_LONG) {
+  if (type == OPT_TYPE_LONG) {
     va_list ap;
     va_start(ap, argstr);
     dash = va_arg(ap, const char *);
     va_end(ap);
   }
+  else
+    dash = NULL;
 
   if (opt->has_arg == MU_OPT_REQUIRED && !argstr) {
-    switch (opt_type) {
-    case OPT_TYPE_SHORT:
-      fprintf(stderr, "%s: '-%c': option requires argument\n",
-	      prog_name, opt->short_opt);
-      break;
-    case OPT_TYPE_LONG:
-      fprintf(stderr, "%s: '%s%s': option requires argument\n",
-	      prog_name, dash, opt->long_opt);
-      break;
-    case OPT_TYPE_ENV:
-      fprintf(stderr,
-	      "%s: environment variable '%s' requires value\n",
-	      prog_name, opt->env_var);
-      break;
-    case OPT_TYPE_SUBOPT:
-      fprintf(stderr, "%s: '%s': suboption requires argument\n",
-	      prog_name, opt->subopt_name);
-      break;
-    }
-
+    fprintf(stderr, "%s: '", prog_name);
+    print_opt_generic(stderr, name, type, dash);
+    fprintf(stderr, "': %s requires %s\n", opt_type_name(type),
+	    (type == OPT_TYPE_ENV) ? "value" : "argument");
     return MU_OPT_ERR_PARSE;
   }
 
@@ -1248,26 +1409,11 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
    */
   if (argstr) {
     if (opt->has_arg == MU_OPT_NONE) {
-      switch (opt_type) {
-      case OPT_TYPE_SHORT:
-	fprintf(stderr, "%s: '-%c': option does not take argument\n",
-		prog_name, opt->short_opt);
-	break;
-      case OPT_TYPE_LONG:
-	fprintf(stderr, "%s: '%s%s': option does not take argument\n",
-		prog_name, dash, opt->long_opt);
-	break;
-      case OPT_TYPE_ENV:
-	fprintf(stderr,
-		"%s: environment variable '%s' cannot have value\n",
-		prog_name, opt->env_var);
-	break;
-      case OPT_TYPE_SUBOPT:
-	fprintf(stderr, "%s: '%s': suboption does not take argument\n",
-		prog_name, opt->subopt_name);
-	break;
-      }
-
+      fprintf(stderr, "%s: '", prog_name);
+      print_opt_generic(stderr, name, type, dash);
+      fprintf(stderr, "': %s %s\n", opt_type_name(type),
+	      (type == OPT_TYPE_ENV) ? "cannot have value" :
+	      "does not take argument");
       return MU_OPT_ERR_PARSE;
     }
 
@@ -1405,7 +1551,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
       break;
 
     case MU_OPT_SUBOPT:
-      if (opt_type == OPT_TYPE_SUBOPT)
+      if (type == OPT_TYPE_SUBOPT)
 	mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
 
       ret = mu_parse_subopts(prog_name, argstr, opt->subopts);
@@ -1415,7 +1561,7 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
       break;
 
     default:
-      mu_die(-1, "%s: invalid option type (type code %u)\n",
+      mu_die(-1, "%s: invalid option argument type (type code %u)\n",
 	     prog_name, opt->arg_type);
     }
   }
@@ -1475,7 +1621,8 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
 	cb_ret = 0;	    /* Suboptions have there own callbacks. */
 	break;
       default:
-	mu_die(-1, "%s: invalid option type (type code %u)\n",
+	mu_die(-1,
+	       "%s: invalid option argument type (type code %u)\n",
 	       prog_name, opt->arg_type);
       }
     }
@@ -1506,69 +1653,85 @@ static int handle_option(const char *prog_name, enum opt_type opt_type,
 }
 
 /*
- * Find the long option `needle' in `haystack', allowing abbreviations
- * as long as they are not ambiguous. `subopts' should be nonzero if
- * the options in `haystack' are suboptions, or 0 if they
- * aren't. Returns the number of options that were found in
- * `haystack'. `matches' will be allocated and will be a list of
- * indices in `haystack' that point to the found options. If
- * `exact_match' is not NULL, '*exact_match' will be set to nonzero if
- * `needle' matched exactly (not just unambiguously), or 0 if it
- * didn't.
+ * Find `needle' (which is a long option, environment variable, or
+ * suboption, depending on `type') in `haystack', allowing
+ * abbreviations as long as they are not ambiguous. Returns the number
+ * of options that were found in `haystack'. `matches' will be
+ * allocated and will be a list of indices in `haystack' that point to
+ * the found options. If `exact_match' is not NULL, '*exact_match'
+ * will be set to nonzero if `needle' matched exactly (not just
+ * unambiguously), or 0 if it didn't.
  */
-static unsigned find_unambiguously(unsigned **matches, int *exact_match,
-				   const MU_OPT *haystack,
-				   const char *needle, int subopts) {
-  unsigned n_haystack, n_matches, index;
+static size_t find_unambiguously(struct match **matches,
+				 int *exact_match,
+				 const MU_OPT *haystack,
+				 const char *needle,
+				 enum opt_type type) {
+  size_t n_haystack, n_matches, index;
   size_t needle_size;
   const MU_OPT *opt;
+
+  if (exact_match)
+    *exact_match = 0;
 
   /* Get the size of the matches and the haystack. */
   n_matches = 0;
   for (n_haystack = 0, opt = haystack;
-       !ANYOPT_END(opt, subopts); n_haystack++, opt++) {
-    if (subopts ? opt->subopt_name : opt->long_opt)
+       !ANYOPT_END(opt, type == OPT_TYPE_SUBOPT);
+       n_haystack++, opt++) {
+    if (opt_name(opt, type))
       n_matches++;
   }
 
   /* Construct the matches. */
-  *matches = mu_xmalloc(sizeof(**matches) * n_matches);
+  *matches = mu_xcalloc(n_matches, sizeof(**matches));
   index = 0;
-  for (unsigned i = 0; i < n_haystack; i++) {
-    opt = haystack + i;
-    if (subopts ? opt->subopt_name : opt->long_opt) {
+  for (size_t i = 0; i < n_haystack; i++) {
+    if (opt_name(haystack + i, type)) {
       assert(index < n_matches);
-      (*matches)[index++] = i;
+      (*matches)[index++].index = i;
     }
   }
   assert(index == n_matches);
+
+  /* An option that includes ALIAS_SEPARATOR cannot be valid. */
+  if (strchr(needle, ALIAS_SEPARATOR))
+    return 0;
 
   /* We stop parsing at ARG_SEPARATOR. */
   needle_size = strchrnul(needle, ARG_SEPARATOR) - needle;
 
   /* Search for the needle. */
-  if (exact_match)
-    *exact_match = 0;
   for (size_t i = 0; i < needle_size; i++) {
     /* Remove all non-matching items. */
-    for (unsigned j = 0; j < n_matches;) {
-      const char *check;
+    for (size_t j = 0; j < n_matches;) {
+      int found_match = 0;
 
-      opt = haystack + (*matches)[j];
-      check = subopts ? opt->subopt_name : opt->long_opt;
-      if (check[i] != needle[i])
-	(*matches)[j] = (*matches)[--n_matches];
-      else if (i + 1 == needle_size && !check[i + 1]) {
-	/* There is only one possibility, so it's not ambiguous
-	   (e.g. "foo" matches "foo" unambiguously out of "foo" and
-	   "foo-bar"). */
-	**matches = (*matches)[j];
-	if (exact_match)
-	  *exact_match = 1;
-	return 1;
+      for (const char *check =
+	     opt_name(haystack + (*matches)[j].index, type);
+	   check; NEXT_ALIAS(check)) {
+	if (check[i] == needle[i]) {
+	  (*matches)[j].name = check;
+	  if (i + 1 == needle_size &&
+	      (!check[i + 1] || check[i + 1] == ALIAS_SEPARATOR)) {
+	    /* There is only one possibility, so it's not ambiguous
+	       (e.g. "foo" matches "foo" unambiguously out of "foo"
+	       and "foo-bar"). */
+	    **matches = (*matches)[j];
+	    if (exact_match)
+	      *exact_match = 1;
+	    return 1;
+	  }
+	  else {
+	    found_match = 1;
+	    j++;
+	    break;
+	  }
+	}
       }
-      else
-	j++;
+
+      if (!found_match)
+	(*matches)[j] = (*matches)[--n_matches];
     }
 
     /* There's no point in searching any more if all matches are
@@ -1581,13 +1744,123 @@ static unsigned find_unambiguously(unsigned **matches, int *exact_match,
 }
 
 /*
- * Compare two `unsigned's. Pass this to qsort().
+ * Return the name of the option (with aliases separated by
+ * ALIAS_SEPARATOR). `type' must be one of OPT_TYPE_LONG,
+ * OPT_TYPE_ENV, or OPT_TYPE_SUBOPT.
+ */
+static const char *opt_name(const MU_OPT *opt, enum opt_type type) {
+  switch (type) {
+  case OPT_TYPE_SHORT:
+    mu_die(-1, "short options are not supported");
+  case OPT_TYPE_LONG:
+    return opt->long_opt;
+  case OPT_TYPE_ENV:
+    return opt->env_var;
+  case OPT_TYPE_SUBOPT:
+    return opt->subopt_name;
+  default:
+    mu_die(-1, "invalid option type (type code %u)", type);
+  }
+}
+
+/*
+ * Print matches to `stream', each prefixed with two spaces and
+ * `prefix'. Returns zero on success or nonzero on error, in which
+ * case `errno' will be set to indicate the error.
+ */
+static int print_matches(FILE *stream, const char *prefix,
+			 struct match *matches, size_t n_matches) {
+  /* Sort the matches so they appear in the same order as they do in
+     the help message. */
+  qsort(matches, n_matches, sizeof(*matches), index_sort);
+  for (size_t i = 0; i < n_matches; i++) {
+    if (fputs("  ", stream) == EOF		||
+	fputs(prefix, stream) == EOF		||
+	print_opt(stream, matches[i].name)	||
+	putc('\n', stream) == EOF) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/*
+ * Print a single option to `stream'. Returns zero on success, nonzero
+ * on error.
+ */
+static int print_opt(FILE *stream, const char *opt) {
+  size_t len = get_opt_len(opt);
+  return fwrite(opt, sizeof(*opt), len, stream) != len;
+}
+
+/*
+ * Print a generic option, with a specified type. Returns zero on
+ * success, nonzero on error. If `opt' is OPT_TYPE_LONG, `dash' must
+ * be specified.
+ */
+static int print_opt_generic(FILE *stream, const char *opt,
+			     enum opt_type type, const char *dash) {
+  switch (type) {
+  case OPT_TYPE_SHORT:
+    return fprintf(stderr, "-%c", *opt) < 0;
+  case OPT_TYPE_LONG:
+    if (fputs(dash, stderr) == EOF)
+      return 1;
+    /* fall-through */
+  case OPT_TYPE_ENV:
+  case OPT_TYPE_SUBOPT:
+    return print_opt(stderr, opt);
+  default:
+    mu_die(-1, "invalid option type (type code %u)", type);
+  }
+}
+
+/*
+ * Return a dynamically allocated copy of `opt', which is
+ * null-terminated.
+ */
+static char *get_opt_str(const char *opt) {
+  return mu_xstrndup(opt, get_opt_len(opt));
+}
+
+/*
+ * Get the length of an option, stopping at the first ALIAS_SEPARATOR,
+ * ARG_SEPARATOR, or null byte; whichever comes first.
+ */
+static size_t get_opt_len(const char *opt) {
+  size_t i = 0;
+
+  while (opt[i] && opt[i] != ALIAS_SEPARATOR &&
+	 opt[i] != ARG_SEPARATOR)
+    i++;
+  return i;
+}
+
+/*
+ * Return the name of a type of option.
+ */
+static const char *opt_type_name(enum opt_type type) {
+  switch (type) {
+  case OPT_TYPE_SHORT:
+  case OPT_TYPE_LONG:
+    return "option";
+  case OPT_TYPE_ENV:
+    return "environment variable";
+  case OPT_TYPE_SUBOPT:
+    return "suboption";
+  default:
+    mu_die(-1, "invalid option type (type code %u)", type);
+  }
+}
+
+/*
+ * Compare two 'struct match's by index. Pass this to qsort().
  */
 static int index_sort(const void *ap, const void *bp) {
-  unsigned a = *(unsigned *)ap, b = *(unsigned *)bp;
-  if (a < b)
+  const struct match *a = ap, *b = bp;
+  if (a->index < b->index)
     return -1;
-  else if (a == b)
+  else if (a->index == b->index)
     return 0;
   else
     return 1;
@@ -1617,7 +1890,8 @@ static const char *get_arg_help(const MU_OPT *opt) {
   case MU_OPT_SUBOPT:
     return "SUBOPTS";
   default:
-    mu_die(-1, "Invalid option type (type code %u)\n", opt->arg_type);
+    mu_die(-1, "invalid option argument type (type code %u)",
+	   opt->arg_type);
   }
 }
 
@@ -1630,7 +1904,7 @@ static const char *get_arg_separator(const MU_OPT *opt,
   switch (type) {
   case OPT_TYPE_SHORT:
   case OPT_TYPE_LONG:
-    if (opt->long_opt == NULL)
+    if (!opt->long_opt)
       break;
     /* fall-through */
   case OPT_TYPE_ENV:
@@ -1638,7 +1912,7 @@ static const char *get_arg_separator(const MU_OPT *opt,
     return "=";
 
   default:
-    mu_die(-1, "Invalid option type (code %u)\n", type);
+    mu_die(-1, "invalid option type (type code %u)", type);
   }
 
   return (opt->has_arg == MU_OPT_OPTIONAL) ? "" : " ";
@@ -1651,34 +1925,59 @@ static const char *get_arg_separator(const MU_OPT *opt,
  */
 static size_t get_min_indent(const MU_OPT *opt, enum opt_type type,
 			     int has_short_opts) {
-  size_t opt_len;
+  size_t opt_len = 0;
+  const char *names;
+  int dashes = 0;
 
   switch (type) {
   case OPT_TYPE_SHORT:
   case OPT_TYPE_LONG:
-    if (opt->short_opt)
-      opt_len = 2;		/* +1 for '-' */
+    names = opt->long_opt;
 
-    if (opt->long_opt) {
-      opt_len = strlen(opt->long_opt) + 2; /* +2 for "--" */
-      if (has_short_opts)
-	opt_len += 4;		/* For "-s, " or "    " */
+    if (opt->short_opt) {
+      /* Each short option, 's', contributes 4 characters, ", -s",
+	 except for the first, which contributes 2 ("-s"). However,
+	 keep the extra 2 (for ", ") unless there are no long
+	 options. */
+      opt_len += strlen(opt->short_opt) * 4;
+      if (!opt->long_opt)
+	opt_len -= 2;
     }
+    else if (opt->long_opt && has_short_opts)
+      opt_len += 4;		/* For "    " */
+
+    dashes = 2;			/* For "--" */
 
     break;
 
   case OPT_TYPE_ENV:
-    opt_len = strlen(opt->env_var);
+    names = opt->env_var;
     break;
 
   case OPT_TYPE_SUBOPT:
-    opt_len = strlen(opt->subopt_name);
+    names = opt->subopt_name;
     break;
+
+  default:
+    mu_die(-1, "invalid option type (type code %u)", type);
+  }
+
+  if (names) {
+    opt_len += dashes;
+    for (; *names; names++) {
+      if (*names == ALIAS_SEPARATOR)
+	opt_len += 2 + dashes;
+      else
+	opt_len++;
+    }
   }
 
   if (opt->has_arg) {
-    /* Add the length of the argument string. +1 for ' ' or '='. */
-    opt_len += strlen(get_arg_help(opt)) + 1;
+    /* Add the length of the argument string. */
+    opt_len += strlen(get_arg_help(opt));
+    if (type == OPT_TYPE_ENV || type == OPT_TYPE_SUBOPT ||
+	opt->long_opt || opt->has_arg == MU_OPT_REQUIRED)
+      opt_len++;		/* For ' ' or '=' */
     if (opt->has_arg == MU_OPT_OPTIONAL)
       opt_len += 2;		/* For '[' and ']' */
   }
@@ -1745,7 +2044,7 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
     break;
 
   default:
-    mu_die(-1, "%s: invalid option type (type code %u)\n",
+    mu_die(-1, "%s: invalid option argument type (type code %u)\n",
 	   prog_name, opt->arg_type);
   }
 
@@ -2356,28 +2655,63 @@ static int print_subopts_header(const MU_OPT *opt, const char *prefix,
     return 1;
 
   if (opt->short_opt) {
-    if (format(data, goal, width, col, 0, 0,
-	       "%s%c", dash, opt->short_opt))
-      return 1;
-    if ((opt->long_opt || opt->env_var) &&
-	format(data, goal, width, col, 0, 0, ", "))
-      return 1;
+    for (const char *s = opt->short_opt; *s; s++) {
+      if (format(data, goal, width, col, 0, 0, "%s%s%c",
+		 (s != opt->short_opt) ? ", " : "", dash, *s))
+	return 1;
+    }
   }
 
-  if (opt->long_opt) {
-    if (format(data, goal, width, col, 0, 0,
-	       "%s%s%s", dash, dash, opt->long_opt))
-      return 1;
-    if (opt->env_var && format(data, goal, width, col, 0, 0, ", "))
-      return 1;
-  }
-
-  if (opt->env_var) {
-    if (format(data, goal, width, col, 0, 0, "%s", opt->env_var))
-      return 1;
+  if ((opt->long_opt &&
+       print_aliases(opt->long_opt, format, data, col,
+		     goal, width, opt->short_opt ?
+		     ", " : "", ", ", "%s%s", dash, dash)) ||
+      (opt->env_var &&
+       print_aliases(opt->env_var, format, data, col, goal, width,
+		     (opt->short_opt || opt->long_opt) ?
+		     ", " : "", ", ", "%s", ""))) {
+    return 1;
   }
 
   return format(data, goal, width, col, 0, 0, "%s", suffix);
+}
+
+/*
+ * Print all aliases in `aliases' separated by `sep', each prefixed
+ * with `fmt' (after being expanded printf()-style). `prefix' will be
+ * printed before anything else. `format' is used to print (and
+ * format) the text, and `data', `col', `goal', and `width' will be
+ * passed to `format'. Returns zero on success or nonzero on error, in
+ * which case `errno' will be set to indicate the error..
+ */
+static int print_aliases(const char *aliases,
+			 FORMAT_HELP_CALLBACK format, void *data,
+			 unsigned short *col, unsigned short goal,
+			 unsigned short width, const char *prefix,
+			 const char *sep, const char *fmt, ...) {
+  char *opt_prefix;
+  va_list ap;
+  int ret;
+
+  va_start(ap, fmt);
+  ret = vasprintf(&opt_prefix, fmt, ap);
+  va_end(ap);
+  if (ret < 0)
+    return ret;
+
+  for (const char *s = aliases; s; NEXT_ALIAS(s)) {
+    char *name = get_opt_str(s);
+    ret = format(data, goal, width, col, 0, 0, "%s%s%s",
+		 (s == aliases) ? prefix : sep, opt_prefix, name);
+    free(name);
+    if (ret) {
+      free(opt_prefix);
+      return ret;
+    }
+  }
+
+  free(opt_prefix);
+  return 0;
 }
 
 /*
@@ -2397,37 +2731,44 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
   switch (type) {
   case OPT_TYPE_SHORT:
   case OPT_TYPE_LONG:
-    if (opt->short_opt == '\0' && opt->long_opt == NULL)
+    if (!opt->short_opt && !opt->long_opt)
       return 0;
 
     if (opt->short_opt) {
-      if (format(data, 0, 0, col, 0, 0, "  -%c", opt->short_opt))
+      const char *s = opt->short_opt;
+
+      if (format(data, 0, 0, col, 0, 0, "  -%c", *s))
 	return 1;
+      while (*++s) {
+	if (format(data, 0, 0, col, 0, 0, ", -%c", *s))
+	  return 1;
+      }
     }
     else if (has_short_opts) {
       if (format(data, 0, 0, col, 0, 0, "    "))
 	return 1;
     }
 
-    if (opt->long_opt) {
-      if (format(data, 0, 0, col, 0, 0, "%c --%s",
-		 opt->short_opt ? ',' : ' ', opt->long_opt))
-	return 1;
-    }
+    if (opt->long_opt &&
+	print_aliases(opt->long_opt, format, data, col, 0, 0,
+		      opt->short_opt ? ", " : "  ", ", ", "--"))
+      return 1;
 
     break;
 
   case OPT_TYPE_ENV:
-    if (opt->env_var == NULL)
+    if (!opt->env_var)
       return 0;
 
-    if (format(data, 0, 0, col, 0, 0, "  %s", opt->env_var))
+    if (print_aliases(opt->env_var, format, data, col,
+		      0, 0, "  ", ", ", "%s", ""))
       return 1;
 
     break;
 
   case OPT_TYPE_SUBOPT:
-    if (format(data, 0, 0, col, 0, 0, "  %s", opt->subopt_name))
+    if (print_aliases(opt->subopt_name, format, data, col,
+		      0, 0, "  ", ", ", "%s", ""))
       return 1;
 
     break;
@@ -2464,17 +2805,18 @@ static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
 			       FORMAT_HELP_CALLBACK format,
 			       void *data, unsigned short *col) {
   char *help;
+  const char *name = NULL;
   int ret;
 
   /* Make sure we're actually going to print something. */
   switch (type) {
   case OPT_TYPE_SHORT:
   case OPT_TYPE_LONG:
-    if (opt->short_opt == '\0' && opt->long_opt == NULL)
+    if (!opt->short_opt && !opt->long_opt)
       return 0;
     break;
   case OPT_TYPE_ENV:
-    if (opt->env_var == NULL)
+    if (!opt->env_var)
       return 0;
     break;
   case OPT_TYPE_SUBOPT:
@@ -2490,28 +2832,36 @@ static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
   case OPT_TYPE_SHORT:
   case OPT_TYPE_LONG:
     if (opt->short_opt) {
-      if (format(data, 0, 0, col, 0, 0,
-		 "\\fB\\-%c\\fR", opt->short_opt))
-	return 1;
+      for (const char *s = opt->short_opt; *s; s++) {
+	if (format(data, 0, 0, col, 0, 0, "%s\\fB\\-%c\\fR",
+		   (s != opt->short_opt) ? ", " : "", *s))
+	  return 1;
+      }
     }
 
-    if (opt->long_opt) {
-      if (format(data, 0, 0, col, 0, 0, "%s\\fB\\-\\-%s\\fR",
-		 opt->short_opt ? ", " : "", opt->long_opt))
-	return 1;
+    if (opt->long_opt &&
+	(format(data, 0, 0, col, 0, 0,
+		"%s\\fB", opt->short_opt ? ", " : "") ||
+	 print_aliases(opt->long_opt, format, data, col,
+		       0, 0, "", "\\fR, \\fB", "\\-\\-") ||
+	 format(data, 0, 0, col, 0, 0, "\\fR"))) {
+      return 1;
     }
 
     break;
 
   case OPT_TYPE_ENV:
-    if (format(data, 0, 0, col, 0, 0, "\\fB%s\\fR", opt->env_var))
-      return 1;
-
-    break;
-
+    name = opt->env_var;
+    /* fall-through */
   case OPT_TYPE_SUBOPT:
-    if (format(data, 0, 0, col, 0, 0, "\\fB%s\\fR", opt->subopt_name))
+    if (!name)
+      name = opt->subopt_name;
+
+    if (print_aliases(name, format, data, col, 0, 0,
+		      "\\fB", "\\fR, \\fB", "%s", "") ||
+	format(data, 0, 0, col, 0, 0, "\\fR")) {
       return 1;
+    }
 
     break;
   }
@@ -2561,7 +2911,7 @@ static const char *get_opt_help(const char *help,
   case OPT_TYPE_SUBOPT:
     return "TODO: add help for this suboption";
   default:
-    mu_die(-1, "Invalid option type (type code %u)\n", type);
+    mu_die(-1, "invalid option type (type code %u)", type);
   }
 }
 

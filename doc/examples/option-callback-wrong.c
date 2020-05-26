@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
   int ret;
   MU_OPT options[] = {
     {
-     .short_opt     = 'f',
+     .short_opt     = "f",
      .long_opt      = "file",
      .has_arg       = MU_OPT_REQUIRED,
      .arg_type      = MU_OPT_FILE,

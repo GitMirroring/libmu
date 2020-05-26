@@ -46,13 +46,13 @@ int print_another(void *data, char *err) {
 int main(int argc, char **argv) {
   MU_OPT options[] = {
     {
-     .short_opt     = 'e',
+     .short_opt     = "e",
      .long_opt      = "example",
      .has_arg       = MU_OPT_NONE,
      .callback_none = print_example
     },
     {
-     .short_opt     = 'a',
+     .short_opt     = "a",
      .long_opt      = "another",
      .has_arg       = MU_OPT_NONE,
      .callback_none = print_another

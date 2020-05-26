@@ -54,7 +54,7 @@ static int reallocarray_callback(int, const char *, void *, char *);
 int main(int argc, char **argv) {
   MU_OPT options[] = {
     {
-     .short_opt	= 'a',
+     .short_opt	= "a",
      .long_opt	= "asprintf",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
      .help	= "call asprintf(<PTR>, MESSAGE)"
     },
     {
-     .short_opt	= 's',
+     .short_opt	= "s",
      .long_opt	= "strchrnul",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
      .help	= "call strchrnul(STRING, C)"
     },
     {
-     .short_opt	= 'r',
+     .short_opt	= "r",
      .long_opt	= "reallocarray",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,

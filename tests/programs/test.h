@@ -121,7 +121,7 @@ static const MU_OPT _test_name_opt = {
  * ../testsuite.
  */
 static const MU_OPT _test_version_opt = {
-  .short_opt	= 'v',
+  .short_opt	= "v",
   .long_opt	= "version",
   .has_arg	= MU_OPT_NONE,
   .callback_none = _test_print_version,
