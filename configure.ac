@@ -20,7 +20,7 @@ dnl You should have received a copy of the GNU General Public License
 dnl along with Mu.  If not, see <https://www.gnu.org/licenses/>.
 
 dnl AC_PREREQ([2.69])
-AC_INIT([Mu], [0.0], [https://savannah.nongnu.org/bugs/?group=libmu],
+AC_INIT([Mu], [0.0], [libmu-bug@nongnu.org],
 	[], [https://nongnu.org/libmu])
 AC_CONFIG_AUX_DIR([build-aux])
 AC_CONFIG_MACRO_DIRS([m4])
