@@ -22,12 +22,30 @@ include examples/examples.mk
 
 SUBDIRS = examples
 
+GENDOCS = MAKEINFO='$(MAKEINFO) $(AM_MAKEINFOFLAGS)'	\
+	  $(top_srcdir)/build-aux/gendocs.sh
+AM_GENDOCS_FLAGS = --source 'examples/*.texi'		\
+		   --email $(PACKAGE_BUGREPORT)		\
+		   -I $(srcdir)				\
+		   --common '$(MAKEINFOFLAGS)'		\
+		   --tex '-t @finalout --build=tidy'	\
+--html '--css-ref=/libmu/mu.css -c TOP_NODE_UP_URL=/libmu/manual'\
+		   $(PACKAGE) '$(PACKAGE_NAME)'
+
 info_TEXINFOS = mu.texi
 mu_TEXINFOS = gpl-3.0.texi fdl-1.3.texi $(EXAMPLE_TEXIS:%=examples/%)
 
 SUFFIXES = .c .c.texi
 .c.c.texi:
 	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+
+# Create the manual directory for putting on the webpage.
+manual: $(info_TEXINFOS) $(mu_TEXINFOS) $(srcdir)/version.texi
+	$(GENDOCS) $(AM_GENDOCS_FLAGS) $(GENDOCS_FLAGS) -o $@ -s $<
+clean-local:
+	-rm -rf manual
+
+web-manual-local: manual
 
 # Unfortunately, since implicit rules are a GNU extension, we have to
 # use separate regular rules here. :-( We depend on the *.c files and

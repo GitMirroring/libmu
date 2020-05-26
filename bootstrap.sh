@@ -168,6 +168,10 @@ cd "$(dirname "$0")"
 
 if in_list gnulib $targets; then
     run_cmd gnulib-tool --update || error
+    # We don't use the 'gendocs' module, because we include our own
+    # version of 'gendocs_template'. We only want the gendocs.sh
+    # script.
+    run_cmd gnulib-tool --copy-file build-aux/gendocs.sh
 fi
 if in_list run-example $targets; then
     # Generate doc/examples/run-example.sh.in from

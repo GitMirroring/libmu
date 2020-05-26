@@ -39,7 +39,8 @@ AM_INIT_AUTOMAKE([-Wall -Werror])
 # only or without Valgrind only.
 AM_EXTRA_RECURSIVE_TARGETS([examples check-no-valgrind
 			    installcheck-no-valgrind
-			    check-valgrind installcheck-valgrind])
+			    check-valgrind installcheck-valgrind
+			    web-manual])
 
 # Don't override user variables (CFLAGS, CPPFLAGS, etc.); instead, use
 # the AM_* variants.
