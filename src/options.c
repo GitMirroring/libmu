@@ -562,7 +562,8 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
   MU_OPT *opt;
 
   /* Make sure we're creating at least one option. */
-  assert(flags & (MU_HELP_BOTH | MU_HELP_MAN_BOTH));
+  assert(flags &
+	 (MU_HELP_BOTH | MU_HELP_QUESTION_MARK | MU_HELP_MAN_BOTH));
 
   /* Better to find out sooner rather than later (in mu_format_help()
      or mu_format_help_man()). */
@@ -583,7 +584,7 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
   data->date		= date;
   data->options		= options;
 
-  if (flags & MU_HELP_BOTH) {
+  if (flags & (MU_HELP_BOTH | MU_HELP_QUESTION_MARK)) {
 #define HELP_START "\
 Print this help and exit. If FORMAT is \"man\", format the help as a \
 man(1) page. If FORMAT is \"plain\" or \"text\", format the help as \
@@ -643,17 +644,37 @@ plain text. If FORMAT is omitted, it will default to"
   }
 
   if (flags & MU_HELP_ENV) {
+    /* This is pretty ugly, but there's not really a better way to do
+       it, since we can't dynamically allocate the help string because
+       then it will never be freed, and we can't use static memory
+       because then evil things will happen if we are called more than
+       once. */
 #define HELP_START "the default format for "
     const char *const help_short	= HELP_START "-h";
     const char *const help_long		= HELP_START "--help";
-    const char *const help_both		= HELP_START "-h, --help";
+    const char *const help_qstn		= HELP_START "-?";
+    const char *const help_short_long	= HELP_START "-h, --help";
+    const char *const help_short_qstn	= HELP_START "-h, -?";
+    const char *const help_long_qstn	= HELP_START "-?, --help";
+    const char *const help_all		= HELP_START "-h, -?, --help";
 #undef HELP_START
     const char *help;
 
-    if (flags & MU_HELP_SHORT)
-      help = (flags & MU_HELP_LONG) ? help_both : help_short;
+    if (flags & MU_HELP_SHORT) {
+      if (flags & MU_HELP_LONG)
+	help = (flags & MU_HELP_QUESTION_MARK) ?
+	  help_all : help_short_long;
+      else
+	help = (flags & MU_HELP_QUESTION_MARK) ?
+	  help_short_qstn : help_short;
+    }
+    else if (flags & MU_HELP_LONG)
+      help = (flags & MU_HELP_QUESTION_MARK) ?
+	help_long_qstn : help_long;
+    else if (flags & MU_HELP_QUESTION_MARK)
+      help = help_qstn;
     else
-      help = help_long;
+      mu_die(-1, "this should not be happening");
 
     /* Go to the option which we want to make into the MU_HELP_FORMAT
        environment variable. */
