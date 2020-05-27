@@ -57,7 +57,7 @@ int _mu_vasprintf(char **strp, const char *fmt, va_list ap) {
 #else
   int size, ret;
   va_list ap_copy;
-  
+
   /* We'll be using this again, so make a copy. */
   va_copy(ap_copy, ap);
   /* Get the size to allocate. */

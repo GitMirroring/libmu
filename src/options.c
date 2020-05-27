@@ -1353,7 +1353,6 @@ static int parse_env_var(const char *prog_name, const char *env_var,
 static int search_env_var(const char *prog_name,
 			  const MU_OPT *options,
 			  const char *var, const char *arg) {
-  
   struct match *matches;
   size_t n_matches;
   int exact;
