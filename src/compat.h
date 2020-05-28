@@ -20,7 +20,7 @@
 \********************************************************************/
 
 /*
- * compat.c -- provide some extensions if they aren't available
+ * compat.h -- provide some extensions if they aren't available
  */
 
 #ifndef _MU_COMPAT_H
@@ -42,7 +42,7 @@
 # define reallocarray(ptr, nmemb, size)	_mu_reallocarray(ptr, nmemb, size)
 #endif /* !_MU_COMPAT_C_INTERNAL */
 
-/* If __attribute__ is not available, define a dummy function. */
+/* If __attribute__ is not available, define a dummy macro. */
 #if !defined(__GNUC__) && !defined(__attribute__)
 # define __attribute__(attr)
 #endif
