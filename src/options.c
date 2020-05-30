@@ -78,6 +78,10 @@ extern char **environ;
 #define NEXT_ALIAS(opts)					\
   ((void)(((opts) = strchr(opts, ALIAS_SEPARATOR)) && (opts)++))
 
+/* Increment a generic pointer by `n' bytes. GCC allows incrementing
+   'void *' pointers, but this is a GNU extension. */
+#define INC_PTR(ptr, n) ((ptr) = (const char *)(ptr) + n)
+
 /* The argument separator for long options, suboptions, and
    environment variables. */
 #define ARG_SEPARATOR '='
@@ -116,6 +120,7 @@ typedef union opt_arg {
   const char *arg_string;
   FILE *arg_file;
   DIR *arg_directory;
+  int arg_enum;
 } OPT_ARG;
 
 /* A callback to pass to the help formatting functions. It should
@@ -155,9 +160,12 @@ struct match {
 static void switch_args(char **, int, int);
 static size_t get_opts_len(const MU_OPT *);
 static void init_opts(const char *, const MU_OPT *, int);
-static void check_dups(const char *, const char *,
-		       const char *, enum opt_type);
-static int check_internal_dups(const char **, const char *, int);
+static void check_dups(const char *, const char *, const char *,
+		       int, int, enum opt_type);
+static void check_internal_dups(const char *, const char *,
+				int, int, enum opt_type);
+static const char *full_type_name(int, enum opt_type)
+  __attribute__((pure));
 static int parse_opt(const char *, char *, char *, const MU_OPT *, int);
 static int parse_short_opt(const char *, char *, char *,
 			   const MU_OPT *, int, int);
@@ -169,18 +177,29 @@ static int search_env_var(const char *, const MU_OPT *,
 			  const char *, const char *);
 static int handle_option(const char *, enum opt_type, const char *,
 			 const MU_OPT *, char *, ...);
-static size_t find_unambiguously(struct match **, int *,
-				 const MU_OPT *, const char *,
-				 enum opt_type);
+static size_t find_opt(struct match **, int *, const MU_OPT *,
+		       const char *, enum opt_type);
+static size_t find_enum(struct match **, int *,
+			const MU_OPT *, const char *);
+static int anyopt_end(const void *, void *);
+static const char *do_opt_name(const void *, void *);
+static int enum_end(const void *, void *);
+static const char *enum_name(const void *, void *);
+static size_t find_unambiguously(struct match **, int *, const void *,
+				 size_t, const char *, int, int,
+				 int (*)(const void *, void *),
+				 const char *(*)(const void *, void *),
+				 void *);
+static int maybecasecmp(const char *, const char *, size_t, int);
 static const char *opt_name(const MU_OPT *, enum opt_type)
   __attribute__((pure));
 static int print_matches(FILE *, const char *,
 			 struct match *, size_t);
-static int print_opt(FILE *, const char *);
+static int print_alias(FILE *, const char *, int);
 static int print_opt_generic(FILE *, const char *,
 			     enum opt_type, const char *);
-static char *get_opt_str(const char *);
-static size_t get_opt_len(const char *);
+static char *get_alias_str(const char *, int);
+static size_t get_alias_len(const char *, int);
 static const char *opt_type_name(enum opt_type) __attribute__((pure));
 static int index_sort(const void *, const void *);
 static const char *get_arg_help(const MU_OPT *) __attribute__((pure));
@@ -449,12 +468,12 @@ int mu_parse_subopts(const char *prog_name,
     }
 
     /* Search for the suboption. */
-    n_matches = find_unambiguously(&matches, NULL, subopts,
-				   str, OPT_TYPE_SUBOPT);
+    n_matches =
+      find_opt(&matches, NULL, subopts, str, OPT_TYPE_SUBOPT);
     if (n_matches != 1) {
       if (n_matches) {
 	fprintf(stderr,
-		"%s: '%s': suboption is ambiguous: possibilities:\n",
+		"%s: '%s': suboption is ambiguous; possibilities:\n",
 		prog_name, suboptstr);
 	print_matches(stderr, "", matches, n_matches);
       }
@@ -899,23 +918,40 @@ static size_t get_opts_len(const MU_OPT *opts) {
  */
 static void init_opts(const char *prog_name,
 		      const MU_OPT *options, int subopts) {
-  for (const MU_OPT *opt = options; !ANYOPT_END(opt, subopts); opt++) {
-    /* Make sure there are no duplicates of this option. */
+  for (const MU_OPT *opt = options;
+       !ANYOPT_END(opt, subopts); opt++) {
+    /* Make sure there are no internal duplicates in this option. */
+    if (subopts)
+      check_internal_dups(prog_name, opt->subopt_name,
+			  1, 0, OPT_TYPE_SUBOPT);
+    else {
+      if (opt->short_opt)
+	check_internal_dups(prog_name, opt->short_opt,
+			    1, 0, OPT_TYPE_SHORT);
+      if (opt->long_opt)
+	check_internal_dups(prog_name, opt->long_opt,
+			    1, 0, OPT_TYPE_LONG);
+      if (opt->env_var)
+	check_internal_dups(prog_name, opt->env_var,
+			    1, 0, OPT_TYPE_ENV);
+    }
+
+    /* And no duplicates between options. */
     for (const MU_OPT *check_opt = opt + 1;
 	 !ANYOPT_END(check_opt, subopts); check_opt++) {
       if (subopts)
 	check_dups(prog_name, opt->subopt_name,
-		   check_opt->subopt_name, OPT_TYPE_SUBOPT);
+		   check_opt->subopt_name, 1, 0, OPT_TYPE_SUBOPT);
       else {
 	if (opt->short_opt && check_opt->short_opt)
 	  check_dups(prog_name, opt->short_opt,
-		     check_opt->short_opt, OPT_TYPE_SHORT);
+		     check_opt->short_opt, 1, 0, OPT_TYPE_SHORT);
 	if (opt->long_opt && check_opt->long_opt)
 	  check_dups(prog_name, opt->long_opt,
-		     check_opt->long_opt, OPT_TYPE_LONG);
+		     check_opt->long_opt, 1, 0, OPT_TYPE_LONG);
 	if (opt->env_var && check_opt->env_var)
 	  check_dups(prog_name, opt->env_var,
-		     check_opt->env_var, OPT_TYPE_LONG);
+		     check_opt->env_var, 1, 0, OPT_TYPE_ENV);
       }
     }
 
@@ -926,6 +962,46 @@ static void init_opts(const char *prog_name,
 
     if (opt->has_arg) {
       OPT_ARG *arg = opt->arg;
+
+      switch (opt->arg_type) {
+      case MU_OPT_BOOL:
+      case MU_OPT_INT:
+      case MU_OPT_FLOAT:
+      case MU_OPT_STRING:
+      case MU_OPT_FILE:
+      case MU_OPT_DIRECTORY:
+	break;
+
+      case MU_OPT_ENUM:
+	/* Check for duplicates in 'opt->enum_spec'. Note that
+	   duplicate `value's are legitimate, because that is one way
+	   to specify aliases. */
+	for (const MU_OPT_ENUMERATOR *a = opt->enum_spec;
+	     a->name; a++) {
+	  /* Check for internal dups. */
+	  check_internal_dups(prog_name, a->name,
+			      opt->enum_case_match, 1, 0);
+	  /* And for duplicates between enumerated arguments
+	     specifications. */
+	  for (const MU_OPT_ENUMERATOR *b = a + 1; b->name; b++)
+	    check_dups(prog_name, a->name, b->name,
+		       opt->enum_case_match, 1, 0);
+	}
+
+	break;
+
+      case MU_OPT_SUBOPT:
+	if (subopts)
+	  mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
+	else
+	  init_opts(prog_name, opt->subopts, 1);
+	break;
+
+      default:
+	mu_die(-1,
+	       "%s: invalid option argument type (type code %u)\n",
+	       prog_name, opt->arg_type);
+      }
 
       if (arg) {
 	switch (opt->arg_type) {
@@ -947,16 +1023,12 @@ static void init_opts(const char *prog_name,
 	case MU_OPT_DIRECTORY:
 	  arg->arg_directory = opt->dir_default;
 	  break;
-	case MU_OPT_SUBOPT:
-	  if (subopts)
-	    mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
-	  else
-	    init_opts(prog_name, opt->subopts, 1);
+	case MU_OPT_ENUM:
+	  arg->arg_enum = opt->enum_default;
 	  break;
-	default:
-	  mu_die(-1,
-		 "%s: invalid option argument type (type code %u)\n",
-		 prog_name, opt->arg_type);
+	case MU_OPT_SUBOPT:
+	  /* Don't warn on -Wswitch. */
+	  break;
 	}
       }
 
@@ -968,133 +1040,134 @@ static void init_opts(const char *prog_name,
 
 /*
  * Check for duplicate items in `a' and `b', which are strings with
- * substrings separated by ALIAS_SEPARATOR. `type' should be the type
- * of option being checked (short option, long option, environment
- * variable...). If a duplicate or empty option is found, die with an
+ * substrings separated by ALIAS_SEPARATOR, case sensitively if
+ * `case_sensitive'. If `is_enum' is nonzero, then `a' and `b' refer
+ * to enumerated argument specifications; otherwise `type' should be
+ * the type of option being checked (short option, long option,
+ * environment variable...). If a duplicate is found, die with an
  * appropriate message. Otherwise, return.
  */
 static void check_dups(const char *prog_name,
 		       const char *a, const char *b,
-		       enum opt_type type) {
-  int ret;
-  const char *c, *dup, *type_name;
-  int is_short_opts = type == OPT_TYPE_SHORT;
+		       int case_sensitive,
+		       int is_enum, enum opt_type type) {
+  const char *c, *dup = NULL;
 
-  /* Check for internal dups. */
-  ret = check_internal_dups(&dup, a, is_short_opts);
-  if (ret < 0)
-    ret = check_internal_dups(&dup, b, is_short_opts);
-  /* Now check for duplicates between `a' and `b'. */
-  if (is_short_opts) {
-    for (; ret < 0 && *a; a++) {
-      for (c = b; ret < 0 && *c; c++) {
-	if (*a == *b) {
-	  /* Duplicate found. */
+  if (!is_enum && type == OPT_TYPE_SHORT) {
+    for (; !dup && *a; a++) {
+      for (c = b; !dup && *c; c++) {
+	if (case_sensitive ? (*a == *b) :
+	    (tolower(*a) == tolower(*b)))
 	  dup = a;
-	  ret = 1;
-	}
       }
     }
   }
   else {
-    for (; ret < 0 && a; NEXT_ALIAS(a)) {
+    for (; !dup && a; NEXT_ALIAS(a)) {
       size_t a_len = strchrnul(a, ALIAS_SEPARATOR) - a;
-      for (c = b; ret < 0 && c; NEXT_ALIAS(c)) {
+      for (c = b; !dup && c; NEXT_ALIAS(c)) {
 	size_t c_len = strchrnul(c, ALIAS_SEPARATOR) - c;
-	if (a_len == c_len && !memcmp(a, c, a_len)) {
-	  /* Duplicate found. */
+	if (a_len == c_len &&
+	    !maybecasecmp(a, c, a_len, case_sensitive))
 	  dup = a;
-	  ret = 1;
-	}
       }
     }
   }
 
-  /* Return if no duplicates or empty aliases were found. */
-  if (ret < 0)
-    return;
-
-  switch (type) {
-  case OPT_TYPE_SHORT:
-    type_name = "short option";
-    break;
-  case OPT_TYPE_LONG:
-    type_name = "long option";
-    break;
-  case OPT_TYPE_ENV:
-    type_name = "environment variable";
-    break;
-  case OPT_TYPE_SUBOPT:
-    type_name = "suboption";
-    break;
-  default:
-    mu_die(-1, "invalid option type (type code %u)", type);
-  }
-
-  if (ret) {
-    fprintf(stderr, "%s: duplicate %s: '", prog_name, type_name);
-    if (is_short_opts)
+  if (dup) {
+    /* Duplicate found. */
+    fprintf(stderr, "%s: duplicate %s: '",
+	    prog_name, full_type_name(is_enum, type));
+    if (type == OPT_TYPE_SHORT)
       putc(*dup, stderr);
     else
-      print_opt(stderr, dup);
+      print_alias(stderr, dup, '\0');
     mu_die(-1, "'\n");
   }
-  if (is_short_opts)
-    mu_die(-1, "%s: empty %s found\n", prog_name, type_name);
-  else
-    mu_die(-1, "%s: empty %s found in '%s'\n",
-	   prog_name, type_name, dup);
 }
 
 /*
- * Check for duplicated aliases in the string `str'. `is_short_opts'
- * should be set to nonzero if `str' is a string of short options, or
- * zero if it's not. If a duplicate is found, return a positive number
- * and set '*dup' to a pointer to the duplicate. If a zero-length
- * string is found, return 0 and set '*dup' to `str'. Otherwise, if no
- * duplicate is found, return a negative number.
+ * Check for duplicated aliases in the string `str', case sensitively
+ * if `case_sensitive'. If `is_enum' is nonzero, then `str' refers to
+ * an enumerated argument specification; otherwise `type' should be
+ * the type of option being checked (short option, long option,
+ * environment variable...). If a duplicate or zero-length string is
+ * found, die with an appropriate error message. Otherwise, return.
  */
-static int check_internal_dups(const char **dup, const char *str,
-			       int is_short_opts) {
-  const char *a, *b;
-
-  *dup = str;
+static void check_internal_dups(const char *prog_name,
+				const char *str, int case_sensitive,
+				int is_enum, enum opt_type type) {
+  const char *a, *b, *dup = NULL;
+  int empty = 0;
 
   /* We won't catch this otherwise. */
   if (!*str)
-    return 0;
-
-  if (is_short_opts) {
-    for (a = str; *a; a++) {
-      for (b = a + 1; *b; b++) {
-	if (*a == *b) {
-	  /* Duplicate found. */
-	  *dup = a;
-	  return 1;
-	}
+    empty = 1;
+  else if (!is_enum && type == OPT_TYPE_SHORT) {
+    for (a = str; !dup && *a; a++) {
+      for (b = a + 1; !dup && *b; b++) {
+	if (case_sensitive ? (*a == *b) :
+	    (tolower(*a) == tolower(*b)))
+	  dup = a;
       }
     }
   }
   else {
-    for (a = str; a; NEXT_ALIAS(a)) {
+    for (a = str; !dup && !empty && a; NEXT_ALIAS(a)) {
       size_t a_len = strchrnul(a, ALIAS_SEPARATOR) - a;
       if (!a_len)
-	return 0;
-      for (b = a, NEXT_ALIAS(b); b; NEXT_ALIAS(b)) {
+	empty = 1;
+      for (b = a, NEXT_ALIAS(b); !dup && !empty && b; NEXT_ALIAS(b)) {
 	size_t b_len = strchrnul(b, ALIAS_SEPARATOR) - b;
 	if (!b_len)
-	  return 0;
-	if (a_len == b_len && !memcmp(a, b, a_len)) {
-	  /* Duplicate found. */
-	  *dup = a;
-	  return 1;
-	}
+	  empty = 1;
+	if (a_len == b_len &&
+	    !maybecasecmp(a, b, a_len, case_sensitive))
+	  dup = a;
       }
     }
   }
 
-  /* No duplicates were found. */
-  return -1;
+  if (dup) {
+    /* Duplicate found. */
+    fprintf(stderr, "%s: duplicate %s alias: '",
+	    prog_name, full_type_name(is_enum, type));
+    if (type == OPT_TYPE_SHORT)
+      putc(*dup, stderr);
+    else
+      print_alias(stderr, dup, '\0');
+    mu_die(-1, "'\n");
+  }
+  if (empty) {
+    /* Empty option found. */
+    if (type == OPT_TYPE_SHORT || !*str)
+      mu_die(-1, "%s: empty %s found\n",
+	     prog_name, full_type_name(is_enum, type));
+    else
+      mu_die(-1, "%s: empty %s found in '%s'\n",
+	     prog_name, full_type_name(is_enum, type), str);
+  }
+}
+
+/*
+ * Return "enumerated argument" if `is_enum', else the name of the
+ * type `type'.
+ */
+static const char *full_type_name(int is_enum, enum opt_type type) {
+  if (is_enum)
+    return "enumerated argument";
+  switch (type) {
+  case OPT_TYPE_SHORT:
+    return "short option";
+  case OPT_TYPE_LONG:
+    return "long option";
+  case OPT_TYPE_ENV:
+    return "environment variable";
+  case OPT_TYPE_SUBOPT:
+    return "suboption";
+  default:
+    mu_die(-1, "invalid option type (type code %u)", type);
+  }
 }
 
 /*
@@ -1260,8 +1333,8 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   }
 
   /* Search for the option. */
-  n_matches = find_unambiguously(&matches, &exact_match,
-				 options, optstr, OPT_TYPE_LONG);
+  n_matches =
+    find_opt(&matches, &exact_match, options, optstr, OPT_TYPE_LONG);
   if (could_be_short && !exact_match) {
     /* It didn't match exactly, so treat it as a short option. */
     free(matches);
@@ -1360,8 +1433,7 @@ static int search_env_var(const char *prog_name,
   const MU_OPT *opt;
   char *arg_copy;
 
-  n_matches = find_unambiguously(&matches, &exact, options,
-				 var, OPT_TYPE_ENV);
+  n_matches = find_opt(&matches, &exact, options, var, OPT_TYPE_ENV);
   /* We only allow exact matches for environment variables. */
   if (!exact) {
     free(matches);
@@ -1446,6 +1518,8 @@ static int handle_option(const char *prog_name, enum opt_type type,
       long arg_int;
       char *endptr;
       int ret;
+      struct match *matches;
+      size_t n_matches;
 
     case MU_OPT_BOOL:
       arglen = strlen(argstr);
@@ -1570,6 +1644,33 @@ static int handle_option(const char *prog_name, enum opt_type type,
 
       break;
 
+    case MU_OPT_ENUM:
+      n_matches = find_enum(&matches, NULL, opt, argstr);
+      if (n_matches != 1) {
+	if (n_matches) {
+	  fprintf(stderr, "%s: argument for ", prog_name);
+	  print_opt_generic(stderr, name, type, dash);
+	  fprintf(stderr, " is ambiguous: '%s'; possibilities:\n",
+		  argstr);
+	  print_matches(stderr, "", matches, n_matches);
+	}
+	else {
+	  fprintf(stderr, "%s: invalid argument for ", prog_name);
+	  print_opt_generic(stderr, name, type, dash);
+	  fprintf(stderr, ": '%s'\n", argstr);
+	}
+
+	free(matches);
+
+	return MU_OPT_ERR_PARSE;
+      }
+
+      p_arg->arg_enum = opt->enum_spec[matches->index].value;
+
+      free(matches);
+
+      break;
+
     case MU_OPT_SUBOPT:
       if (type == OPT_TYPE_SUBOPT)
 	mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
@@ -1608,34 +1709,33 @@ static int handle_option(const char *prog_name, enum opt_type type,
     else {
       switch (opt->arg_type) {
       case MU_OPT_BOOL:
-	cb_ret =
-	  opt->callback_bool(!!argstr, p_arg->arg_bool,
-			     opt->cb_data, err);
+	cb_ret = opt->callback_bool(!!argstr, p_arg->arg_bool,
+				    opt->cb_data, err);
 	break;
       case MU_OPT_INT:
-	cb_ret =
-	  opt->callback_int(!!argstr, p_arg->arg_int,
-			    opt->cb_data, err);
+	cb_ret = opt->callback_int(!!argstr, p_arg->arg_int,
+				   opt->cb_data, err);
 	break;
       case MU_OPT_FLOAT:
-	cb_ret =
-	  opt->callback_float(!!argstr, p_arg->arg_float,
-			      opt->cb_data, err);
+	cb_ret = opt->callback_float(!!argstr, p_arg->arg_float,
+				     opt->cb_data, err);
 	break;
       case MU_OPT_STRING:
-	cb_ret =
-	  opt->callback_string(!!argstr, p_arg->arg_string,
-			       opt->cb_data, err);
+	cb_ret = opt->callback_string(!!argstr, p_arg->arg_string,
+				      opt->cb_data, err);
 	break;
       case MU_OPT_FILE:
-	cb_ret =
-	  opt->callback_file(!!argstr, argstr, p_arg->arg_file,
-			     opt->cb_data, err);
+	cb_ret = opt->callback_file(!!argstr, argstr, p_arg->arg_file,
+				    opt->cb_data, err);
 	break;
       case MU_OPT_DIRECTORY:
-	cb_ret =
-	  opt->callback_directory(!!argstr, argstr, p_arg->arg_directory,
-				  opt->cb_data, err);
+	cb_ret = opt->callback_directory(!!argstr, argstr,
+					 p_arg->arg_directory,
+					 opt->cb_data, err);
+	break;
+      case MU_OPT_ENUM:
+	cb_ret = opt->callback_enum(!!argstr, p_arg->arg_enum,
+				    opt->cb_data, err);
 	break;
       case MU_OPT_SUBOPT:
 	cb_ret = 0;	    /* Suboptions have there own callbacks. */
@@ -1673,33 +1773,103 @@ static int handle_option(const char *prog_name, enum opt_type type,
 }
 
 /*
- * Find `needle' (which is a long option, environment variable, or
- * suboption, depending on `type') in `haystack', allowing
- * abbreviations as long as they are not ambiguous. Returns the number
- * of options that were found in `haystack'. `matches' will be
- * allocated and will be a list of indices in `haystack' that point to
- * the found options. If `exact_match' is not NULL, '*exact_match'
- * will be set to nonzero if `needle' matched exactly (not just
- * unambiguously), or 0 if it didn't.
+ * Find an option (or environment variable or suboption), `needle', in
+ * `haystack'. See find_unambiguously() for more details.
+ */
+static size_t find_opt(struct match **matches, int *exact_match,
+		       const MU_OPT *haystack, const char *needle,
+		       enum opt_type type) {
+  return find_unambiguously(matches, exact_match, haystack,
+			    sizeof(*haystack), needle,
+			    1, ARG_SEPARATOR, anyopt_end,
+			    do_opt_name, &type);
+}
+
+/*
+ * Find an enumerator, `needle', in `haystack'. See
+ * find_unambiguously() for more details.
+ */
+static size_t find_enum(struct match **matches, int *exact_match,
+			const MU_OPT *opt, const char *needle) {
+  return find_unambiguously(matches, exact_match, opt->enum_spec,
+			    sizeof(*(opt->enum_spec)), needle,
+			    opt->enum_case_match, '\0', enum_end,
+			    enum_name, NULL);
+}
+
+/*
+ * Check if we're at the end of a list of options.
+ */
+static int anyopt_end(const void *option, void *data) {
+  const MU_OPT *opt = option;
+  const enum opt_type *type = data;
+  return ANYOPT_END(opt, *type == OPT_TYPE_SUBOPT);
+}
+
+/*
+ * Call opt_name().
+ */
+static const char *do_opt_name(const void *option, void *data) {
+  const MU_OPT *opt = option;
+  const enum opt_type *type = data;
+  return opt_name(opt, *type);
+}
+
+/*
+ * Check if we're at the end of a list of enumerators.
+ */
+static int enum_end(const void *enumerator, void *data) {
+  return !enum_name(enumerator, data);
+}
+
+/*
+ * Get the possible aliases of an enumerator.
+ */
+static const char *enum_name(const void *enumerator, void *data) {
+  const MU_OPT_ENUMERATOR *e = enumerator;
+  return e->name;
+}
+
+/*
+ * Find `needle' in `haystack', allowing abbreviations as long as they
+ * are not ambiguous. Returns the number of items that were found in
+ * `haystack'. `matches' will be allocated and will be a list of
+ * indices in `haystack' that point to the found items. If
+ * `exact_match' is not NULL, '*exact_match' will be set to nonzero if
+ * `needle' matched exactly (not just unambiguously), or 0 if it
+ * didn't. Unless `case_sensitive', case will be ignored.
+ *
+ * `terminator' is a character which can terminate `needle', in
+ * addition to ALIAS_SEPARATOR and the null byte. If there is no such
+ * character, set it to '\0'.
+ *
+ * `size' is the size of each item in `haystack'. `end' should return
+ * nonzero if its argument indicates the end of the list, or zero if
+ * it doesn't. `get_name' should return the string which specifies the
+ * possible names, with aliases separated by AlIAS_SEPARATOR. `data'
+ * will be passed to both `end' and `get_names'.
  */
 static size_t find_unambiguously(struct match **matches,
 				 int *exact_match,
-				 const MU_OPT *haystack,
+				 const void *haystack, size_t size,
 				 const char *needle,
-				 enum opt_type type) {
+				 int case_sensitive, int terminator,
+				 int end(const void *, void *),
+				 const char *get_name(const void *,
+						      void *),
+				 void *data) {
   size_t n_haystack, n_matches, index;
   size_t needle_size;
-  const MU_OPT *opt;
+  const void *item;
 
   if (exact_match)
     *exact_match = 0;
 
   /* Get the size of the matches and the haystack. */
   n_matches = 0;
-  for (n_haystack = 0, opt = haystack;
-       !ANYOPT_END(opt, type == OPT_TYPE_SUBOPT);
-       n_haystack++, opt++) {
-    if (opt_name(opt, type))
+  for (n_haystack = 0, item = haystack; !end(item, data);
+       n_haystack++, INC_PTR(item, size)) {
+    if (get_name(item, data))
       n_matches++;
   }
 
@@ -1707,19 +1877,19 @@ static size_t find_unambiguously(struct match **matches,
   *matches = mu_xcalloc(n_matches, sizeof(**matches));
   index = 0;
   for (size_t i = 0; i < n_haystack; i++) {
-    if (opt_name(haystack + i, type)) {
+    if (get_name((const char *)haystack + (size * i), data)) {
       assert(index < n_matches);
       (*matches)[index++].index = i;
     }
   }
   assert(index == n_matches);
 
-  /* An option that includes ALIAS_SEPARATOR cannot be valid. */
+  /* An item that includes ALIAS_SEPARATOR cannot be valid. */
   if (strchr(needle, ALIAS_SEPARATOR))
     return 0;
 
-  /* We stop parsing at ARG_SEPARATOR. */
-  needle_size = strchrnul(needle, ARG_SEPARATOR) - needle;
+  /* We stop parsing at `terminator'. */
+  needle_size = strchrnul(needle, terminator) - needle;
 
   /* Search for the needle. */
   for (size_t i = 0; i < needle_size; i++) {
@@ -1727,8 +1897,8 @@ static size_t find_unambiguously(struct match **matches,
     for (size_t j = 0; j < n_matches;) {
       int found_match = 0;
 
-      for (const char *check =
-	     opt_name(haystack + (*matches)[j].index, type);
+      item = (const char *)haystack + (size * (*matches)[j].index);
+      for (const char *check = get_name(item, data);
 	   check; NEXT_ALIAS(check)) {
 	/* Although it seems redundant to check previous characters,
 	   this is necessary because if it matched against one alias,
@@ -1736,7 +1906,7 @@ static size_t find_unambiguously(struct match **matches,
 	   improve efficiency by keeping a table in memory to keep
 	   track of which aliases match and which don't, but I don't
 	   think performance is that important. */
-	if (!memcmp(check, needle, i + 1)) {
+	if (!maybecasecmp(check, needle, i + 1, case_sensitive)) {
 	  (*matches)[j].name = check;
 	  if (i + 1 == needle_size &&
 	      (!check[i + 1] || check[i + 1] == ALIAS_SEPARATOR)) {
@@ -1770,6 +1940,27 @@ static size_t find_unambiguously(struct match **matches,
 }
 
 /*
+ * Like memcmp(), but possibly case insensitive if `case_sensitive' is
+ * 0.
+ */
+static int maybecasecmp(const char *a, const char *b,
+			size_t n, int case_sensitive) {
+  if (case_sensitive)
+    return memcmp(a, b, n);
+
+  for (size_t i = 0; i < n; i++) {
+    char c = tolower(a[i]);
+    char d = tolower(b[i]);
+    if (c < d)
+      return -1;
+    if (c > d)
+      return 1;
+  }
+
+  return 0;
+}
+
+/*
  * Return the name of the option (with aliases separated by
  * ALIAS_SEPARATOR). `type' must be one of OPT_TYPE_LONG,
  * OPT_TYPE_ENV, or OPT_TYPE_SUBOPT.
@@ -1800,9 +1991,9 @@ static int print_matches(FILE *stream, const char *prefix,
      the help message. */
   qsort(matches, n_matches, sizeof(*matches), index_sort);
   for (size_t i = 0; i < n_matches; i++) {
-    if (fputs("  ", stream) == EOF		||
-	fputs(prefix, stream) == EOF		||
-	print_opt(stream, matches[i].name)	||
+    if (fputs("  ", stream) == EOF			||
+	fputs(prefix, stream) == EOF			||
+	print_alias(stream, matches[i].name, '\0')	||
 	putc('\n', stream) == EOF) {
       return 1;
     }
@@ -1811,12 +2002,13 @@ static int print_matches(FILE *stream, const char *prefix,
 }
 
 /*
- * Print a single option to `stream'. Returns zero on success, nonzero
+ * Print a single alias to `stream'. Returns zero on success, nonzero
  * on error.
  */
-static int print_opt(FILE *stream, const char *opt) {
-  size_t len = get_opt_len(opt);
-  return fwrite(opt, sizeof(*opt), len, stream) != len;
+static int print_alias(FILE *stream, const char *aliases,
+		       int terminator) {
+  size_t len = get_alias_len(aliases, terminator);
+  return fwrite(aliases, sizeof(*aliases), len, stream) != len;
 }
 
 /*
@@ -1835,29 +2027,30 @@ static int print_opt_generic(FILE *stream, const char *opt,
     /* fall-through */
   case OPT_TYPE_ENV:
   case OPT_TYPE_SUBOPT:
-    return print_opt(stderr, opt);
+    return print_alias(stderr, opt, ARG_SEPARATOR);
   default:
     mu_die(-1, "invalid option type (type code %u)", type);
   }
 }
 
 /*
- * Return a dynamically allocated copy of `opt', which is
- * null-terminated.
+ * Return a dynamically allocated copy of the first alias in
+ * `aliases', which is null-terminated.
  */
-static char *get_opt_str(const char *opt) {
-  return mu_xstrndup(opt, get_opt_len(opt));
+static char *get_alias_str(const char *aliases, int terminator) {
+  return mu_xstrndup(aliases, get_alias_len(aliases, terminator));
 }
 
 /*
- * Get the length of an option, stopping at the first ALIAS_SEPARATOR,
- * ARG_SEPARATOR, or null byte; whichever comes first.
+ * Get the length of the first alias in `aliases', stopping at the
+ * first ALIAS_SEPARATOR, `terminator', or null byte; whichever comes
+ * first.
  */
-static size_t get_opt_len(const char *opt) {
+static size_t get_alias_len(const char *aliases, int terminator) {
   size_t i = 0;
 
-  while (opt[i] && opt[i] != ALIAS_SEPARATOR &&
-	 opt[i] != ARG_SEPARATOR)
+  while (aliases[i] && aliases[i] != ALIAS_SEPARATOR &&
+	 aliases[i] != terminator)
     i++;
   return i;
 }
@@ -1913,6 +2106,11 @@ static const char *get_arg_help(const MU_OPT *opt) {
     return "FILE";
   case MU_OPT_DIRECTORY:
     return "DIR";
+  case MU_OPT_ENUM:
+    /* TODO: For an enum with possible values of "foo", "bar", and
+       "baz", we should do something like "foo|bar|baz" instead of
+       simply "ENUM". */
+    return "ENUM";
   case MU_OPT_SUBOPT:
     return "SUBOPTS";
   default:
@@ -2064,6 +2262,10 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
       arg->arg_directory = NULL;
     }
 
+    break;
+
+  case MU_OPT_ENUM:
+    arg->arg_enum = 0;
     break;
 
   case MU_OPT_SUBOPT:
@@ -2726,7 +2928,7 @@ static int print_aliases(const char *aliases,
     return ret;
 
   for (const char *s = aliases; s; NEXT_ALIAS(s)) {
-    char *name = get_opt_str(s);
+    char *name = get_alias_str(s, '\0');
     ret = format(data, goal, width, col, 0, 0, "%s%s%s",
 		 (s == aliases) ? prefix : sep, opt_prefix, name);
     free(name);

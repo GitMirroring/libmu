@@ -68,12 +68,19 @@
   .arg_help	= "DIR",				\
   .help		= "list the contents of DIR"
 
+#define ENUM_CASE(value) case (value): return #value;
+#define ENUM_DEFAULT default: return NULL;
+
+enum test { TEST_FOO, TEST_BAR, TEST_BAZ };
+
 /*
  * Static helper functions
  */
 static int file_callback(int, const char *, FILE *, void *, char *);
 static int dir_callback(int, const char *, DIR *, void *, char *);
 static int str_callback(int, const char *, void *, char *);
+static int enum_callback(int, int, void *, char *);
+static const char *enum2str(enum test);
 static int int_callback(int, long, void *, char *);
 static int float_callback(int, double, void *, char *);
 static int bool_callback(int, int, void *, char *);
@@ -88,6 +95,12 @@ int main(int argc, char **argv) {
   const char *file_name;
   FILE *file;
   int found_subopt, found_subopt_arg;
+  MU_OPT_ENUMERATOR enum_table[] = {
+    { "foo", TEST_FOO },
+    { "bar", TEST_BAR },
+    { "baz", TEST_BAZ },
+    { 0 }
+  };
   MU_OPT suboptions[] = {
     {
      .subopt_name	= "file",
@@ -157,6 +170,30 @@ int main(int argc, char **argv) {
      .arg_type	= MU_OPT_STRING,
      .callback_string = str_callback,
      .help	= "take a string argument"
+    },
+    {
+     .short_opt	= "r",
+     .long_opt	= "enum",
+     .env_var	= "ENUM",
+     .has_arg	= MU_OPT_REQUIRED,
+     .arg_type	= MU_OPT_ENUM,
+     .enum_case_match = 0,
+     .callback_enum = enum_callback,
+     .enum_spec	= enum_table,
+     .help	=
+     "take an enumerated argument, matching case insensitively"
+    },
+    {
+     .short_opt	= "c",
+     .long_opt	= "case-enum",
+     .env_var	= "CASE_ENUM",
+     .has_arg	= MU_OPT_REQUIRED,
+     .arg_type	= MU_OPT_ENUM,
+     .enum_case_match = 1,
+     .callback_enum = enum_callback,
+     .enum_spec	= enum_table,
+     .help	=
+     "take an enumerated argument, matching case sensitively"
     },
     {
      .short_opt	= "i",
@@ -454,6 +491,34 @@ static int str_callback(int has_arg, const char *arg,
     return 1;
   }
   return 0;
+}
+
+/*
+ * Print the enumerated argument to standard output.
+ */
+static int enum_callback(int has_arg, int arg,
+			 void *data, char *err) {
+  const char *name = enum2str(arg);
+  assert(name);
+  if (printf("Found an enumerated argument: '%s'\n", name) < 0) {
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot write to standard output: %s", strerror(errno));
+    return 1;
+  }
+  return 0;
+}
+
+/*
+ * Return a string representation of `e', or NULL if it's not a valid
+ * value.
+ */
+static const char *enum2str(enum test e) {
+  switch (e) {
+    ENUM_CASE(TEST_FOO);
+    ENUM_CASE(TEST_BAR);
+    ENUM_CASE(TEST_BAZ);
+    ENUM_DEFAULT;
+  }
 }
 
 /*

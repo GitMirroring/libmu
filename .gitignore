@@ -84,6 +84,7 @@ Makefile.in
 /doc/examples/option-callback-wrong
 /doc/examples/option-ordered
 /doc/examples/option-help
+/doc/examples/option-enum
 /doc/examples/subopts
 /doc/examples/environ
 /doc/examples/format

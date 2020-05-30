@@ -32,7 +32,7 @@
 #include <string.h>
 #include <mu/options.h>
 
-enum selection {FOO, BAR, BAZ};
+enum selection { FOO, BAR, BAZ };
 
 /* Parse a selection. `has_arg' will always be true because the option
    takes a required argument. */

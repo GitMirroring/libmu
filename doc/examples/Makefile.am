@@ -57,6 +57,8 @@ option-ordered.output.texi: option-ordered.run option-ordered run-example.sh
 	./run-example.sh $< $@
 option-help.output.texi: option-help.run option-help run-example.sh
 	./run-example.sh $< $@
+option-enum.output.texi: option-enum.run option-enum run-example.sh
+	./run-example.sh $< $@
 subopts.output.texi: subopts.run subopts run-example.sh
 	./run-example.sh $< $@
 environ.output.texi: environ.run environ run-example.sh

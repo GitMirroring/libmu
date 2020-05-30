@@ -162,6 +162,26 @@ m4_define([CHECK_DIR_OPT],
    [CHECK_OPTS_ARG([$1], [$2], [$3], [], [req], [ARG],
 		   [-d], [--directory], [DIRECTORY])])])
 
+# CHECK_ENUM_OPT([STATUS = 0], [STDOUT], [STDERR], [ENUM]...)
+# -----------------------------------------------------------
+# For each ENUM, check ENUM passed to the case insensitive enumerated
+# argument options. STDOUT and STDERR may use the macro OPT_ARG to
+# reference ENUM.
+m4_define([CHECK_ENUM_OPT],
+ [m4_foreach([ARG], [m4_shift3($@)],
+   [CHECK_OPTS_ARG([$1], [$2], [$3], [], [req], [ARG],
+		   [-r], [--enum], [ENUM])])])
+
+# CHECK_CASE_ENUM_OPT([STATUS = 0], [STDOUT], [STDERR], [ENUM]...)
+# ----------------------------------------------------------------
+# For each ENUM, check ENUM passed to the case sensitive enumerated
+# argument options. STDOUT and STDERR may use the macro OPT_ARG to
+# reference ENUM.
+m4_define([CHECK_CASE_ENUM_OPT],
+ [m4_foreach([ARG], [m4_shift3($@)],
+   [CHECK_OPTS_ARG([$1], [$2], [$3], [], [req], [ARG],
+		   [-c], [--case-enum], [CASE_ENUM])])])
+
 # CHECK_SUBOPTS_OPT([STATUS = 0], [STDOUT], [STDERR], [SUBOPT]...)
 # ----------------------------------------------------------------
 # For each SUBOPT, check SUBOPT passed to the suboption
@@ -503,6 +523,43 @@ chmod a-r dir
 CHECK_DIR_OPT([10], [],
 [$options_name: cannot open directory OPT_ARG: Permission denied
 ], [dir])
+
+AT_CLEANUP
+
+SETUP([Enumerated Arguments])
+PROG_NAMES([options])
+
+# Check case insensitive enumerated arguments.
+
+CHECK_ENUM_OPT([0],
+[Found an enumerated argument: 'TEST_FOO'
+], [], [foo], [f], [Fo], [FoO])
+
+CHECK_ENUM_OPT([10], [],
+[$options_name: argument for OPTION is ambiguous: 'OPT_ARG'; possibilities:
+  bar
+  baz
+], [b], [ba], [bA])
+
+CHECK_ENUM_OPT([10], [],
+[$options_name: invalid argument for OPTION: 'OPT_ARG'
+], [food], [barb], [qux])
+
+# Check case sensitive enumerated arguments.
+
+CHECK_CASE_ENUM_OPT([0],
+[Found an enumerated argument: 'TEST_BAR'
+], [], [bar])
+
+CHECK_CASE_ENUM_OPT([10], [],
+[$options_name: argument for OPTION is ambiguous: 'OPT_ARG'; possibilities:
+  bar
+  baz
+], [b], [ba])
+
+CHECK_CASE_ENUM_OPT([10], [],
+[$options_name: invalid argument for OPTION: 'OPT_ARG'
+], [FoO], [Bar], [F], [food])
 
 AT_CLEANUP
 

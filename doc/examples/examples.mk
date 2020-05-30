@@ -23,7 +23,7 @@
 
 # Example programs for which we need to generate output.
 EXAMPLES_OUTPUT = option-callback option-ordered option-help	\
-		  subopts environ format
+		  option-enum subopts environ format
 
 # All examples programs.
 EXAMPLES = $(EXAMPLES_OUTPUT) option-callback-wrong

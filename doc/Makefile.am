@@ -60,6 +60,8 @@ examples/option-ordered.output.texi: examples/option-ordered.run examples/option
 	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
 examples/option-help.output.texi: examples/option-help.run examples/option-help.c examples/run-example.sh.in
 	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+examples/option-enum.output.texi: examples/option-enum.run examples/option-enum.c examples/run-example.sh.in
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
 examples/subopts.output.texi: examples/subopts.run examples/subopts.c examples/run-example.sh.in
 	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
 examples/environ.output.texi: examples/environ.run examples/environ.c examples/run-example.sh.in

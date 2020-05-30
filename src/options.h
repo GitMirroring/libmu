@@ -76,11 +76,18 @@ enum MU_OPT_ARG_TYPE {
   MU_OPT_STRING,
   MU_OPT_FILE,
   MU_OPT_DIRECTORY,
+  MU_OPT_ENUM,
   MU_OPT_SUBOPT
 };
 
 /* An opaque data type to pass to mu_parse_opts(). */
 typedef int MU_OPT_DATA;
+
+/* An enumerator specification for arguments of type MU_OPT_ENUM. */
+typedef struct _mu_opt_enumerator {
+  const char *name;
+  int value;
+} MU_OPT_ENUMERATOR;
 
 typedef struct _mu_opt {
   enum MU_OPT_HAS_ARG has_arg; /* Whether the option has an argument */
@@ -110,6 +117,7 @@ typedef struct _mu_opt {
 	const char *string_default;
 	FILE *file_default;
 	DIR *dir_default;
+	int enum_default;
       };
       /* The callback should return zero on success or nonzero on
 	 error, in which case the last argument (which must not be
@@ -123,6 +131,7 @@ typedef struct _mu_opt {
 	int (*callback_string)(int, const char *, void *, char *);
 	int (*callback_file)(int, const char *, FILE *, void *, char *);
 	int (*callback_directory)(int, const char *, DIR *, void *, char *);
+	int (*callback_enum)(int, int, void *, char *);
       };
       void *cb_data;		/* Data to pass to that function */
       void (*cb_data_destructor)(void *); /* Free `cb_data' */
@@ -134,6 +143,11 @@ typedef struct _mu_opt {
 	  double lower, upper; /* Lower and upper bounds for floats */
 	} fbound;
 	const char *file_mode;	/* Mode to pass to fopen() */
+	struct {
+	  const MU_OPT_ENUMERATOR *enum_spec;
+	  int enum_case_match;	/* Whether enums should be matched
+				   case sensitively. */
+	};
       };
     };
     /* Suboption arguments. */

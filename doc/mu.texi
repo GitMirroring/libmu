@@ -377,6 +377,7 @@ though it were empty. @var{a} and @var{b} are also allowed to both be
 * Option Aliases::              Alternative names for options.
 * Option Arguments::            Arguments to options.
 * Option Callbacks::            Functions to be called when an option is found.
+* Parsing Enums::               Enumerated arguments to options.
 * Parsing Suboptions::          Parsing options within options.
 * Parsing the Environment::     Parsing environment variables.
 * Freeing Options::             How and when to free option data.
@@ -496,6 +497,7 @@ This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 @itemx const char *string_default
 @itemx FILE *file_default
 @itemx DIR *dir_default
+@itemx int enum_default
 The default values for @code{*arg} (see above) if the option is not
 found. @code{bool_default} should be used for arguments of type
 @code{MU_OPT_BOOL}, @code{int_default} should be used for arguments of
@@ -518,6 +520,7 @@ This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 @itemx int (*callback_string) (int, const char *, void *, char *)
 @itemx int (*callback_file) (int, const char *, FILE *, void *, char *)
 @itemx int (*callback_directory) (int, const char *, DIR *, void *, char *)
+@itemx int (*callback_enum) (int, int, void *, char *)
 If the corresponding callback for @code{arg_type} is set (@pxref{Option
 Argument Types}), it will be called when the option is
 found. @xref{Option Callbacks} for a description of the arguments these
@@ -569,6 +572,21 @@ The file mode to pass to @code{fopen} when opening a file
 argument. @xref{Opening Streams,,, libc}.
 
 This field must only be used if @code{arg_type} is @code{MU_OPT_FILE}
+(@pxref{Option Argument Types}).
+
+@item const MU_OPT_ENUMERATOR *enum_spec
+The enumeration specification. @xref{Parsing Enums} for more
+information.
+
+This field must only be used if @code{arg_type} is @code{MU_OPT_ENUM}
+(@pxref{Option Argument Types}).
+
+@item int enum_case_match
+If this is nonzero, enumerated arguments will be matched against the
+values in @code{enum_spec} case sensitively. Otherwise, matching will be
+case insensitive. @xref{Parsing Enums} for more information.
+
+This field must only be used if @code{arg_type} is @code{MU_OPT_ENUM}
 (@pxref{Option Argument Types}).
 
 @item MU_OPT *subopts
@@ -872,6 +890,14 @@ If an error occurs while opening a directory, an error message will be
 printed to standard error and @code{mu_parse_opts} will return an error
 code (@pxref{Option Parsing Errors}).
 
+@cindex enumerated arguments to options
+@cindex arguments, enumerated, to options
+@item MU_OPT_ENUM
+This is an enumerated argument. The enumeration specification is the
+@code{enum_spec} field (@pxref{Option Structure}).
+
+For more information, @xref{Parsing Enums}.
+
 @cindex suboption arguments to options
 @cindex arguments, suboption, to options
 @item MU_OPT_SUBOPT
@@ -927,6 +953,10 @@ int (*callback_file) (int @var{has_arg}, const char *@var{filename},
 @item MU_OPT_DIRECTORY
 int (*callback_directory) (int @var{has_arg}, const char *@var{dirname},
   DIR *@var{directory}, void *@var{data}, char *@var{err})
+
+@item MU_OPT_ENUM
+int (*callback_enum) (int @var{has_arg}, int @var{arg},
+  void *@var{data}, char *@var{err})
 @end table
 
 @cindex callbacks, ordering
@@ -991,7 +1021,9 @@ terminating null byte). However, if you write exactly
 @code{MU_OPT_ERR_MAX} bytes to @var{err}, you need not terminate
 @var{err} with a null byte.
 
-Here is an example of how to use callbacks:
+Below is an example of how to use callbacks. Of course, this trivial
+example would be better expressed using enumerated argument parsing
+(@pxref{Parsing Enums}).
 
 @cindex callback example
 @cindex example, callback
@@ -1005,6 +1037,75 @@ Here is what the output of the example program looks like:
 @cindex example, callback, output
 @smallexample
 @include examples/option-callback.output.texi
+@end smallexample
+
+@node Parsing Enums
+@section Parsing Enumerated Arguments to Options
+@cindex parsing enumerated arguments
+@cindex arguments, enumerated, parsing
+@cindex enumerated arguments, parsing
+
+It is often useful to have an option which takes an argument which is a
+string that is restricted to a set of values. For example, GNU
+@command{ls} (and many other programs) take a @option{--color} option,
+which has an argument that can be @samp{always}, @samp{auto}, or
+@samp{never} (in addition to various synonyms). Mu supports similar
+argument parsing, called @dfn{enumerated arguments}.
+
+Names and values for enumerated types are specified in the
+@code{enum_spec} field of the @code{MU_OPT} structure (@pxref{Option
+Structure}). @code{enum_spec} is an array of @code{MU_OPT_ENUMERATOR}
+structures as defined below. @code{enum_spec} is terminated by an
+element with a @code{name} field of @code{NULL}.
+
+If the @code{enum_case_match} field of the @code{MU_OPT} structure is
+nonzero (@pxref{Option Structure}), matching is case
+sensitive. Otherwise, matching is case insensitive.
+
+Like long options and suboptions, abbreviation is allowed when passing
+enumerated arguments, as long as it is not ambiguous.
+
+@deftp {Data Type} MU_OPT_ENUMERATOR
+Unlike @code{MU_OPT} (@pxref{Option Structure}), this structure is
+simple and it's organization is guaranteed. Therefore, you may use
+positional initializers to initialize this structure. Of course, you can
+still use designated initializers if you prefer.
+
+@table @code
+@item const char *name
+This field specifies the name to match against when parsing the
+argument. Like long options, suboptions, and environment variables,
+@code{name} may have aliases separated by @samp{|} (@pxref{Option
+Aliases}). Alternatively, aliases can be specified by using separate
+entries with the same @code{value} (see below).
+
+Duplicates in this field, either duplicate aliases or duplicates between
+entries, are not allowed. Note that if @code{enum_case_match} is zero,
+case is not considered. So, if @code{enum_case_match} is zero, you
+cannot have two entries, @samp{foo} and @samp{FOO}, nor can you have two
+aliases specified as @samp{foo|FOO}.
+
+@item int value
+This is the value of the enumeration. It is the value passed as the
+@var{arg} parameter of @code{callback_enum} (@pxref{Option Callbacks}),
+and, if the @code{arg} field of the @code{MU_OPT} structure is not
+@code{NULL}, it is the value stored in @code{*arg}.
+@end table
+@end deftp
+
+The following example illustrates how to use both case insensitive
+enumerated argument parsing, and case sensitive enumerated argument
+parsing:
+
+@smallexample
+@include examples/option-enum.c.texi
+@end smallexample
+
+Here is the output of the above example, to show exactly how enumerated
+arguments are parsed:
+
+@smallexample
+@include examples/option-enum.output.texi
 @end smallexample
 
 @node Parsing Suboptions
