@@ -1730,7 +1730,13 @@ static size_t find_unambiguously(struct match **matches,
       for (const char *check =
 	     opt_name(haystack + (*matches)[j].index, type);
 	   check; NEXT_ALIAS(check)) {
-	if (check[i] == needle[i]) {
+	/* Although it seems redundant to check previous characters,
+	   this is necessary because if it matched against one alias,
+	   that doesn't meen it matches against *this* alias. We could
+	   improve efficiency by keeping a table in memory to keep
+	   track of which aliases match and which don't, but I don't
+	   think performance is that important. */
+	if (!memcmp(check, needle, i + 1)) {
 	  (*matches)[j].name = check;
 	  if (i + 1 == needle_size &&
 	      (!check[i + 1] || check[i + 1] == ALIAS_SEPARATOR)) {

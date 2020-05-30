@@ -524,6 +524,13 @@ CHECK_OPTIONS([0],
 # Make sure we don't accidentally allow abbreviations.
 CHECK_OPTIONS([0], [], [], [], [SUBOPT_O=foo], [SUBOPT_AL=foo])
 
+# Make sure we don't accidentally match 'jar' and 'cam' against
+# 'jam|car'. See ../src/options.c for more info (search for
+# 'jam|car').
+CHECK_OPTIONS([10], [],
+[$options_name: 'OPT': invalid option
+], [], [--jar], [--cam])
+
 AT_CLEANUP
 
 AT_BANNER([Text Formatting])

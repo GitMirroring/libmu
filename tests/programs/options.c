@@ -222,6 +222,41 @@ int main(int argc, char **argv) {
      .cb_data	= "foobarbazqux",
      .help	= "an option named 'foobarbazqux'"
     },
+    /*
+     * The following option is to ensure that we don't erroneously
+     * match things like 'jar' against 'jam|car'. Suppose we are
+     * iterating over the string 'jar' as follows:
+     *
+     *	   First iteration (i = 0):
+     *	       "jar"[i] => 'j'
+     *	       "jam"[i] => 'j'
+     *	       Match; continue.
+     *
+     *	   Second iteration (i = 1):
+     *	       "jar"[i] => 'a'
+     *	       "jam"[i] => 'a'
+     *	       Match; continue.
+     *
+     *	   Third iteration (i = 2):
+     *	       "jar"[i] => 'r'
+     *	       "jam"[i] => 'm'
+     *	       No match; check next alias.
+     *	       "jar"[i] => 'r'
+     *	       "car"[i] => 'r'
+     *	       Exact match (not an actual match); done.
+     *
+     * As you can see, 'jar' is matched against 'jam|car', although it
+     * shouldn't be. This also occurs, of course, even if it's not an
+     * exact match. For example, matching 'jar' against 'carbon|jam'
+     * (mmm, carbon jam...)
+     */
+    {
+     .long_opt	= "jam|car",
+     .has_arg	= MU_OPT_NONE,
+     .callback_none = print_opt,
+     .cb_data	= "jam', alias 'car",
+     .help	= "an option named 'jam', alias 'car'"
+    },
     {
      .long_opt	= "vroom",
      .has_arg	= MU_OPT_OPTIONAL,
