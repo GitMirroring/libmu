@@ -142,7 +142,7 @@ AS_IF([test "x$enable_assert" = xno],
 # Enable warnings
 AC_ARG_ENABLE([Wall],
 	      [AS_HELP_STRING([--disable-Wall],
-	      [disable warnings enabled by -Wall])],
+	      [disable most warnings])],
 
 	      [AS_IF([test "x$enableval" != xyes && test "x$enableval" != xno],
 	       [AC_MSG_ERROR(
@@ -157,7 +157,9 @@ AS_IF([test "x$enable_Wall" = xyes],
 				-Wsuggest-attribute=noreturn	\
 				-Wsuggest-attribute=format	\
 				-Wsuggest-attribute=cold	\
-				-Wsuggest-attribute=malloc])])
+				-Wsuggest-attribute=malloc	\
+				-Wswitch-enum],
+			       [AM_CFLAGS])])
 
 # Make all warnings fatal
 AC_ARG_ENABLE([Werror],
