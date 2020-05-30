@@ -376,14 +376,14 @@ int main(int argc, char **argv) {
     else
       break;
 
-    MU_SHIFT_ARGS(1);
+    mu_shift_args(&argc, &argv, 1);
   }
 
   /* Now parse the options. */
   ret = mu_parse_opts(argc, argv, options, flags);
   if (MU_OPT_ERR(ret))
     return 10;		    /* 10 to indicate failed option parsing */
-  MU_SHIFT_ARGS(ret);
+  mu_shift_args(&argc, &argv, ret);
 
   if (file) {
     printf("main: reading from %s\n", file_name);

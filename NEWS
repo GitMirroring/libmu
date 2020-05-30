@@ -84,8 +84,6 @@ Release info for Mu:
 
   * Function-like macros added:
 
-    + MU_SHIFT_ARGS: Call mu_shift_args() on '&argc' and '&argv'.
-
     + MU_OPT_ERR: Check if a value returned from mu_parse_opts() is an
       error.
 

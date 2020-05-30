@@ -75,7 +75,7 @@ int main(int argc, char **argv) {
 
     /* Shift the arguments (to get rid of the options we just
        parsed). */
-    MU_SHIFT_ARGS(ret);
+    mu_shift_args(&argc, &argv, ret);
 
     if (argc > 1) {
       /* Print an argument (we don't have to print them all at once
@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
          just return 0). */
       printf("Argument found: %s\n", argv[1]);
       /* Shift away this argument. */
-      MU_SHIFT_ARGS(1);
+      mu_shift_args(&argc, &argv, 1);
     }
   }
 

@@ -161,7 +161,7 @@ int main(int argc, char **argv) {
 		      MU_OPT_PERMUTE | MU_OPT_BUNDLE);
   if (MU_OPT_ERR(ret))
     return 1;
-  MU_SHIFT_ARGS(ret);
+  mu_shift_args(&argc, &argv, ret);
 
   mu_format_tab_stop = tab_stop;
 

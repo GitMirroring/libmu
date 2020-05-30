@@ -130,7 +130,7 @@ int main(int argc, char **argv) {
   ret = mu_parse_opts(argc, argv, options, 0);
   if (MU_OPT_ERR(ret))
     return 1;
-  MU_SHIFT_ARGS(ret);
+  mu_shift_args(&argc, &argv, ret);
   if (argc > 1) {
     test_format_help(stderr, options);
     return 1;

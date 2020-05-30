@@ -57,9 +57,6 @@
 /* Check if a value is an error code. */
 #define MU_OPT_ERR(value) ((value) < 0)
 
-/* A convenience macro to be called from main(). */
-#define MU_SHIFT_ARGS(amount) mu_shift_args(&argc, &argv, amount)
-
 enum MU_OPT_HAS_ARG {
   MU_OPT_NONE = 0,
   MU_OPT_OPTIONAL,

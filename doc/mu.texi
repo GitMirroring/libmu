@@ -337,13 +337,6 @@ return value is not an error code (@pxref{Option Parsing Errors}).} and
 @var{argv} respectively, as passed to @code{mu_parse_opts}.
 @end deftypefun
 
-@deftypefn Macro void MU_SHIFT_ARGS (int @var{amount})
-This is a convenience macro which calls @code{mu_shift_args(&argc,
-&argv, @var{amount})}. It can be useful to call this macro from the
-@code{main} function if the parameters to @code{main} are called
-@code{argc} and @code{argv}.
-@end deftypefn
-
 @deftypefun size_t mu_concat_opts (MU_OPT **@var{res}, @
   const MU_OPT *@var{a}, const MU_OPT *@var{b}, size_t @var{extra})
 Concatenate option lists @var{a} and @var{b}, returning the result in a
