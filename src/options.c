@@ -92,8 +92,12 @@ extern char **environ;
 #define ALIAS_SEPARATOR '|'
 
 /* The default line length for usage messages if we can't determine
-   the terimanl width. */
+   the terminal width. */
 #define USAGE_DEFAULT_WIDTH 80
+
+/* The maximum length allowed for auto-generated argument help for
+   enumerated arguments. 12 is a nice number. */
+#define ENUM_ARG_HELP_MAX 12
 
 /* Internal flags for mu_parse_opts{,_env}(). */
 #define FLAG_STOP_PARSING	0b00000001
@@ -202,7 +206,8 @@ static char *get_alias_str(const char *, int);
 static size_t get_alias_len(const char *, int);
 static const char *opt_type_name(enum opt_type) __attribute__((pure));
 static int index_sort(const void *, const void *);
-static const char *get_arg_help(const MU_OPT *) __attribute__((pure));
+static char *get_arg_help(int *, char **, const MU_OPT *);
+static int get_enum_arg_help(char **, const MU_OPT_ENUMERATOR *);
 static const char *get_arg_separator(const MU_OPT *, enum opt_type)
   __attribute__((pure));
 static size_t get_min_indent(const MU_OPT *, enum opt_type, int)
@@ -1847,7 +1852,7 @@ static const char *enum_name(const void *enumerator, void *data) {
  * nonzero if its argument indicates the end of the list, or zero if
  * it doesn't. `get_name' should return the string which specifies the
  * possible names, with aliases separated by AlIAS_SEPARATOR. `data'
- * will be passed to both `end' and `get_names'.
+ * will be passed to both `end' and `get_name'.
  */
 static size_t find_unambiguously(struct match **matches,
 				 int *exact_match,
@@ -2086,37 +2091,86 @@ static int index_sort(const void *ap, const void *bp) {
 }
 
 /*
- * Return the argument text for an option or return a string based on
- * the type of the argument if there is no argument text.
+ * Set '*str' to the argument text for an option or a string based on
+ * the type of the argument if there is no argument text. If the
+ * caller should free the returned string, '*should_free' will be set
+ * to nonzero. Otherwise, '*should_free' will be set to zero and
+ * '*str' should be treated as 'const'. The return value is '*str'.
  */
-static const char *get_arg_help(const MU_OPT *opt) {
+static char *get_arg_help(int *should_free, char **str,
+			  const MU_OPT *opt) {
+  *should_free = 0;
+
   if (opt->arg_help)
-    return opt->arg_help;
+    return *str = (char *)opt->arg_help;
 
   switch (opt->arg_type) {
   case MU_OPT_BOOL:
-    return "Y/N";
+    return *str = "Y/N";
   case MU_OPT_INT:
-    return "INT";
+    return *str = "INT";
   case MU_OPT_FLOAT:
-    return "FLOAT";
+    return *str = "FLOAT";
   case MU_OPT_STRING:
-    return "STRING";
+    return *str = "STRING";
   case MU_OPT_FILE:
-    return "FILE";
+    return *str = "FILE";
   case MU_OPT_DIRECTORY:
-    return "DIR";
+    return *str = "DIR";
   case MU_OPT_ENUM:
-    /* TODO: For an enum with possible values of "foo", "bar", and
-       "baz", we should do something like "foo|bar|baz" instead of
-       simply "ENUM". */
-    return "ENUM";
+    *should_free = get_enum_arg_help(str, opt->enum_spec);
+    return *str;
   case MU_OPT_SUBOPT:
-    return "SUBOPTS";
+    /* Note: we could do something similar to get_enum_arg_help()
+       here, but then we would have to output stuff like
+       "--subopts=foo=FILE|bar[=STRING]". Worse, if a suboption takes
+       an enumerated argument, we could have something ambiguous like
+       "--subopts=foo=foo|bar|baz". Of course, we could just output
+       the name of the suboptions, but that is confusing. So it is
+       best to just avoid it all. */
+    return *str = "SUBOPTS";
   default:
     mu_die(-1, "invalid option argument type (type code %u)",
 	   opt->arg_type);
   }
+}
+
+/*
+ * Return an argument string based on `enum_spec' in '*str'. If the
+ * return value is zero, then '*str' should not be freed. Otherwise,
+ * it is dynamically allocated and should be freed.
+ */
+static int get_enum_arg_help(char **str,
+			     const MU_OPT_ENUMERATOR *enum_spec) {
+  const MU_OPT_ENUMERATOR *e;
+  char *pos;
+  size_t size;
+
+  size = 0;
+  for (e = enum_spec; e->name; e++) {
+    size += get_alias_len(e->name, '\0') + 1;
+    if (size > ENUM_ARG_HELP_MAX) {
+      *str = "ENUM";
+      return 0;
+    }
+  }
+  pos = *str = mu_xmalloc(size);
+  e = enum_spec;
+  while (e->name) {
+    size_t len = get_alias_len(e->name, '\0');
+    assert(pos + len - *str < size);
+    memcpy(pos, e->name, len);
+    pos += len;
+    e++;
+    if (e->name) {
+      assert(pos + 1 - *str < size);
+      *pos++ = ALIAS_SEPARATOR;
+    }
+  }
+  assert(pos - *str == size - 1);
+  *pos = '\0';
+
+  return 1;
 }
 
 /*
@@ -2197,8 +2251,13 @@ static size_t get_min_indent(const MU_OPT *opt, enum opt_type type,
   }
 
   if (opt->has_arg) {
+    int should_free;
+    char *str;
+
     /* Add the length of the argument string. */
-    opt_len += strlen(get_arg_help(opt));
+    opt_len += strlen(get_arg_help(&should_free, &str, opt));
+    if (should_free)
+      free(str);
     if (type == OPT_TYPE_ENV || type == OPT_TYPE_SUBOPT ||
 	opt->long_opt || opt->has_arg == MU_OPT_REQUIRED)
       opt_len++;		/* For ' ' or '=' */
@@ -2953,6 +3012,7 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
 			   unsigned short *col, unsigned short indent,
 			   unsigned short offset) {
   const char *help = get_opt_help(opt->help, type);
+  int ret;
 
   /* Use 0 for the goal and width when printing the name, because we
      don't want to wrap this. */
@@ -3002,13 +3062,20 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
     break;
   }
 
-  if (opt->has_arg &&
-      /* Print the argument/value. We don't want to wrap this
-	 either. */
+  if (opt->has_arg) {
+    int should_free;
+    char *str;
+
+    /* Print the argument/value. We don't want to wrap this either. */
+    ret =
       format(data, 0, 0, col, 0, 0,
 	     (opt->has_arg == MU_OPT_REQUIRED) ? "%s%s" : "[%s%s]",
-	     get_arg_separator(opt, type), get_arg_help(opt))) {
-    return 1;
+	     get_arg_separator(opt, type),
+	     get_arg_help(&should_free, &str, opt));
+    if (should_free)
+      free(str);
+    if (ret)
+      return 1;
   }
 
   /* Put the help on a new line if there's no room on the current
@@ -3095,7 +3162,12 @@ static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
   }
 
   if (opt->has_arg) {
-    help = format_man_str(get_arg_help(opt), 1);
+    int should_free;
+    char *str;
+
+    help = format_man_str(get_arg_help(&should_free, &str, opt), 1);
+    if (should_free)
+      free(str);
     if (!help)
       return 1;
     /* Print the argument/value. */
