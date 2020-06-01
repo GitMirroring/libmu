@@ -1057,8 +1057,9 @@ static void check_dups(const char *prog_name,
 		       int case_sensitive,
 		       int is_enum, enum opt_type type) {
   const char *c, *dup = NULL;
+  const int is_short = !is_enum && type == OPT_TYPE_SHORT;
 
-  if (!is_enum && type == OPT_TYPE_SHORT) {
+  if (is_short) {
     for (; !dup && *a; a++) {
       for (c = b; !dup && *c; c++) {
 	if (case_sensitive ? (*a == *b) :
@@ -1083,7 +1084,7 @@ static void check_dups(const char *prog_name,
     /* Duplicate found. */
     fprintf(stderr, "%s: duplicate %s: '",
 	    prog_name, full_type_name(is_enum, type));
-    if (type == OPT_TYPE_SHORT)
+    if (is_short)
       putc(*dup, stderr);
     else
       print_alias(stderr, dup, '\0');
@@ -1104,11 +1105,12 @@ static void check_internal_dups(const char *prog_name,
 				int is_enum, enum opt_type type) {
   const char *a, *b, *dup = NULL;
   int empty = 0;
+  const int is_short = !is_enum && type == OPT_TYPE_SHORT;
 
   /* We won't catch this otherwise. */
   if (!*str)
     empty = 1;
-  else if (!is_enum && type == OPT_TYPE_SHORT) {
+  else if (is_short) {
     for (a = str; !dup && *a; a++) {
       for (b = a + 1; !dup && *b; b++) {
 	if (case_sensitive ? (*a == *b) :
@@ -1137,7 +1139,7 @@ static void check_internal_dups(const char *prog_name,
     /* Duplicate found. */
     fprintf(stderr, "%s: duplicate %s alias: '",
 	    prog_name, full_type_name(is_enum, type));
-    if (type == OPT_TYPE_SHORT)
+    if (is_short)
       putc(*dup, stderr);
     else
       print_alias(stderr, dup, '\0');
@@ -1145,7 +1147,7 @@ static void check_internal_dups(const char *prog_name,
   }
   if (empty) {
     /* Empty option found. */
-    if (type == OPT_TYPE_SHORT || !*str)
+    if (is_short || !*str)
       mu_die(-1, "%s: empty %s found\n",
 	     prog_name, full_type_name(is_enum, type));
     else
