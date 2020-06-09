@@ -154,11 +154,12 @@ char *mu_vformat_string(unsigned short *col, unsigned short goal,
   str_beg = str;
 
   /* Get the list of strings to be concatenated. */
-  while ((ret = format_part(&pos->str, col, goal, width, indent, &str))) {
+  while ((ret =
+	  format_part(&(pos->str), col, goal, width, indent, &str))) {
     if (ret == -1)
       break;
 
-    pos->next = malloc(sizeof(*pos->next));
+    pos->next = malloc(sizeof(*(pos->next)));
     if (!pos->next) {
       free(pos->str);
       break;
@@ -191,13 +192,8 @@ char *mu_vformat_string(unsigned short *col, unsigned short goal,
 
   /* Get the size of the string. */
   size = 0;
-  for (pos = string_list; pos; pos = pos->next) {
+  for (pos = string_list; pos->next; pos = pos->next)
     size += strlen(pos->str);
-    if (!pos->next->next) {
-      free(pos->next);
-      pos->next = NULL;
-    }
-  }
   size++;			/* For '\0' */
 
   /* Construct the string. */
@@ -207,19 +203,22 @@ char *mu_vformat_string(unsigned short *col, unsigned short goal,
   while (string_list) {
     struct string_list *old = string_list;
 
-    if (str) {
+    if (str && string_list->next) {
       size_t len = strlen(string_list->str);
       memcpy(str + index, string_list->str, len);
       index += len;
     }
 
     string_list = string_list->next;
-    free(old->str);
+    if (string_list)
+      free(old->str);
     free(old);
   }
   errno = errno_save;
-  assert(index == size - 1);
-  str[index] = '\0';
+  if (str) {
+    assert(index == size - 1);
+    str[index] = '\0';
+  }
 
   return str;
 }
