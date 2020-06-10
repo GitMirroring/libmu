@@ -3348,6 +3348,8 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
 	  continue;
 	}
       }
+
+      end = 0;
     }
 
     /* Print the character verbatim or escape it. */
