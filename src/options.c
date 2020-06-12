@@ -1389,7 +1389,8 @@ static int parse_short_opt(const char *prog_name, char *optstr,
 
       if (flags & MU_OPT_ALLOW_INVALID)
 	return 3;
-      fprintf(stderr, "%s: '-%c': invalid option\n", prog_name, c);
+      fprintf(stderr, "%s: '%c%c': invalid option\n",
+	      prog_name, negate ? '+' : '-', c);
       return MU_OPT_ERR_PARSE;
     }
 
