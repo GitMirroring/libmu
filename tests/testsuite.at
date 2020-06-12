@@ -346,26 +346,25 @@ CHECK_SUBOPTS_OPT([0],
 Found a suboption which takes an optional argument, but it did not have an argument.
 Found a suboption which takes a required argument, and the argument is 'foo'.
 Found the --subopt option, and it had an argument.
-], [], [n,o,r=foo], [non,opt,req=foo], [none,optional,required=foo])
+], [], [non,opt,req=foo], [none,optional,required=foo])
 
 CHECK_SUBOPTS_OPT([0],
 [Found a suboption which doesn't take an argument.
 Found a suboption which takes an optional argument, and the argument is 'foo'.
 Found a suboption which takes a required argument, and the argument is 'bar'.
 Found the --subopt option, and it had an argument.
-], [], [n,o=foo,r=bar], [non,opt=foo,req=bar],
-       [none,optional=foo,required=bar])
+], [], [non,opt=foo,req=bar], [none,optional=foo,required=bar])
 
 CHECK_SUBOPTS_OPT([10],
 [Found a suboption which doesn't take an argument.
 Found a suboption which takes an optional argument, but it did not have an argument.
 ],
 [$options_name: 'required': suboption requires argument
-], [n,o,r], [non,opt,req], [none,optional,required])
+], [non,opt,req], [none,optional,required])
 
 CHECK_SUBOPTS_OPT([10], [],
 [$options_name: 'none': suboption does not take argument
-], [n=foo,o,r], [non=foo,opt,req], [none=foo,optional,required])
+], [non=foo,opt,req], [none=foo,optional,required])
 
 # Make sure option parsing fails if a callback fails.
 
@@ -560,6 +559,64 @@ CHECK_CASE_ENUM_OPT([10], [],
 CHECK_CASE_ENUM_OPT([10], [],
 [$options_name: invalid argument for OPTION: 'OPT_ARG'
 ], [FoO], [Bar], [F], [food])
+
+AT_CLEANUP
+
+SETUP([Negatable Options])
+PROG_NAMES([options])
+
+CHECK_OPTIONS([0],
+[Found a negatable option, and it was negated.
+Found a negatable option, and it was not negated.
+Found the --negatable option.
+], [], [],
+[--no-negatable --negatable], [--no-reversible --reversible])
+
+CHECK_OPTIONS([0],
+[Found a negatable option, and it was not negated.
+Found a negatable option, and it was negated.
+], [], [],
+[--negatable --no-negatable], [--reversible --no-reversible])
+
+CHECK_OPTIONS([0],
+[Found a negatable option, and it was not negated.
+Found the --negatable option.
+], [], [], [NEGATABLE], [REVERSIBLE])
+
+# Environment variables should not be able to be negated. See
+# (Mu) Negatable Options for why this decision was made.
+CHECK_OPTIONS([0], [], [], [], [NO_NEGATABLE], [NO_REVERSIBLE])
+
+CHECK_OPTIONS([10], [],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --negatable
+  --negatable-again
+], [], [--negat])
+
+CHECK_OPTIONS([10], [],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --no-negatable
+  --no-negatable-again
+  --no-negatable-not-really
+  --no-negatable-really-is
+  --no-no-negatable-really-is
+  --no-negatable-really-is-again
+  --no-no-negatable-really-is-again
+], [], [--no], [--no-], [--no-n])
+
+CHECK_OPTIONS([10], [],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --negatable
+  --no-negatable
+  --negatable-again
+  --no-negatable-again
+  --no-negatable-not-really
+  --no-negatable-really-is
+  --no-no-negatable-really-is
+  --no-negatable-really-is-again
+  --no-no-negatable-really-is-again
+  --name
+], [], [--n])
 
 AT_CLEANUP
 

@@ -87,6 +87,7 @@ static int bool_callback(int, int, void *, char *);
 static int error_callback(void *, char *);
 static int print_opt(void *, char *);
 static int print_opt_arg(int, const char *, void *, char *);
+static int print_opt_negatable(int, void *, char *);
 static int subopt_no_arg(void *, char *);
 static int subopt_arg(int, const char *, void *, char *);
 static int read_and_print(FILE *);
@@ -94,7 +95,8 @@ static int read_and_print(FILE *);
 int main(int argc, char **argv) {
   const char *file_name;
   FILE *file;
-  int found_subopt, found_subopt_arg;
+  int found_subopt, found_subopt_arg,
+    found_negatable, found_negatable_subopt;
   MU_OPT_ENUMERATOR enum_table[] = {
     { "foo", TEST_FOO },
     { "bar", TEST_BAR },
@@ -116,6 +118,16 @@ int main(int argc, char **argv) {
      .has_arg		= MU_OPT_NONE,
      .callback_none	= subopt_no_arg,
      .help		= "a suboption taking no argument"
+    },
+    {
+     .subopt_name	= "negatable|reversible",
+     .env_var		= "SUBOPT_NEGATABLE|SUBOPT_REVERSIBLE",
+     .has_arg		= MU_OPT_NONE,
+     .negatable		= 1,
+     .found_opt		= &found_negatable_subopt,
+     .callback_negatable = print_opt_negatable,
+     .cb_data		= (void *)1,
+     .help		= "a negatable suboption"
     },
     {
      .subopt_name	= "optional|alias",
@@ -161,6 +173,44 @@ int main(int argc, char **argv) {
      .subopts	= suboptions,
      .arg_help	= "SUBOPTS",
      .help	= "parse SUBOPTS as suboptions"
+    },
+    {
+     .short_opt	= "gl",
+     .long_opt	= "negatable|reversible",
+     .env_var	= "NEGATABLE|REVERSIBLE",
+     .has_arg	= MU_OPT_NONE,
+     .negatable	= 1,
+     .found_opt	= &found_negatable,
+     .callback_negatable = print_opt_negatable,
+     .cb_data	= (void *)0,
+     .help	= "a negatable option"
+    },
+    /* The following four options don't actually do anything. They are
+       just dummy options to test abbreviated matching. */
+    {
+     .long_opt	= "negatable-again",
+     .has_arg	= MU_OPT_NONE,
+     .negatable	= 1,
+     .help	= "another negatable option"
+    },
+    {
+     .long_opt	= "no-negatable-not-really",
+     .has_arg	= MU_OPT_NONE,
+     .help	= "an option that looks negatable but isn't"
+    },
+    {
+     .long_opt	= "no-negatable-really-is",
+     .has_arg	= MU_OPT_NONE,
+     .negatable	= 1,
+     .help	=
+     "an option that looks negatable and really "
+     "is (but not, perhaps, how you think)"
+    },
+    {
+     .long_opt	= "no-negatable-really-is-again",
+     .has_arg	= MU_OPT_NONE,
+     .negatable	= 1,
+     .help	= "another option that looks negatable and really is"
     },
     {
      .short_opt	= "a",
@@ -398,6 +448,10 @@ int main(int argc, char **argv) {
   if (found_subopt)
     printf("Found the --subopt option, %s.\n", found_subopt_arg ?
 	   "and it had an argument" : "but it had no arguments");
+  if (found_negatable)
+    puts("Found the --negatable option.");
+  if (found_negatable_subopt)
+    puts("Found the --negatable suboption.");
 
   if (argc > 1) {
     /* Print the remaining arguments. */
@@ -598,6 +652,19 @@ static int print_opt_arg(int has_arg, const char *arg,
 	     "cannot print option '%s' (%s an argument%s%s%s): %s",
 	     name, has_arg ? "with" : "without", has_arg ? ": '" : "",
 	     has_arg ? arg : "", has_arg ? "'" : "", strerror(errno));
+    return 1;
+  }
+  return 0;
+}
+
+/*
+ * Print a message when a negatable option is found.
+ */
+static int print_opt_negatable(int value, void *data, char *err) {
+  if (printf("Found a negatable %soption, and it was%s negated.\n",
+	     data ? "sub" : "", value ? " not" : "") < 0) {
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot write to standard output: %s", strerror(errno));
     return 1;
   }
   return 0;

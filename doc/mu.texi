@@ -368,6 +368,7 @@ though it were empty. @var{a} and @var{b} are also allowed to both be
 @menu
 * Option Structure::            The @code{MU_OPT} structure.
 * Option Aliases::              Alternative names for options.
+* Negatable Options::           Options can be negated.
 * Option Arguments::            Arguments to options.
 * Option Callbacks::            Functions to be called when an option is found.
 * Parsing Enums::               Enumerated arguments to options.
@@ -463,7 +464,16 @@ requires an argument. @xref{Option Arguments} for more information on
 how required and optional arguments are parsed and handled differently.
 
 @item enum MU_OPT_ARG_TYPE arg_type
-The type of the argument. @xref{Option Argument Types}.
+The type of the argument if @code{has_arg} is not
+@code{MU_OPT_NONE}. @xref{Option Argument Types}.
+
+@item int negatable
+If this is nonzero, the option may be negated. For short options, this
+means using @samp{+} instead of @samp{-}, and for long options and
+suboptions, it means prefixing the option with @samp{no-}. Environment
+variables may not be negated. @xref{Negatable Options} for more details.
+
+This field may only be used if @code{has_arg} is @code{MU_OPT_NONE}.
 
 @item int *found_opt
 If @code{found_opt} is not @code{NULL}, @code{*found_opt} will be set to
@@ -481,8 +491,9 @@ argument if an argument was found. To test if an argument was found, use
 @code{found_arg}. The type of the argument is determined by
 @code{arg_type} (@pxref{Option Argument Types}).
 
-This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
-(@pxref{Parsing Suboptions}).
+This field must only be used if @code{has_arg} is not @code{MU_OPT_NONE}
+and @code{arg_type} is not @code{MU_OPT_SUBOPT} (@pxref{Option
+Arguments} and @ref{Parsing Suboptions}).
 
 @item int bool_default
 @itemx long int_default
@@ -497,16 +508,21 @@ found. @code{bool_default} should be used for arguments of type
 type @code{MU_OPT_INT} and so on. @xref{Option Argument Types} for more
 information.
 
+These fields may only be used if @code{has_arg} is not
+@code{MU_OPT_NONE}.
+
 @item const char **argstr
 If @code{argstr} in not @code{NULL}, @code{*argstr} will be set to the
 raw, unprocessed argument unless otherwise specified in @ref{Option
 Argument Types}. @code{*argstr} is equal to @code{*arg} if and only if
 @code{arg_type} is @code{MU_OPT_STRING}.
 
-This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
-(@pxref{Parsing Suboptions}).
+This field must only be used if @code{has_arg} is not @code{MU_OPT_NONE}
+and @code{arg_type} is not @code{MU_OPT_SUBOPT} (@pxref{Option
+Arguments} and @ref{Parsing Suboptions}).
 
-@item int (*callback_none) (void *, char *)
+@item  int (*callback_none) (void *, char *)
+@itemx int (*callback_negatable) (int, void *, char *)
 @itemx int (*callback_bool) (int, int, void *, char *)
 @itemx int (*callback_int) (int, long, void *, char *)
 @itemx int (*callback_float) (int, double, void *, char *)
@@ -522,7 +538,10 @@ callbacks take and their return values.
 Note: only one of the callbacks may be set at a time.
 
 These fields must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
-(@pxref{Parsing Suboptions}).
+(@pxref{Parsing Suboptions}). @code{callback_none} may only be used if
+@code{has_arg} is @code{MU_OPT_NONE} and @code{negatable} is
+zero. @code{callback_negatable} may only be used if @code{has_arg} is
+@code{MU_OPT_NONE} and @code{negatable} is nonzero.
 
 @item void *cb_data
 The @var{data} argument to pass to the above callbacks. @xref{Option
@@ -610,6 +629,14 @@ automatically.
 All options should have help text. If you leave this as @code{NULL}, it
 will default to @samp{TODO: add help for this
 <option/suboption/environment variable>}.
+
+@item const char *negated_help
+The help text for the negated option. If this is left as @code{NULL}, it
+will default to @samp{negate @var{option}}, where @var{option} is the
+non-negated option or suboption (including aliases).
+
+This field may only be used if @code{has_arg} is @code{MU_OPT_NONE} and
+@code{negatable} is nonzero.
 @end table
 @end deftp
 
@@ -645,6 +672,85 @@ fields, because there is an empty alias between @samp{foo} and
 the empty string (@samp{}) will be diagnosed as well. Leave a field as
 @code{NULL} if you don't want any options (or environment variables) of
 that type.
+
+@node Negatable Options
+@section Negatable Options
+@cindex options, negatable
+@cindex negatable options
+
+A @dfn{negatable} option is an option which can be specified later on
+the command line in a different form, to negate the effect of a previous
+specification. Short options are negated using @samp{+} rather than
+@samp{-} to specify the option. Long options and suboptions must be
+prefixed with @samp{no-}. For example,
+
+@smallexample
+$ prog --foo --no-foo
+@end smallexample
+
+should act as though @option{--foo} were never specified. Only negatable
+options can be negated. For an option to be negatable, its
+@code{negatable} field must be set to a nonzero value (@pxref{Option
+Structure}). Options that take arguments (i.e., options for which the
+@code{has_arg} field is not @code{MU_OPT_NONE}) may not be
+negated. Indeed, setting the @code{negatable} field to @emph{any} value
+for an option which takes an argument results in undefined behavior.
+
+@cindex environment variable negation, not allowed
+@cindex negation, of environment variables, not allowed
+Environment variables may not be negated. The reason for this is because
+it is not easy to control the order in which environment variables
+appear. Thus, if environment variable negation were allowed and
+@env{FOO} were a negatable environment variable,
+
+@smallexample
+$ FOO= NO_FOO= prog
+@end smallexample
+
+may or may not act as though @env{FOO} were specified. So if an option
+for which the @code{negatable} field is nonzero also has a
+non-@code{NULL} @code{env_var} field, @env{NO_FOO} will be
+ignored. Note, however, that the @code{callback_negatable} callback
+should still be used (but it may be better not to use callbacks at all;
+see below). Rather than having an @code{env_var} field for a negatable
+option, it is instead better to make a separate environment variable
+that has a boolean value (@pxref{Option Argument Types}).
+
+Since environment variables may not be negated, specifying the
+@code{negatable} field for an environment variable which has no
+equivalent options is useless. Because of this, it is not allowed and
+will be diagnosed.
+
+When option parsing is finished, the value that the @code{found_opt}
+field points to (if any) will be nonzero if the last instance of the
+option found on the command line was not negated, or zero if it was
+negated.
+
+@cindex why not negatable option callbacks
+@cindex negatable option callbacks, why not
+@cindex option callbacks, negatable, why not
+@cindex callbacks, option, negatable, why not
+Negatable options should use the @code{callback_negatable} field if they
+are using a callback (@pxref{Option Callbacks}), although it is usually
+preferable not to use a callback. Suppose you have a certain negatable
+option, and you want to, say, open a file when it is found. If you used
+a callback, you would need to open the file whenever @var{value} was
+nonzero, and then close it again when it is zero. Although in this case
+this would be fairly easy to implement (although far from ideal), it is
+still much better to simply wait until option parsing is finished, and
+then check the value that the @code{found_opt} field points to.
+
+Here is an example illustrating how to parse negatable options:
+
+@smallexample
+@include examples/option-negatable.c.texi
+@end smallexample
+
+Here is the output of the above program:
+
+@smallexample
+@include examples/option-negatable.output.texi
+@end smallexample
 
 @node Option Arguments
 @section Option Arguments
@@ -921,7 +1027,18 @@ Suboptions} for more information.} are listed below (although
 
 @table @code
 @item MU_OPT_NONE
+If the @code{negatable} field is zero (@pxref{Option Structure}):
+
+@indentedblock
 int (*callback_none) (void *@var{data}, char *@var{err})
+@end indentedblock
+
+Otherwise, if @code{negatable} is nonzero:
+
+@indentedblock
+int (*callback_negatable) (int @var{value},
+  void *@var{data}, char *@var{err})
+@end indentedblock
 
 @item MU_OPT_BOOL
 int (*callback_bool) (int @var{has_arg}, int @var{arg},
@@ -967,7 +1084,9 @@ argument. In the case of @code{callaback_file} and
 to the name of the file or directory respectively.@footnote{However, for
 @code{callback_file}, @var{filename} might be @samp{<stdin>} or
 @samp{<stdout>} when @var{file} is standard input or standard output
-respectively. @xref{Option Argument Types}.}
+respectively. @xref{Option Argument Types}.} For
+@code{callback_negatable}, @var{value} will be zero if the option was
+negated, or nonzero if it wasn't (@pxref{Negatable Options}).
 
 If you need to provide extra information to a callback, provide it in
 the @code{cb_data} field of the @code{MU_OPT} structure. This will then

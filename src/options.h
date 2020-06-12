@@ -103,8 +103,21 @@ typedef struct _mu_opt {
   const char *env_var;	    /* The environment variable(s) (if any) */
   union {
     struct {
+      /* No arguments. */
+      int negatable;	       /* Whether the option can be negated */
+      /* These are callbacks for options which take no arguments. See
+	 below for more details on callbacks. */
+      union {
+	int (*callback_none)(void *, char *);
+	int (*callback_negatable)(int, void *, char *);
+      };
+      /* Help for the negated option. If this is NULL, it will default
+	 to "negate <OPTION>". */
+      const char *negated_help;
+    };
+    struct {
       /* Simple arguments. */
-      void *arg;	     /* Option argument (if any) */
+      void *arg;	     /* Option argument */
       const char **argstr;   /* The string form of the argument */
       /* The default values for '*arg'. */
       union {
@@ -121,7 +134,6 @@ typedef struct _mu_opt {
 	 written beyond OPT_ERR_MAX, including the terminating null
 	 byte) must be set to a string describing the error. */
       union {
-	int (*callback_none)(void *, char *);
 	int (*callback_bool)(int, int, void *, char *);
 	int (*callback_int)(int, long, void *, char *);
 	int (*callback_float)(int, double, void *, char *);
@@ -130,8 +142,6 @@ typedef struct _mu_opt {
 	int (*callback_directory)(int, const char *, DIR *, void *, char *);
 	int (*callback_enum)(int, int, void *, char *);
       };
-      void *cb_data;		/* Data to pass to that function */
-      void (*cb_data_destructor)(void *); /* Free `cb_data' */
       union {
 	struct {
 	  long lower, upper; /* Lower and upper bounds for integers */
@@ -150,6 +160,8 @@ typedef struct _mu_opt {
     /* Suboption arguments. */
     struct _mu_opt *subopts;	/* The suboptions themselves */
   };
+  void *cb_data;		/* Data to pass to the callback */
+  void (*cb_data_destructor)(void *); /* Free `cb_data' */
   const char *arg_help;	/* Format of the argument (e.g. "FILE", "WxH",
 			   etc.) */
   const char *help;	/* Description of the option */
