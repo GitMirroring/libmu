@@ -94,3 +94,15 @@ Makefile.in
 /tests/programs/format
 /tests/programs/safety
 /tests/programs/compat
+
+# Tag files (for finding symbols)
+TAGS
+tags
+/GPATH
+/GRTAGS
+/GTAGS
+/ID
+/cscope.files
+/cscope.in.out
+/cscope.out
+/cscope.po.out
