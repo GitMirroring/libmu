@@ -109,10 +109,6 @@ extern char **environ;
    the terminal width. */
 #define USAGE_DEFAULT_WIDTH 80
 
-/* The maximum length allowed for auto-generated argument help for
-   enumerated arguments. 12 is a nice number. */
-#define ENUM_ARG_HELP_MAX 12
-
 /* Internal flags for mu_parse_opts{,_env}(). */
 #define FLAG_STOP_PARSING	0b00000001
 #define FLAG_SKIP_ENV		0b00000010
@@ -247,7 +243,8 @@ static const char *opt_type_name(enum opt_type) __attribute__((pure));
 static int match_cmp(const void *, const void *)
   __attribute__((pure));
 static char *get_arg_help(int *, char **, const MU_OPT *);
-static int get_enum_arg_help(char **, const MU_OPT_ENUMERATOR *);
+static char *get_enum_arg_help(const MU_OPT_ENUMERATOR *)
+  __attribute__((malloc));
 static const char *get_arg_separator(const MU_OPT *, enum opt_type)
   __attribute__((pure));
 static size_t get_min_indent(const MU_OPT *, enum opt_type, int, int)
@@ -2371,8 +2368,8 @@ static char *get_arg_help(int *should_free, char **str,
   case MU_OPT_DIRECTORY:
     return *str = "DIR";
   case MU_OPT_ENUM:
-    *should_free = get_enum_arg_help(str, opt->enum_spec);
-    return *str;
+    *should_free = 1;
+    return *str = get_enum_arg_help(opt->enum_spec);
   case MU_OPT_SUBOPT:
     /* Note: we could do something similar to get_enum_arg_help()
        here, but then we would have to output stuff like
@@ -2389,41 +2386,34 @@ static char *get_arg_help(int *should_free, char **str,
 }
 
 /*
- * Return an argument string based on `enum_spec' in '*str'. If the
- * return value is zero, then '*str' should not be freed. Otherwise,
- * it is dynamically allocated and should be freed.
+ * Return a dynamically allocated argument string based on
+ * `enum_spec'. Does not fail.
  */
-static int get_enum_arg_help(char **str,
-			     const MU_OPT_ENUMERATOR *enum_spec) {
+static char *get_enum_arg_help(const MU_OPT_ENUMERATOR *enum_spec) {
   const MU_OPT_ENUMERATOR *e;
-  char *pos;
+  char *str, *pos;
   size_t size;
 
   size = 0;
-  for (e = enum_spec; e->name; e++) {
+  for (e = enum_spec; e->name; e++)
     size += get_alias_len(e->name, '\0') + 1;
-    if (size > ENUM_ARG_HELP_MAX) {
-      *str = "ENUM";
-      return 0;
-    }
-  }
-  pos = *str = mu_xmalloc(size);
+  pos = str = mu_xmalloc(size);
   e = enum_spec;
   while (e->name) {
     size_t len = get_alias_len(e->name, '\0');
-    assert(pos + len - *str < size);
+    assert(pos + len - str < size);
     memcpy(pos, e->name, len);
     pos += len;
     e++;
     if (e->name) {
-      assert(pos + 1 - *str < size);
+      assert(pos + 1 - str < size);
       *pos++ = ALIAS_SEPARATOR;
     }
   }
-  assert(pos - *str == size - 1);
+  assert(pos - str == size - 1);
   *pos = '\0';
 
-  return 1;
+  return str;
 }
 
 /*
