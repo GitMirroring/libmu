@@ -686,9 +686,9 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
 
   if (flags & (MU_HELP_BOTH | MU_HELP_QUESTION_MARK)) {
 #define HELP_START "\
-Print this help and exit. If FORMAT is \"man\", format the help as a \
-man(1) page. If FORMAT is \"plain\" or \"text\", format the help as \
-plain text. If FORMAT is omitted, it will default to"
+print this help in plain text format if FORMAT is \"plain\" or \
+\"text\", or as a man(1) page if FORMAT is \"man\"; if FORMAT is \
+omitted, it will default to"
 #define HELP_END "\"plain\"."
     const char *const help_no_env = HELP_START " " HELP_END;
     const char *const help_env = HELP_START " the value of the "
