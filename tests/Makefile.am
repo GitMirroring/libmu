@@ -69,8 +69,8 @@ installcheck-valgrind-local:
 # wouldn't detect any errors, but running the test without Valgrind is
 # so cheap compared to running it with Valgrind that the user will
 # hardly notice the extra time taken.
-check-local: check-valgrind check-no-valgrind
-installcheck-local: installcheck-valgrind installcheck-no-valgrind
+check-local: check-no-valgrind check-valgrind
+installcheck-local: installcheck-no-valgrind installcheck-valgrind
 else
 check-valgrind-local:
 	@echo '====================================================================' 1>&2
