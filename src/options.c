@@ -1531,7 +1531,7 @@ static int parse_env_var(const char *prog_name, const char *env_var,
 
   arg = strchr(env_var, ARG_SEPARATOR);
   if (!arg || arg == env_var) {
-    fprintf(stderr, "%s: invalid environment variable: '%s'\n",
+    fprintf(stderr, "%s: '%s': invalid environment variable\n",
 	    prog_name, env_var);
     return MU_OPT_ERR_PARSE;
   }
@@ -1789,18 +1789,19 @@ static int handle_option(const char *prog_name, enum opt_type type,
       n_matches = find_enum(&matches, NULL, opt, argstr);
       if (n_matches != 1) {
 	if (n_matches) {
-	  fprintf(stderr, "%s: argument for ", prog_name);
+	  fprintf(stderr, "%s: '%s': argument for '",
+		  prog_name, argstr);
 	  print_opt_generic(stderr, name, type, dash);
-	  fprintf(stderr, " is ambiguous: '%s'; possibilities:\n",
-		  argstr);
+	  fputs("' is ambiguous; possibilities:\n", stderr);
 	  print_matches(stderr, "", matches, n_matches);
 	}
 	else {
 	  const char *comma = ", ";
 
-	  fprintf(stderr, "%s: invalid argument for ", prog_name);
+	  fprintf(stderr, "%s: '%s': invalid argument for '",
+		  prog_name, argstr);
 	  print_opt_generic(stderr, name, type, dash);
-	  fprintf(stderr, ": '%s'", argstr);
+	  putc('\'', stderr);
 
 	  /* Print possibilities, if any. */
 	  if (opt->enum_spec[0].name) {
