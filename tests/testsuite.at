@@ -541,7 +541,7 @@ CHECK_ENUM_OPT([10], [],
 ], [b], [ba], [bA])
 
 CHECK_ENUM_OPT([10], [],
-[$options_name: invalid argument for OPTION: 'OPT_ARG'
+[$options_name: invalid argument for OPTION: 'OPT_ARG'; must be one of 'foo', 'bar', or 'baz'
 ], [food], [barb], [qux])
 
 # Check case sensitive enumerated arguments.
@@ -557,7 +557,7 @@ CHECK_CASE_ENUM_OPT([10], [],
 ], [b], [ba])
 
 CHECK_CASE_ENUM_OPT([10], [],
-[$options_name: invalid argument for OPTION: 'OPT_ARG'
+[$options_name: invalid argument for OPTION: 'OPT_ARG'; must be one of 'foo', 'bar', or 'baz'
 ], [FoO], [Bar], [F], [food])
 
 AT_CLEANUP

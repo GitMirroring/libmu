@@ -1799,9 +1799,34 @@ static int handle_option(const char *prog_name, enum opt_type type,
 	  print_matches(stderr, "", matches, n_matches);
 	}
 	else {
+	  const char *comma = ", ";
+
 	  fprintf(stderr, "%s: invalid argument for ", prog_name);
 	  print_opt_generic(stderr, name, type, dash);
-	  fprintf(stderr, ": '%s'\n", argstr);
+	  fprintf(stderr, ": '%s'", argstr);
+
+	  /* Print possibilities, if any. */
+	  if (opt->enum_spec[0].name) {
+	    fputs("; must be ", stderr);
+	    if (opt->enum_spec[1].name) {
+	      if (opt->enum_spec[2].name)
+		fputs("one of ", stderr);
+	      else
+		comma = " ";
+	    }
+	  }
+	  for (const MU_OPT_ENUMERATOR *e = opt->enum_spec;
+	       e->name; e++) {
+	    putc('\'', stderr);
+	    print_alias(stderr, e->name, '\0');
+	    putc('\'', stderr);
+	    if (e[1].name) {
+	      fputs(comma, stderr);
+	      if (!e[2].name)
+		fputs("or ", stderr);
+	    }
+	  }
+	  putc('\n', stderr);
 	}
 
 	free(matches);
