@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
   enum selection sel;
   int found_sel;
   int ret;
-  MU_OPT_ENUMERATOR enum_table[] = {
+  MU_ENUM_VALUE enum_table[] = {
     /* Aliases can be specified for enumerated arguments. */
     { "foo|alias-foo", FOO },
     { "bar", BAR },
@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
      .arg_type        = MU_OPT_ENUM,
      /* This indicates that matching should be case insensitive. */
      .enum_case_match = 0,
-     .enum_spec       = enum_table,
+     .enum_values     = enum_table,
      .found_arg       = &found_sel,
      .arg             = &sel
     },
@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
      .arg_type        = MU_OPT_ENUM,
      /* This indicates that matching should be case sensitive. */
      .enum_case_match = 1,
-     .enum_spec       = enum_table,
+     .enum_values     = enum_table,
      .found_arg       = &found_sel,
      .arg             = &sel
     },

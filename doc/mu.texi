@@ -586,7 +586,7 @@ argument. @xref{Opening Streams,,, libc}.
 This field must only be used if @code{arg_type} is @code{MU_OPT_FILE}
 (@pxref{Option Argument Types}).
 
-@item const MU_OPT_ENUMERATOR *enum_spec
+@item const MU_ENUM_VALUE *enum_values
 The enumeration specification. @xref{Parsing Enums} for more
 information.
 
@@ -595,8 +595,8 @@ This field must only be used if @code{arg_type} is @code{MU_OPT_ENUM}
 
 @item int enum_case_match
 If this is nonzero, enumerated arguments will be matched against the
-values in @code{enum_spec} case sensitively. Otherwise, matching will be
-case insensitive. @xref{Parsing Enums} for more information.
+values in @code{enum_values} case sensitively. Otherwise, matching will
+be case insensitive. @xref{Parsing Enums} for more information.
 
 This field must only be used if @code{arg_type} is @code{MU_OPT_ENUM}
 (@pxref{Option Argument Types}).
@@ -993,7 +993,7 @@ code (@pxref{Option Parsing Errors}).
 @cindex arguments, enumerated, to options
 @item MU_OPT_ENUM
 This is an enumerated argument. The enumeration specification is the
-@code{enum_spec} field (@pxref{Option Structure}).
+@code{enum_values} field (@pxref{Option Structure}).
 
 For more information, @xref{Parsing Enums}.
 
@@ -1165,9 +1165,9 @@ which has an argument that can be @samp{always}, @samp{auto}, or
 argument parsing, called @dfn{enumerated arguments}.
 
 Names and values for enumerated types are specified in the
-@code{enum_spec} field of the @code{MU_OPT} structure (@pxref{Option
-Structure}). @code{enum_spec} is an array of @code{MU_OPT_ENUMERATOR}
-structures as defined below. @code{enum_spec} is terminated by an
+@code{enum_values} field of the @code{MU_OPT} structure (@pxref{Option
+Structure}). @code{enum_values} is an array of @code{MU_ENUM_VALUE}
+structures as defined below. @code{enum_values} is terminated by an
 element with a @code{name} field of @code{NULL}.
 
 If the @code{enum_case_match} field of the @code{MU_OPT} structure is
@@ -1177,7 +1177,7 @@ sensitive. Otherwise, matching is case insensitive.
 Like long options and suboptions, abbreviation is allowed when passing
 enumerated arguments, as long as it is not ambiguous.
 
-@deftp {Data Type} MU_OPT_ENUMERATOR
+@deftp {Data Type} MU_ENUM_VALUE
 Unlike @code{MU_OPT} (@pxref{Option Structure}), this structure is
 simple and it's organization is guaranteed. Therefore, you may use
 positional initializers to initialize this structure. Of course, you can

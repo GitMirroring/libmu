@@ -76,8 +76,8 @@ Release info for Mu:
       between calls when the MU_OPT_CONTINUE flag is passed to
       mu_parse_opts().
 
-    + MU_OPT_ENUMERATOR: A structure to specify enumerated arguments
-      to options which take enumerated arguments.
+    + MU_ENUM_VALUE: A structure to specify enumerated arguments to
+      options which take enumerated arguments.
 
     + MU_OPT: The option structure; pass a list of these to
       mu_parse_opts().

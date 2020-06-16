@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
   FILE *file;
   int found_subopt, found_subopt_arg,
     found_negatable, found_negatable_subopt;
-  MU_OPT_ENUMERATOR enum_table[] = {
+  MU_ENUM_VALUE enum_table[] = {
     { "foo", TEST_FOO },
     { "bar", TEST_BAR },
     { "baz", TEST_BAZ },
@@ -229,7 +229,7 @@ int main(int argc, char **argv) {
      .arg_type	= MU_OPT_ENUM,
      .enum_case_match = 0,
      .callback_enum = enum_callback,
-     .enum_spec	= enum_table,
+     .enum_values = enum_table,
      .help	=
      "take an enumerated argument, matching case insensitively"
     },
@@ -241,7 +241,7 @@ int main(int argc, char **argv) {
      .arg_type	= MU_OPT_ENUM,
      .enum_case_match = 1,
      .callback_enum = enum_callback,
-     .enum_spec	= enum_table,
+     .enum_values = enum_table,
      .help	=
      "take an enumerated argument, matching case sensitively"
     },

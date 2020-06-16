@@ -81,10 +81,10 @@ enum MU_OPT_ARG_TYPE {
 typedef int MU_OPT_DATA;
 
 /* An enumerator specification for arguments of type MU_OPT_ENUM. */
-typedef struct _mu_opt_enumerator {
+typedef struct _mu_enum_value {
   const char *name;
   int value;
-} MU_OPT_ENUMERATOR;
+} MU_ENUM_VALUE;
 
 typedef struct _mu_opt {
   enum MU_OPT_HAS_ARG has_arg; /* Whether the option has an argument */
@@ -151,7 +151,7 @@ typedef struct _mu_opt {
 	} fbound;
 	const char *file_mode;	/* Mode to pass to fopen() */
 	struct {
-	  const MU_OPT_ENUMERATOR *enum_spec;
+	  const MU_ENUM_VALUE *enum_values;
 	  int enum_case_match;	/* Whether enums should be matched
 				   case sensitively. */
 	};

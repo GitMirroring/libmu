@@ -189,12 +189,12 @@ static size_t get_opts_len(const MU_OPT *);
 static void init_opts(const char *, const MU_OPT *, int);
 static void check_opt_dups(const char *, const MU_OPT *,
 			   const MU_OPT *, int);
-static void check_enum_dups(const char *, const MU_OPT_ENUMERATOR *,
-			    const MU_OPT_ENUMERATOR *, int);
+static void check_enum_dups(const char *, const MU_ENUM_VALUE *,
+			    const MU_ENUM_VALUE *, int);
 static void check_opt_internal_dups(const char *,
 				    const MU_OPT *, int);
 static void check_enum_internal_dups(const char *,
-				     const MU_OPT_ENUMERATOR *, int);
+				     const MU_ENUM_VALUE *, int);
 static void check_dups_generic(const char *, const void *,
 			       const void *, int, int,
 			       const struct opt_or_enum_api *, void *);
@@ -243,7 +243,7 @@ static const char *opt_type_name(enum opt_type) __attribute__((pure));
 static int match_cmp(const void *, const void *)
   __attribute__((pure));
 static char *get_arg_help(int *, char **, const MU_OPT *);
-static char *get_enum_arg_help(const MU_OPT_ENUMERATOR *)
+static char *get_enum_arg_help(const MU_ENUM_VALUE *)
   __attribute__((malloc));
 static const char *get_arg_separator(const MU_OPT *, enum opt_type)
   __attribute__((pure));
@@ -339,7 +339,7 @@ const struct opt_or_enum_api option_api =
 /* And one for enumerated argument lists. */
 const struct opt_or_enum_api enum_api =
   { enum_end, enum_name, enum_no_prefix,
-    enum_type_name, sizeof(MU_OPT_ENUMERATOR) };
+    enum_type_name, sizeof(MU_ENUM_VALUE) };
 
 /* Shift arguments while keeping argv[0] in place. */
 void mu_shift_args(int *argc, char ***argv, int amount) {
@@ -1032,17 +1032,17 @@ static void init_opts(const char *prog_name,
 	break;
 
       case MU_OPT_ENUM:
-	/* Check for duplicates in 'opt->enum_spec'. Note that
+	/* Check for duplicates in 'opt->enum_values'. Note that
 	   duplicate `value's are legitimate, because that is one way
 	   to specify aliases. */
-	for (const MU_OPT_ENUMERATOR *a = opt->enum_spec;
+	for (const MU_ENUM_VALUE *a = opt->enum_values;
 	     a->name; a++) {
 	  /* Check for internal dups. */
 	  check_enum_internal_dups(prog_name, a,
 				   opt->enum_case_match);
 	  /* And for duplicates between enumerated argument
 	     specifications. */
-	  for (const MU_OPT_ENUMERATOR *b = a + 1; b->name; b++)
+	  for (const MU_ENUM_VALUE *b = a + 1; b->name; b++)
 	    check_enum_dups(prog_name, a, b, opt->enum_case_match);
 	}
 
@@ -1123,8 +1123,8 @@ static void check_opt_dups(const char *prog_name, const MU_OPT *a,
  * should be nonzero, zero otherwise.
  */
 static void check_enum_dups(const char *prog_name,
-			    const MU_OPT_ENUMERATOR *a,
-			    const MU_OPT_ENUMERATOR *b,
+			    const MU_ENUM_VALUE *a,
+			    const MU_ENUM_VALUE *b,
 			    int case_sensitive) {
   check_dups_generic(prog_name, a, b, case_sensitive,
 		     0, &enum_api, NULL);
@@ -1144,7 +1144,7 @@ static void check_opt_internal_dups(const char *prog_name,
  * sensitive `case_sensitive' should be nonzero, zero otherwise.
  */
 static void check_enum_internal_dups(const char *prog_name,
-				     const MU_OPT_ENUMERATOR *e,
+				     const MU_ENUM_VALUE *e,
 				     int case_sensitive) {
   check_enum_dups(prog_name, e, NULL, case_sensitive);
 }
@@ -1818,16 +1818,16 @@ static int handle_option(const char *prog_name, enum opt_type type,
 	  putc('\'', stderr);
 
 	  /* Print possibilities, if any. */
-	  if (opt->enum_spec[0].name) {
+	  if (opt->enum_values[0].name) {
 	    fputs("; must be ", stderr);
-	    if (opt->enum_spec[1].name) {
-	      if (opt->enum_spec[2].name)
+	    if (opt->enum_values[1].name) {
+	      if (opt->enum_values[2].name)
 		fputs("one of ", stderr);
 	      else
 		comma = " ";
 	    }
 	  }
-	  for (const MU_OPT_ENUMERATOR *e = opt->enum_spec;
+	  for (const MU_ENUM_VALUE *e = opt->enum_values;
 	       e->name; e++) {
 	    putc('\'', stderr);
 	    print_alias(stderr, e->name, '\0');
@@ -1846,7 +1846,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
 	return MU_OPT_ERR_PARSE;
       }
 
-      p_arg->arg_enum = opt->enum_spec[matches->index].value;
+      p_arg->arg_enum = opt->enum_values[matches->index].value;
 
       free(matches);
 
@@ -1973,7 +1973,7 @@ static size_t find_opt(struct match **matches, int *exact_match,
  */
 static size_t find_enum(struct match **matches, int *exact_match,
 			const MU_OPT *opt, const char *needle) {
-  return find_unambiguously(matches, exact_match, opt->enum_spec,
+  return find_unambiguously(matches, exact_match, opt->enum_values,
 			    needle, opt->enum_case_match,
 			    '\0', &enum_api, NULL);
 }
@@ -2018,7 +2018,7 @@ static int enum_end(const void *enumerator, void *data) {
  * Get the possible aliases of an enumerator.
  */
 static const char *enum_name(const void *enumerator, void *data) {
-  const MU_OPT_ENUMERATOR *e = enumerator;
+  const MU_ENUM_VALUE *e = enumerator;
   return e->name;
 }
 
@@ -2384,7 +2384,7 @@ static char *get_arg_help(int *should_free, char **str,
     return *str = "DIR";
   case MU_OPT_ENUM:
     *should_free = 1;
-    return *str = get_enum_arg_help(opt->enum_spec);
+    return *str = get_enum_arg_help(opt->enum_values);
   case MU_OPT_SUBOPT:
     /* Note: we could do something similar to get_enum_arg_help()
        here, but then we would have to output stuff like
@@ -2402,18 +2402,18 @@ static char *get_arg_help(int *should_free, char **str,
 
 /*
  * Return a dynamically allocated argument string based on
- * `enum_spec'. Does not fail.
+ * `enum_values'. Does not fail.
  */
-static char *get_enum_arg_help(const MU_OPT_ENUMERATOR *enum_spec) {
-  const MU_OPT_ENUMERATOR *e;
+static char *get_enum_arg_help(const MU_ENUM_VALUE *enum_values) {
+  const MU_ENUM_VALUE *e;
   char *str, *pos;
   size_t size;
 
   size = 0;
-  for (e = enum_spec; e->name; e++)
+  for (e = enum_values; e->name; e++)
     size += get_alias_len(e->name, '\0') + 1;
   pos = str = mu_xmalloc(size);
-  e = enum_spec;
+  e = enum_values;
   while (e->name) {
     size_t len = get_alias_len(e->name, '\0');
     assert(pos + len - str < size);
