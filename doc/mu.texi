@@ -1,5 +1,6 @@
 \input texinfo
 @c %**start of header
+@documentencoding UTF-8
 @setfilename mu.info
 @settitle Mu
 @c %**end of header
