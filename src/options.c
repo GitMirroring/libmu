@@ -1682,7 +1682,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
       arg_int = strtol(argstr, &endptr, 0);
 
       if (*endptr) {
-	fprintf(stderr, "%s: %s: not a%s\n", prog_name, argstr,
+	fprintf(stderr, "%s: '%s': not a%s\n", prog_name, argstr,
 		(opt->arg_type == MU_OPT_BOOL) ?
 		" yes or no value" : "n integer");
 	return MU_OPT_ERR_PARSE;
@@ -1694,7 +1694,14 @@ static int handle_option(const char *prog_name, enum opt_type type,
 	  errno = ERANGE;
 
 	if (errno) {
-	  fprintf(stderr, "%s: %s: %s\n", prog_name, argstr, strerror(errno));
+	  fprintf(stderr, "%s: %s: ", prog_name, argstr);
+	  if (errno == ERANGE)
+	    fprintf(stderr,
+		    "not an integer between %ld and %ld inclusive",
+		    opt->ibound.lower, opt->ibound.upper);
+	  else
+	    fputs(strerror(errno), stderr);
+	  putc('\n', stderr);
 	  return MU_OPT_ERR_PARSE;
 	}
       }
@@ -1711,7 +1718,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
       p_arg->arg_float = strtod(argstr, &endptr);
 
       if (*endptr) {
-	fprintf(stderr, "%s: %s: not a floating-point number\n",
+	fprintf(stderr, "%s: '%s': not a floating-point number\n",
 		prog_name, argstr);
 	return MU_OPT_ERR_PARSE;
       }
@@ -1721,7 +1728,14 @@ static int handle_option(const char *prog_name, enum opt_type type,
 	errno = ERANGE;
 
       if (errno) {
-	fprintf(stderr, "%s: %s: %s\n", prog_name, argstr, strerror(errno));
+	fprintf(stderr, "%s: %s: ", prog_name, argstr);
+	if (errno == ERANGE)
+	  fprintf(stderr, "not a floating-point "
+		  "number between %g and %g inclusive",
+		  opt->fbound.lower, opt->fbound.upper);
+	else
+	  fputs(strerror(errno), stderr);
+	putc('\n', stderr);
 	return MU_OPT_ERR_PARSE;
       }
 

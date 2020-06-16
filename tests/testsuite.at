@@ -421,11 +421,11 @@ CHECK_INT_OPT([0],
 ], [], [-0xA], [-0XA], [-0xa], [-0Xa], [-012])
 
 CHECK_INT_OPT([10], [],
-[$options_name: OPT_ARG: not an integer
+[$options_name: 'OPT_ARG': not an integer
 ], [2.5], [0.0], [3foo])
 
 CHECK_INT_OPT([10], [],
-[$options_name: OPT_ARG: Numerical result out of range
+[$options_name: OPT_ARG: not an integer between -10 and 10 inclusive
 ], [15], [+15], [-15])
 
 AT_CLEANUP
@@ -438,11 +438,11 @@ CHECK_FLOAT_OPT([0],
 ], [], [5], [-5], [0], [-2.5], [7.5])
 
 CHECK_FLOAT_OPT([10], [],
-[$options_name: OPT_ARG: not a floating-point number
+[$options_name: 'OPT_ARG': not a floating-point number
 ], [foo], [0abc], [3.0foo], [0xabcdefg])
 
 CHECK_FLOAT_OPT([10], [],
-[$options_name: OPT_ARG: Numerical result out of range
+[$options_name: OPT_ARG: not a floating-point number between -10 and 10 inclusive
 ], [15], [+15], [-15], [15.0], [-10.1], [0xF])
 
 AT_CLEANUP
@@ -460,7 +460,7 @@ CHECK_BOOL_OPT([0],
 ], [], [0], [n], [no], [nO], [NO], [f], [Fal], [falSE])
 
 CHECK_BOOL_OPT([10], [],
-[$options_name: OPT_ARG: not a yes or no value
+[$options_name: 'OPT_ARG': not a yes or no value
 ], [sure], [yeah], [nah], [no way])
 
 AT_CLEANUP
