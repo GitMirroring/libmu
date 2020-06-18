@@ -157,8 +157,9 @@ struct string_list {
    help_option_callback(). */
 struct help_callback_data {
   unsigned ref_count;
-  const char *default_format, *prog_name, *usage, *short_desc,
-    *desc, *notes, *section, *sect_name, *pkg_str, *date;
+  enum help_type default_format;
+  const char *prog_name, *usage, *short_desc, *desc,
+    *notes, *section, *sect_name, *pkg_str, *date;
   MU_OPT *options;
 };
 
@@ -179,6 +180,13 @@ struct opt_or_enum_api {
   const char *(*type_name)(const void *, void *);
   /* The size of a single item. */
   size_t size;
+};
+
+/* Enumeration values for mu_create_help_option(). */
+static const MU_ENUM_VALUE help_type_values[] = {
+  { "plain|text",	HELP_TYPE_PLAIN },
+  { "man",		HELP_TYPE_MAN   },
+  { 0 }
 };
 
 /*
@@ -322,7 +330,7 @@ static char *concat_string_list(struct string_list *,
   __attribute__((malloc));
 static void free_string_list(struct string_list *,
 			     struct string_list *);
-static int help_option_callback(int, const char *, void *, char *);
+static int help_option_callback(int, int, void *, char *);
 static int man_option_callback(void *, char *);
 static void free_help_callback_data(void *);
 #ifdef USE_MAN_PIPE
@@ -669,7 +677,7 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
   data = mu_xmalloc(sizeof(*data));
 
   data->ref_count	= 0;
-  data->default_format	= NULL;
+  data->default_format	= HELP_TYPE_PLAIN;
   data->prog_name	= prog_name;
   data->usage		= usage;
   data->short_desc	= short_desc;
@@ -682,17 +690,15 @@ void mu_create_help_option(MU_OPT *options, const char *prog_name,
   data->options		= options;
 
   if (flags & (MU_HELP_BOTH | MU_HELP_QUESTION_MARK)) {
-#define HELP_START "\
-print this help in plain text format if FORMAT is \"plain\" or \
-\"text\", or as a man(1) page if FORMAT is \"man\"; if FORMAT is \
-omitted, it will default to"
-#define HELP_END "\"plain\"."
-    const char *const help_no_env = HELP_START " " HELP_END;
-    const char *const help_env = HELP_START " the value of the "
-      "MU_HELP_FORMAT environment variable if set, otherwise "
-      HELP_END;
-#undef HELP_START
-#undef HELP_END
+#define HELP(msg) "\
+print this help in plain text format if 'plain', \
+or as a man(1) page if 'man'; if the argument \
+is omitted, it will default to" msg "'plain'."
+    const char *const help_no_env = HELP(" ");
+    const char *const help_env =
+      HELP(" the value of the MU_HELP_FORMAT "
+	   "environment variable if set, otherwise ");
+#undef HELP
     const char *const help =
       (flags & MU_HELP_ENV) ? help_env : help_no_env;
 
@@ -709,11 +715,11 @@ omitted, it will default to"
     if (flags & MU_HELP_LONG)
       opt->long_opt		= "help";
     opt->has_arg		= MU_OPT_OPTIONAL;
-    opt->arg_type		= MU_OPT_STRING;
-    opt->callback_string	= help_option_callback;
+    opt->arg_type		= MU_OPT_ENUM;
+    opt->enum_values		= help_type_values;
+    opt->callback_enum		= help_option_callback;
     opt->cb_data		= data;
     opt->cb_data_destructor	= free_help_callback_data;
-    opt->arg_help		= "FORMAT";
     opt->help			= help;
 
     data->ref_count++;
@@ -781,9 +787,10 @@ omitted, it will default to"
 
     opt->env_var	= "MU_HELP_FORMAT";
     opt->has_arg	= MU_OPT_OPTIONAL;
-    opt->arg_type	= MU_OPT_STRING;
+    opt->arg_type	= MU_OPT_ENUM;
+    opt->enum_values	= help_type_values;
+    opt->enum_default	= data->default_format;
     opt->arg		= &(data->default_format);
-    opt->arg_help	= "FORMAT";
     opt->help		= help;
   }
 }
@@ -3930,29 +3937,17 @@ static void free_string_list(struct string_list *first,
  * Format and print a help message to `stdout' (or piped to man). Does
  * not return on success.
  */
-static int help_option_callback(int has_arg, const char *arg,
+static int help_option_callback(int has_arg, int arg,
 				void *data, char *err) {
   struct help_callback_data *d = data;
 
-  if (!has_arg) {
+  if (!has_arg)
     arg = d->default_format;
-    has_arg = !!arg;
-  }
 
-  if (has_arg) {
-    size_t arg_len = strlen(arg);
+  if (arg == HELP_TYPE_MAN)
+    return man_option_callback(data, err);
 
-    /* Get the help format. */
-    if (!strncasecmp(arg, "man", arg_len))
-      return man_option_callback(data, err);
-
-    if (strncasecmp(arg, "plain", arg_len) &&
-	strncasecmp(arg, "text", arg_len)) {
-      snprintf(err, MU_OPT_ERR_MAX, "invalid help format: %s", arg);
-      return 1;
-    }
-  }
-
+  assert(arg == HELP_TYPE_PLAIN);
   if (mu_format_help(stdout, d->prog_name, d->usage,
 		     d->desc, d->notes, d->options) ||
       fflush(stdout) == EOF) {
