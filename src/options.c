@@ -109,7 +109,7 @@ extern char **environ;
 
 /* Internal flags for mu_parse_opts{,_env}(). */
 #define FLAG_STOP_PARSING	0b00000001
-#define FLAG_SKIP_ENV		0b00000010
+#define FLAG_FIRST		0b00000010
 
 /* Types of options. */
 enum opt_type {
@@ -219,6 +219,7 @@ static int search_env_var(const char *, const MU_OPT *,
 			  const char *, const char *);
 static int handle_option(const char *, enum opt_type, const char *,
 			 const MU_OPT *, int, char *, ...);
+static int parse_subopts(const char *, char *, MU_OPT *);
 static size_t find_opt(struct match **, int *, const MU_OPT *,
 		       const char *, enum opt_type);
 static size_t find_enum(struct match **, int *,
@@ -423,7 +424,9 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
     internal_flags = NULL;
   }
 
-  init_opts(argv[0], options, 0);
+  /* Only initialize the options if this is our first run. */
+  if (!(flags & MU_OPT_CONTINUE) || *internal_flags & FLAG_FIRST)
+    init_opts(argv[0], options, 0);
 
   /* Remove MU_OPT_PERMUTE from `flags' if the environment variable
      POSIXLY_CORRECT is set. */
@@ -433,7 +436,7 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
   /* Parse the environment first (because command line options should
      take precedence). */
   if (env && !(flags & MU_OPT_CONTINUE &&
-	       *internal_flags & FLAG_SKIP_ENV)) {
+	       *internal_flags & FLAG_FIRST)) {
     for (; *env; env++) {
       ret = parse_env_var(argv[0], *env, options, flags);
       if (MU_OPT_ERR(ret)) {
@@ -501,9 +504,11 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
   }
 
  done:
-  /* Free the `data' field of all options that we need to but only if
-     we're not going to be run again. */
-  if (!(flags & MU_OPT_CONTINUE))
+  /* If 'flags & MU_OPT_CONTINUE', remember that the next call is no
+     longer our first call. Otherwise, free all options. */
+  if (flags & MU_OPT_CONTINUE)
+    *internal_flags &= ~FLAG_FIRST;
+  else
     mu_free_opts(options);
 
   return args_parsed;
@@ -514,85 +519,19 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
  * mu_parse_opts{,_env}().
  */
 void mu_opt_data_init(MU_OPT_DATA *data) {
-  *data = 0;
+  *data = FLAG_FIRST;
 }
 
 /*
- * Parse suboptions. We export this function in case the user has some
- * strange option parsing needs (for example, suboption-style options
- * in a positional argument or something). `prog_name' is used for
- * reporting errors. `arg' must be writable, because we overwrite
- * commas in `arg'. Returns 0 on success, or an error code on error.
+ * Initialize `subopts' and then call parse_subopts(). We export this
+ * function in case the user has some strange option parsing needs
+ * (for example, suboption-style options in a positional argument or
+ * something).
  */
 int mu_parse_subopts(const char *prog_name,
 		     char *suboptstr, MU_OPT *subopts) {
-  int ret = 0;
-  char *next;
-  const MU_OPT *subopt;
-
   init_opts(prog_name, subopts, 1);
-
-  for (char *str = suboptstr; str; str = next) {
-    struct match *matches;
-    size_t n_matches;
-    char *argstr;
-    const char *name;
-    int negate;
-
-    next = strchr(str, SUBOPT_SEPARATOR);
-    if (next)
-      *(next++) = '\0';
-
-    /* A suboption cannot start with ARG_SEPARATOR. */
-    if (*str == ARG_SEPARATOR) {
-      fprintf(stderr, "%s: '%s': invalid suboption\n", prog_name, str);
-      ret = MU_OPT_ERR_PARSE;
-      break;
-    }
-
-    /* Search for the suboption. */
-    n_matches =
-      find_opt(&matches, NULL, subopts, str, OPT_TYPE_SUBOPT);
-    if (n_matches != 1) {
-      if (n_matches) {
-	fprintf(stderr,
-		"%s: '%s': suboption is ambiguous; possibilities:\n",
-		prog_name, str);
-	print_matches(stderr, "", matches, n_matches);
-      }
-      else
-	fprintf(stderr, "%s: '%s': invalid suboption\n",
-		prog_name, str);
-
-      free(matches);
-
-      ret = MU_OPT_ERR_PARSE;
-      break;
-    }
-
-    subopt = subopts + matches->index;
-    name = matches->name;
-    negate = !!matches->no_prefix;
-
-    free(matches);
-
-    argstr = strchr(str, ARG_SEPARATOR);
-    if (argstr)
-      argstr++;
-
-    ret = handle_option(prog_name, OPT_TYPE_SUBOPT,
-			name, subopt, negate, argstr);
-    if (ret)
-      break;
-  }
-
-  if (ret) {
-    /* An error occurred; clean up. */
-    for (subopt = subopts; !SUBOPT_END(subopt); subopt++)
-      free_opt_arg(prog_name, subopt);
-  }
-
-  return ret;
+  return parse_subopts(prog_name, suboptstr, subopts);
 }
 
 /*
@@ -1311,10 +1250,11 @@ static const char *enum_type_name(const void *e, void *d) {
  * it's not an option, and an error code if a fatal error occured (in
  * which case an error message will be printed to
  * `stderr'). `argument' and `optstr' must be writable because we
- * might pass them to mu_parse_subopts().
+ * might pass them to parse_subopts().
  */
 static int parse_opt(const char *prog_name, char *optstr,
-		     char *argument, const MU_OPT *options, int flags) {
+		     char *argument, const MU_OPT *options,
+		     int flags) {
   int ret;
 
   /* Try to parse it as a short option. */
@@ -1351,7 +1291,7 @@ static int parse_opt(const char *prog_name, char *optstr,
  * passed in `flags', and an error code if a fatal error occured (in
  * which case an error message will be printed to `stderr').
  * `argument' and `optstr' must be writable because we might pass them
- * to mu_parse_subopts().
+ * to parse_subopts().
  *
  * If `check_req' is nonzero, then parse_short_opt() will return 4 if
  * it matched a short option with a required argument, but it will not
@@ -1433,8 +1373,8 @@ static int parse_short_opt(const char *prog_name, char *optstr,
  * passed in `flags', and an error code if a fatal error occured (in
  * which case an error message will be printed to
  * `stderr'). `argument' must be writable because we might pass it to
- * mu_parse_subopts(). `could_be_short' should be nonzero if the
- * option might actually be a short option.
+ * parse_subopts(). `could_be_short' should be nonzero if the option
+ * might actually be a short option.
  */
 static int parse_long_opt(const char *prog_name, const char *optstr,
 			  char *argument, const MU_OPT *options,
@@ -1444,7 +1384,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   size_t n_matches;
   const MU_OPT *opt;
   char *argstr;	/* Must be writable because we might pass it to
-		   mu_parse_subopts(). */
+		   parse_subopts(). */
   const char *dash, *name;
   int exact_match, negate;
 
@@ -1861,7 +1801,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
       if (type == OPT_TYPE_SUBOPT)
 	mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
 
-      ret = mu_parse_subopts(prog_name, argstr, opt->subopts);
+      ret = parse_subopts(prog_name, argstr, opt->subopts);
       if (ret)
 	return ret;
 
@@ -1959,6 +1899,80 @@ static int handle_option(const char *prog_name, enum opt_type type,
   }
 
   return cb_ret ? MU_OPT_ERR_CALLBACK : 0;
+}
+
+/*
+ * Parse suboptions. `prog_name' is used for
+ * reporting errors. `arg' must be writable, because we overwrite
+ * commas in `arg'. Returns 0 on success, or an error code on error.
+ */
+static int parse_subopts(const char *prog_name,
+			 char *suboptstr, MU_OPT *subopts) {
+  int ret = 0;
+  char *next;
+  const MU_OPT *subopt;
+
+  for (char *str = suboptstr; str; str = next) {
+    struct match *matches;
+    size_t n_matches;
+    char *argstr;
+    const char *name;
+    int negate;
+
+    next = strchr(str, SUBOPT_SEPARATOR);
+    if (next)
+      *(next++) = '\0';
+
+    /* A suboption cannot start with ARG_SEPARATOR. */
+    if (*str == ARG_SEPARATOR) {
+      fprintf(stderr, "%s: '%s': invalid suboption\n", prog_name, str);
+      ret = MU_OPT_ERR_PARSE;
+      break;
+    }
+
+    /* Search for the suboption. */
+    n_matches =
+      find_opt(&matches, NULL, subopts, str, OPT_TYPE_SUBOPT);
+    if (n_matches != 1) {
+      if (n_matches) {
+	fprintf(stderr,
+		"%s: '%s': suboption is ambiguous; possibilities:\n",
+		prog_name, str);
+	print_matches(stderr, "", matches, n_matches);
+      }
+      else
+	fprintf(stderr, "%s: '%s': invalid suboption\n",
+		prog_name, str);
+
+      free(matches);
+
+      ret = MU_OPT_ERR_PARSE;
+      break;
+    }
+
+    subopt = subopts + matches->index;
+    name = matches->name;
+    negate = !!matches->no_prefix;
+
+    free(matches);
+
+    argstr = strchr(str, ARG_SEPARATOR);
+    if (argstr)
+      argstr++;
+
+    ret = handle_option(prog_name, OPT_TYPE_SUBOPT,
+			name, subopt, negate, argstr);
+    if (ret)
+      break;
+  }
+
+  if (ret) {
+    /* An error occurred; clean up. */
+    for (subopt = subopts; !SUBOPT_END(subopt); subopt++)
+      free_opt_arg(prog_name, subopt);
+  }
+
+  return ret;
 }
 
 /*
