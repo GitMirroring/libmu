@@ -293,6 +293,8 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *,
 					    enum opt_type, int,
 					    FORMAT_HELP_CALLBACK,
 					    void *, unsigned short *);
+static int opt_is_documented(const MU_OPT *, enum opt_type, int)
+  __attribute__((pure));
 static int print_help_message(const MU_OPT *, enum opt_type, int, int,
 			      int, FORMAT_HELP_CALLBACK, void *,
 			      unsigned short *,
@@ -304,8 +306,6 @@ static int print_aliases_generic(const MU_OPT *, enum opt_type,
 				 unsigned short *, unsigned short,
 				 unsigned short, unsigned short,
 				 unsigned short);
-static const char *get_opt_help(const char *, enum opt_type)
-  __attribute__((pure));
 static char *format_man_str(const char *, int)
   __attribute__((malloc));
 static size_t format_man_str_no_alloc(char *, size_t,
@@ -3310,20 +3310,8 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
   int ret;
 
   /* Make sure we're actually going to print something. */
-  switch (type) {
-  case OPT_TYPE_SHORT:
-  case OPT_TYPE_LONG:
-    if (!opt->short_opt && !opt->long_opt)
-      return 0;
-    break;
-  case OPT_TYPE_ENV:
-    if (!opt->env_var)
-      return 0;
-    break;
-  case OPT_TYPE_SUBOPT:
-    assert(opt->subopt_name);
-    break;
-  }
+  if (!opt_is_documented(opt, type, negate))
+    return 0;
 
   /* Use 0 for the goal and width when printing the names, because we
      don't want to wrap them. */
@@ -3377,7 +3365,7 @@ static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
 }
 
 /*
- * A helper function for format_opt_help_man(). `negate' sholud be
+ * A helper function for format_opt_help_man(). `negate' should be
  * nonzero if the option should be negated, zero if it shouldn't be.
  */
 static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
@@ -3390,20 +3378,8 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
   int ret;
 
   /* Make sure we're actually going to print something. */
-  switch (type) {
-  case OPT_TYPE_SHORT:
-  case OPT_TYPE_LONG:
-    if (!opt->short_opt && !opt->long_opt)
-      return 0;
-    break;
-  case OPT_TYPE_ENV:
-    if (!opt->env_var)
-      return 0;
-    break;
-  case OPT_TYPE_SUBOPT:
-    assert(opt->subopt_name);
-    break;
-  }
+  if (!opt_is_documented(opt, type, negate))
+    return 0;
 
   if (format(data, col, 0, 0, 0, 0, ".TP\n"))
     return 1;
@@ -3440,6 +3416,34 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
 }
 
 /*
+ * Return nonzero if `opt' should be documented, zero if it shouldn't
+ * be. `type' should be the type of the option and `negate' should be
+ * nonzero if `opt' should be negated, zero if it shouldn't be.
+ */
+static int opt_is_documented(const MU_OPT *opt,
+			     enum opt_type type, int negate) {
+  switch (type) {
+  case OPT_TYPE_SHORT:
+  case OPT_TYPE_LONG:
+    if (!opt->short_opt && !opt->long_opt)
+      return 0;
+    break;
+  case OPT_TYPE_ENV:
+    if (!opt->env_var)
+      return 0;
+    break;
+  case OPT_TYPE_SUBOPT:
+    assert(opt->subopt_name);
+    break;
+  }
+
+  if (!opt->help && !(negate && opt->negated_help))
+    return 0;
+
+  return 1;
+}
+
+/*
  * Print the help message for `opt'. If `negate' print the help for
  * negated options. If `man', format for man(1). Returns zero on
  * success or nonzero on error, in which case `errno' will be set to
@@ -3463,10 +3467,10 @@ static int print_help_message(const MU_OPT *opt, enum opt_type type,
   if (negate)
     help.const_help = opt->negated_help;
   else {
-    help.const_help = get_opt_help(opt->help, type);
-    /* We only want to format it if `man' and it's not our default
-       help. */
-    if (man && opt->help) {
+    assert(opt->help);
+    help.const_help = opt->help;
+    if (man) {
+      /* Format for a man page. */
       help.mutable_help = format_man_str(help.const_help, 0);
       if (!help.mutable_help)
 	return 1;
@@ -3599,26 +3603,6 @@ static int print_aliases_generic(const MU_OPT *opt,
   }
 
   return 0;
-}
-
-/*
- * Return a default help string based on `type' if `help' is NULL.
- */
-static const char *get_opt_help(const char *help,
-				enum opt_type type) {
-  if (help)
-    return help;
-  switch (type) {
-  case OPT_TYPE_SHORT:
-  case OPT_TYPE_LONG:
-    return "TODO: add help for this option";
-  case OPT_TYPE_ENV:
-    return "TODO: add help for this environment variable";
-  case OPT_TYPE_SUBOPT:
-    return "TODO: add help for this suboption";
-  default:
-    mu_die(-1, "invalid option type (type code %u)", type);
-  }
 }
 
 /*

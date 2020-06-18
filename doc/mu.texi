@@ -627,14 +627,19 @@ help text fairly short, though.}) unless you really want a line break in
 a certain place. Normally, you should just let line wrapping happen
 automatically.
 
-All options should have help text. If you leave this as @code{NULL}, it
-will default to @samp{TODO: add help for this
-<option/suboption/environment variable>}.
+If this field is left as @code{NULL}, the option will not be documented
+in either help or @command{man} output (@pxref{Formatting Help}). Of
+course, the option will still be parsed as usual.
 
 @item const char *negated_help
-The help text for the negated option. If this is left as @code{NULL}, it
-will default to @samp{negate @var{option}}, where @var{option} is the
-non-negated option or suboption (including aliases).
+The help text for the negated option. If this is left as @code{NULL} and
+@code{help} (see above) is not @code{NULL}, it will default to
+@samp{negate @var{option}}, where @var{option} is the non-negated option
+or suboption (including aliases). However, if @code{negated_help} is
+@code{NULL} and @code{help} is also @code{NULL}, neither the option nor
+the negated option will be documented. If @code{negated_help} is
+non-@code{NULL} but @code{help} is @code{NULL}, only the negated option
+will be documented.
 
 This field may only be used if @code{has_arg} is @code{MU_OPT_NONE} and
 @code{negatable} is nonzero.
@@ -1829,11 +1834,9 @@ example a proper noun or acronym.} and ended without a period. However,
 you can format @code{help} however you like, but keep in mind that it
 should be fairly short. One sentence or, if you really must, two.
 
-If you are formatting a help message at all (which you probably are if
-you're reading this section), all options should have a @code{help}
-entry. If you leave the @code{help} field as @code{NULL}, it will be
-replaced with @samp{TODO: add help for this
-<option/suboption/environment variable>}.
+If the @code{help} field is left as @code{NULL}, the corresponding
+option will remain undocumented as if it did not exist. @xref{Option
+Structure} for more information.
 
 @menu
 * Common Help Parameters::      Parameters common to all help functions.
