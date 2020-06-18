@@ -65,8 +65,6 @@ extern char **environ;
   "Mandatory arguments to long options "	\
   "are mandatory for short options too."
 
-#define MAN_PARAGRAPH_WIDTH 70
-
 #define OPT_END(opt)						\
   (!((opt)->short_opt || (opt)->long_opt || (opt)->env_var))
 #define SUBOPT_END(opt) (!(opt)->subopt_name)
@@ -3008,9 +3006,8 @@ static int format_help_man(const char *prog_name, char **usage,
   for (; *usage; usage++) {
     tmp = format_man_str(*usage, 0);
     ret = !tmp ||
-      format(data, &cur_col, MAN_PARAGRAPH_WIDTH, 0, 0, 0,
-	     ".B %s%s%s\n%s", name, *tmp ? "\n" : "", tmp,
-	     usage[1] ? ".br\n" : "");
+      format(data, &cur_col, 0, 0, 0, 0, ".B %s%s%s\n%s",
+	     name, *tmp ? "\n" : "", tmp, usage[1] ? ".br\n" : "");
     free(tmp);
     if (ret)
       break;
@@ -3029,8 +3026,7 @@ static int format_help_man(const char *prog_name, char **usage,
       return 1;
 
     /* Print the description. */
-    ret = format(data, &cur_col, MAN_PARAGRAPH_WIDTH, 0, 0, 0,
-		 "%s\n", tmp);
+    ret = format(data, &cur_col, 0, 0, 0, 0, "%s\n", tmp);
     free(tmp);
     if (ret)
       return 1;
@@ -3038,9 +3034,8 @@ static int format_help_man(const char *prog_name, char **usage,
 
   /* Print the mandatory arguments message if we need to.  */
   if (print_mandatory_args_msg &&
-      (format(data, &cur_col, 0, 0, 0, 0, ".PP\n") ||
-       format(data, &cur_col, MAN_PARAGRAPH_WIDTH, 0, 0, 0,
-	      MANDATORY_ARGS_MSG "\n"))) {
+      format(data, &cur_col, 0, 0, 0, 0,
+	     ".PP\n" MANDATORY_ARGS_MSG "\n")) {
     return 1;
   }
 
@@ -3094,10 +3089,8 @@ static int format_help_man(const char *prog_name, char **usage,
       return 1;
 
     /* Print the notes. */
-    ret =
-      format(data, &cur_col, 0, 0, 0, 0, ".SH NOTES\n") ||
-      format(data, &cur_col, MAN_PARAGRAPH_WIDTH, 0, 0, 0,
-	     "%s\n", notes);
+    ret = format(data, &cur_col, 0, 0, 0, 0,
+		 ".SH NOTES\n%s\n", notes);
     free(tmp);
     if (ret)
       return 1;
@@ -3418,8 +3411,8 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
   }
 
   return format(data, col, 0, 0, 0, 0, "\n") ||
-    print_help_message(opt, type, negate, 1, 0, format, data,
-		       col, MAN_PARAGRAPH_WIDTH, 0, 0, 0);
+    print_help_message(opt, type, negate, 1, 0,
+		       format, data, col, 0, 0, 0, 0);
 }
 
 /*
@@ -3657,6 +3650,18 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
   int first;
 
   index = end = 0;
+
+  /*
+   * Before we do anything, we need to make sure that `str' doesn't
+   * start with ''' or '.', because those characters start macros and
+   * requests. If it does, escape it with '\:'. '\:' tells troff that
+   * it can break the line there, but it shouldn't use a hyphen. Since
+   * it is at the beginning of a line, it shouldn't have any effect
+   * other than to escape the ''' or '.'.
+   */
+  if (*str == '\'' || *str == '.')
+    write_out(out, &index, out_max, "\\:");
+
   for (first = 1; *str && (!out || index < out_max); first = 0) {
     if (*str == '\n') {
       int is_paragraph = 0;
