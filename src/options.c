@@ -2129,6 +2129,10 @@ static size_t find_unambiguously(struct match **matches,
   /* We stop parsing at `terminator'. */
   needle_size = strchrnul(needle, terminator) - needle;
 
+  /* If it's empty, it's invalid. */
+  if (!needle_size)
+    return 0;
+
   /* Search for the needle. */
   for (size_t i = 0; i < needle_size; i++) {
     /* Remove all non-matching items. */

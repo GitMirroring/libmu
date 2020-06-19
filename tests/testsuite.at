@@ -341,7 +341,15 @@ CHECK_OPTIONS([10],
 [$options_name: 'tring': invalid suboption
 ], [], [-string foo])
 
-# Check suboptions.
+# Make sure option parsing fails if a callback fails.
+CHECK_OPTIONS([10], [],
+[$options_name: an error occurred
+], [], [-e], [--error], [ERROR])
+
+AT_CLEANUP
+
+SETUP([Suboptions])
+PROG_NAMES([options])
 
 CHECK_SUBOPTS_OPT([0],
 [The callback for an option which takes suboptions was called, and the option did have suboptions.
@@ -378,11 +386,17 @@ CHECK_SUBOPTS_OPT([10],
 [$options_name: 'none': suboption does not take argument
 ], [non=foo,opt,req], [none=foo,optional,required])
 
-# Make sure option parsing fails if a callback fails.
+CHECK_SUBOPTS_OPT([10],
+[The callback for an option which takes suboptions was called, and the option did have suboptions.
+],
+[$options_name: 'OPT_ARG': invalid suboption
+], [nonen], [nonn], [NoNE])
 
-CHECK_OPTIONS([10], [],
-[$options_name: an error occurred
-], [], [-e], [--error], [ERROR])
+CHECK_OPTIONS([10],
+[The callback for an option which takes suboptions was called, and the option did have suboptions.
+],
+[$options_name: '': invalid suboption
+], [], [--subopts=], [--alias=])
 
 AT_CLEANUP
 
@@ -556,6 +570,10 @@ CHECK_ENUM_OPT([10], [],
 [$options_name: 'OPT_ARG': invalid argument for 'OPTION'; must be one of 'foo', 'bar', or 'baz'
 ], [food], [barb], [qux])
 
+CHECK_OPTIONS([10], [],
+[$options_name: '': invalid argument for '--enum'; must be one of 'foo', 'bar', or 'baz'
+], [], [--enum=])
+
 # Check case sensitive enumerated arguments.
 
 CHECK_CASE_ENUM_OPT([0],
@@ -571,6 +589,10 @@ CHECK_CASE_ENUM_OPT([10], [],
 CHECK_CASE_ENUM_OPT([10], [],
 [$options_name: 'OPT_ARG': invalid argument for 'OPTION'; must be one of 'foo', 'bar', or 'baz'
 ], [FoO], [Bar], [F], [food])
+
+CHECK_OPTIONS([10], [],
+[$options_name: '': invalid argument for '--case-enum'; must be one of 'foo', 'bar', or 'baz'
+], [], [--case-enum=])
 
 AT_CLEANUP
 
