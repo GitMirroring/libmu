@@ -494,7 +494,7 @@ bar
 
 # Hopefully /nonexistent doesn't actually exist.
 CHECK_FILE_OPT([10], [],
-[$options_name: cannot open OPT_ARG: No such file or directory
+[$options_name: cannot open 'OPT_ARG': No such file or directory
 ], [/nonexistent])
 
 # Make the file unreadable to test the behavior when we can't read a
@@ -502,7 +502,7 @@ CHECK_FILE_OPT([10], [],
 chmod a-r test
 
 CHECK_FILE_OPT([10], [],
-[$options_name: cannot open OPT_ARG: Permission denied
+[$options_name: cannot open 'OPT_ARG': Permission denied
 ], [test])
 
 AT_CLEANUP
@@ -524,7 +524,7 @@ subdir
 
 # Hopefully /nonexistent doesn't actually exist.
 CHECK_DIR_OPT([10], [],
-[$options_name: cannot open directory OPT_ARG: No such file or directory
+[$options_name: cannot open directory 'OPT_ARG': No such file or directory
 ], [/nonexistent])
 
 # Make the directory unreadable to test the behavior when we can't
@@ -532,7 +532,7 @@ CHECK_DIR_OPT([10], [],
 chmod a-r dir
 
 CHECK_DIR_OPT([10], [],
-[$options_name: cannot open directory OPT_ARG: Permission denied
+[$options_name: cannot open directory 'OPT_ARG': Permission denied
 ], [dir])
 
 AT_CLEANUP

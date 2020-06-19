@@ -1727,7 +1727,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
       }
 
       if (!p_arg->arg_file) {
-	fprintf(stderr, "%s: cannot open %s: %s\n",
+	fprintf(stderr, "%s: cannot open '%s': %s\n",
 		prog_name, argstr, strerror(errno));
 	return MU_OPT_ERR_IO;
       }
@@ -1737,7 +1737,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
     case MU_OPT_DIRECTORY:
       p_arg->arg_directory = opendir(argstr);
       if (!p_arg->arg_directory) {
-	fprintf(stderr, "%s: cannot open directory %s: %s\n",
+	fprintf(stderr, "%s: cannot open directory '%s': %s\n",
 		prog_name, argstr, strerror(errno));
 	return MU_OPT_ERR_IO;
       }
