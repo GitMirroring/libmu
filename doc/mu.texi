@@ -531,6 +531,7 @@ Arguments} and @ref{Parsing Suboptions}).
 @itemx int (*callback_file) (int, const char *, FILE *, void *, char *)
 @itemx int (*callback_directory) (int, const char *, DIR *, void *, char *)
 @itemx int (*callback_enum) (int, int, void *, char *)
+@itemx int (*callback_subopt) (int, void *, char *)
 If the corresponding callback for @code{arg_type} is set (@pxref{Option
 Argument Types}), it will be called when the option is
 found. @xref{Option Callbacks} for a description of the arguments these
@@ -538,9 +539,8 @@ callbacks take and their return values.
 
 Note: only one of the callbacks may be set at a time.
 
-These fields must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
-(@pxref{Parsing Suboptions}). @code{callback_none} may only be used if
-@code{has_arg} is @code{MU_OPT_NONE} and @code{negatable} is
+@code{callback_none} may only be used if @code{has_arg} is
+@code{MU_OPT_NONE} and @code{negatable} is
 zero. @code{callback_negatable} may only be used if @code{has_arg} is
 @code{MU_OPT_NONE} and @code{negatable} is nonzero.
 
@@ -1018,17 +1018,16 @@ information.
 @cindex option parsing callbacks
 
 Option callbacks are useful when you have more advanced option parsing
-needs. Each option argument type has a different callback. There is also
-the special callback, @code{callback_none}, which is called for options
-which don't take arguments. All callback names mentioned are members of
-the @code{MU_OPT} structure.
+needs. Each option argument type has a different callback. There are
+also callbacks for options which don't take arguments:
+@code{callback_none} for non-negatable options, and
+@code{callback_negatable} for negatable options (@pxref{Negatable
+Options}). All callback names mentioned are members of the @code{MU_OPT}
+structure.
 
-The callback names and prototypes for each argument type@footnote{Except
-for @code{MU_OPT_SUBOPT}. Arguments which take suboptions cannot have
-callbacks, although the suboptions themselves can. @xref{Parsing
-Suboptions} for more information.} are listed below (although
-@code{MU_OPT_NONE} is not a type, and should be passed in the
-@code{has_arg} field of the @code{MU_OPT} structure, not the
+The callback names and prototypes for each argument type are listed
+below (although @code{MU_OPT_NONE} is not a type, and should be passed
+in the @code{has_arg} field of the @code{MU_OPT} structure, not the
 @code{arg_type} field):
 
 @table @code
@@ -1073,23 +1072,30 @@ int (*callback_directory) (int @var{has_arg}, const char *@var{dirname},
 @item MU_OPT_ENUM
 int (*callback_enum) (int @var{has_arg}, int @var{arg},
   void *@var{data}, char *@var{err})
+
+@item MU_OPT_SUBOPT
+int (*callback_subopt) (int @var{has_arg}, @
+  void *@var{data}, char *@var{err})
 @end table
 
 @cindex callbacks, ordering
 @cindex order in which callbacks are called
 A callback will be called as soon as an option is found, so callbacks
 are guaranteed to be called in the same order as the options appear on
-the command line. The @var{has_arg} parameter will be passed as @code{1}
-if the option has an argument, or @code{0} if the option doesn't have an
-argument (except for @code{callback_none} which doesn't have a
-@var{has_arg} parameter).
+the command line. This means that if an option takes suboptions as
+arguments, the callback for the main option will be called before the
+callbacks for the suboptions (@pxref{Parsing Suboptions}). The
+@var{has_arg} parameter will be passed as @code{1} if the option has an
+argument, or @code{0} if the option doesn't have an argument (except for
+@code{callback_none} which doesn't have a @var{has_arg} parameter).
 
-If the option has an argument, @var{arg} will be set to that
-argument. In the case of @code{callaback_file} and
-@code{callback_directory}, @var{filename} or @var{dirname} will be set
-to the name of the file or directory respectively.@footnote{However, for
-@code{callback_file}, @var{filename} might be @samp{<stdin>} or
-@samp{<stdout>} when @var{file} is standard input or standard output
+If the option has an argument, @var{arg} will be set to that argument,
+except in the case of suboptions (@pxref{Parsing Suboptions}). In the
+case of @code{callaback_file} and @code{callback_directory},
+@var{filename} or @var{dirname} will be set to the name of the file or
+directory respectively.@footnote{However, for @code{callback_file},
+@var{filename} might be @samp{<stdin>} or @samp{<stdout>} when
+@var{file} is standard input or standard output
 respectively. @xref{Option Argument Types}.} For
 @code{callback_negatable}, @var{value} will be zero if the option was
 negated, or nonzero if it wasn't (@pxref{Negatable Options}).
@@ -1250,6 +1256,22 @@ environment variable. I.e., you may not have a suboption which has no
 @code{subopt_name} field (such an option will be considered as a
 terminator for the suboption list). If you want to do this, use a
 regular option instead.
+
+Options which take suboptions as arguments may use the
+@code{callback_subopt} field as a callback (@pxref{Option
+Callbacks}). If a callback is used and the option is found on the
+command line (or in the environment for an environment variable), the
+callback for that option is guaranteed to be called @emph{before} any
+callbacks for the suboptions themselves. Note, however, that if a
+suboption has an equivalent environment variable (using the
+@code{env_var} field), the callback for the option which takes that
+suboption as an argument will @strong{not be called at all} (though the
+callback for the suboption will be called). Indeed, it is impossible to
+call the callback for the option which takes the suboption as an
+argument, because two different options with different callbacks may
+take the same suboptions as arguments. Nor would it make any sense,
+because the option never actually appeared on the command line (or
+environment).
 
 Suboptions are specified as a comma-separated list, with @samp{=} used
 to specify arguments. The commas must not contain spaces around them,

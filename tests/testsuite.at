@@ -335,34 +335,46 @@ CHECK_OPTIONS([0],
 [Found option: 'm4_substr(OPT, 1)', without an argument.
 ], [], [], [-vroom], [-foobarbaz])
 
-CHECK_OPTIONS([10], [],
+CHECK_OPTIONS([10],
+[The callback for an option which takes suboptions was called, and the option did have suboptions.
+],
 [$options_name: 'tring': invalid suboption
 ], [], [-string foo])
 
 # Check suboptions.
 
 CHECK_SUBOPTS_OPT([0],
-[Found a suboption which doesn't take an argument.
+[The callback for an option which takes suboptions was called, and the option did have suboptions.
+Found a suboption which doesn't take an argument.
 Found a suboption which takes an optional argument, but it did not have an argument.
 Found a suboption which takes a required argument, and the argument is 'foo'.
 Found the --subopt option, and it had an argument.
 ], [], [non,opt,req=foo], [none,optional,required=foo])
 
 CHECK_SUBOPTS_OPT([0],
-[Found a suboption which doesn't take an argument.
+[The callback for an option which takes suboptions was called, and the option did have suboptions.
+Found a suboption which doesn't take an argument.
 Found a suboption which takes an optional argument, and the argument is 'foo'.
 Found a suboption which takes a required argument, and the argument is 'bar'.
 Found the --subopt option, and it had an argument.
 ], [], [non,opt=foo,req=bar], [none,optional=foo,required=bar])
 
+CHECK_OPTIONS([0],
+[The callback for an option which takes suboptions was called, and the option did not have suboptions.
+Found the --subopt option, but it had no arguments.
+], [], [], [-s], [-u], [--subopts], [--alias])
+
 CHECK_SUBOPTS_OPT([10],
-[Found a suboption which doesn't take an argument.
+[The callback for an option which takes suboptions was called, and the option did have suboptions.
+Found a suboption which doesn't take an argument.
 Found a suboption which takes an optional argument, but it did not have an argument.
 ],
 [$options_name: 'required': suboption requires argument
 ], [non,opt,req], [none,optional,required])
 
-CHECK_SUBOPTS_OPT([10], [],
+CHECK_SUBOPTS_OPT([10],
+[The callback for an option which takes suboptions was called, and the option did have suboptions.
+],
 [$options_name: 'none': suboption does not take argument
 ], [non=foo,opt,req], [none=foo,optional,required])
 
@@ -625,7 +637,8 @@ PROG_NAMES([options])
 
 # CHECK_SUBOPTS_OPT already uses all the aliases for --subopts.
 CHECK_SUBOPTS_OPT([0],
-[Found a suboption which takes an optional argument, and the argument is 'foo'.
+[The callback for an option which takes suboptions was called, and the option did have suboptions.
+Found a suboption which takes an optional argument, and the argument is 'foo'.
 Found the --subopt option, and it had an argument.
 ], [], [optional=foo], [alias=foo], [al=foo])
 

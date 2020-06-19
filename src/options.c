@@ -77,9 +77,10 @@ extern char **environ;
 /* Check if an option is negatable. */
 #define NEGATABLE(opt) (!(opt)->has_arg && (opt)->negatable)
 /* Check if an option has a callback. */
-#define HAS_CALLBACK(opt)				\
-  ((opt)->has_arg ?					\
-   !!(opt)->callback_bool : !!(opt)->callback_none)
+#define HAS_CALLBACK(opt)					\
+  ((opt)->has_arg ? ((opt)->arg_type == MU_OPT_SUBOPT) ?	\
+   !!(opt)->callback_subopt : !!(opt)->callback_bool :		\
+   !!(opt)->callback_none)
 /* Check whether we can use '*argstr'. */
 #define HAS_ARGSTR(opt)					\
   ((opt)->has_arg &&					\
@@ -1562,7 +1563,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
 			 int negate, char *argstr, ...) {
   OPT_ARG arg = { 0 };
   OPT_ARG *p_arg = opt->arg ? opt->arg : &arg;
-  int cb_ret;
+  int ret, cb_ret;
   const char *dash;
 
   if (type == OPT_TYPE_LONG) {
@@ -1603,7 +1604,6 @@ static int handle_option(const char *prog_name, enum opt_type type,
       size_t arglen;
       long arg_int;
       char *endptr;
-      int ret;
       struct match *matches;
       size_t n_matches;
 
@@ -1801,10 +1801,8 @@ static int handle_option(const char *prog_name, enum opt_type type,
       if (type == OPT_TYPE_SUBOPT)
 	mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
 
-      ret = parse_subopts(prog_name, argstr, opt->subopts);
-      if (ret)
-	return ret;
-
+      /* Wait until after we call the callback to parse the
+	 suboptions. */
       break;
 
     default:
@@ -1867,7 +1865,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
 				    opt->cb_data, err);
 	break;
       case MU_OPT_SUBOPT:
-	cb_ret = 0;	    /* Suboptions have there own callbacks. */
+	cb_ret = opt->callback_subopt(!!argstr, opt->cb_data, err);
 	break;
       default:
 	mu_die(-1,
@@ -1882,23 +1880,36 @@ static int handle_option(const char *prog_name, enum opt_type type,
   else
     cb_ret = 0;
 
+  if (!cb_ret && argstr && HAS_SUBOPTS(opt)) {
+    /* We already checked for this, but you never know... */
+    assert(type != OPT_TYPE_SUBOPT);
+
+    /* Now that we've called the callback for the option, we can parse
+       the suboptions (possibly calling callbacks for those). */
+    ret = parse_subopts(prog_name, argstr, opt->subopts);
+    if (ret)
+      return ret;
+  }
+  else
+    ret = 0;
+
   if (argstr && !opt->arg) {
     /* So we can modify the `arg' and `argstr' fields. */
     MU_OPT mutable_opt = *opt;
     const char *const_argstr = argstr;
-    int ret;
+    int free_ret;
 
     mutable_opt.arg = p_arg;
     mutable_opt.argstr = &const_argstr;
 
     /* We're not going to return the file/directory we opened, so we
        should close it now. */
-    ret = free_opt_arg(prog_name, &mutable_opt);
-    if (ret)
-      return ret;
+    free_ret = free_opt_arg(prog_name, &mutable_opt);
+    if (free_ret)
+      ret = free_ret;
   }
 
-  return cb_ret ? MU_OPT_ERR_CALLBACK : 0;
+  return ret ? ret : cb_ret ? MU_OPT_ERR_CALLBACK : 0;
 }
 
 /*

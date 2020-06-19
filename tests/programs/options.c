@@ -88,6 +88,7 @@ static int error_callback(void *, char *);
 static int print_opt(void *, char *);
 static int print_opt_arg(int, const char *, void *, char *);
 static int print_opt_negatable(int, void *, char *);
+static int print_opt_subopt(int, void *, char *);
 static int subopt_no_arg(void *, char *);
 static int subopt_arg(int, const char *, void *, char *);
 static int read_and_print(FILE *);
@@ -170,6 +171,7 @@ int main(int argc, char **argv) {
      .arg_type	= MU_OPT_SUBOPT,
      .found_opt	= &found_subopt,
      .found_arg	= &found_subopt_arg,
+     .callback_subopt = print_opt_subopt,
      .subopts	= suboptions,
      .arg_help	= "SUBOPTS",
      .help	= "parse SUBOPTS as suboptions"
@@ -663,6 +665,20 @@ static int print_opt_arg(int has_arg, const char *arg,
 static int print_opt_negatable(int value, void *data, char *err) {
   if (printf("Found a negatable %soption, and it was%s negated.\n",
 	     data ? "sub" : "", value ? " not" : "") < 0) {
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot write to standard output: %s", strerror(errno));
+    return 1;
+  }
+  return 0;
+}
+
+/*
+ * Print a message when an option that takes suboptions is found.
+ */
+static int print_opt_subopt(int has_arg, void *data, char *err) {
+  if (printf("The callback for an option which takes suboptions "
+	     "was called, and the option did%s have suboptions.\n",
+	     has_arg ? "" : " not") < 0) {
     snprintf(err, MU_OPT_ERR_MAX,
 	     "cannot write to standard output: %s", strerror(errno));
     return 1;

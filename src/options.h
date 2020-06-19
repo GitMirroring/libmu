@@ -157,8 +157,11 @@ typedef struct _mu_opt {
 	};
       };
     };
-    /* Suboption arguments. */
-    struct _mu_opt *subopts;	/* The suboptions themselves */
+    struct {
+      /* Suboption arguments. */
+      int (*callback_subopt)(int, void *, char *);
+      struct _mu_opt *subopts;	/* The suboptions themselves */
+    };
   };
   void *cb_data;		/* Data to pass to the callback */
   void (*cb_data_destructor)(void *); /* Free `cb_data' */
