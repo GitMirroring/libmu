@@ -1726,10 +1726,6 @@ the @code{MU_OPT_CONTINUE} flag to @code{mu_parse_opts}, you must call
 @ref{Freeing Options} for more details.
 @end deftypefun
 
-@cindex help formatting
-@cindex formatting help
-@cindex usage message formatting
-@cindex formatting usage message
 @deftypefun int mu_format_help (FILE *@var{stream}, @
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, @
@@ -2373,7 +2369,7 @@ they terminate the program on error. @xref{Formatting Text}.
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{description}, const char *@var{notes}, @
   const MU_OPT *@var{options})
-@deftypefunx int mu_format_help_man (FILE *@var{stream}, @
+@deftypefunx int mu_xformat_help_man (FILE *@var{stream}, @
   const char *@var{name}, const char *@var{usage}, @
   const char *@var{short_description}, @
   const char *@var{description}, const char *@var{notes}, @
@@ -2388,7 +2384,7 @@ Format a help message for @var{options}, printing it to
   const char *@var{usage}, const char *@var{description}, @
   const char *@var{notes}, const MU_OPT *@var{options}, @
   unsigned short @var{goal}, unsigned short @var{width})
-@deftypefunx {char *} mu_format_help_man_string @
+@deftypefunx {char *} mu_xformat_help_man_string @
   (const char *@var{name}, const char *@var{usage}, @
   const char *@var{short_description}, @
   const char *@var{description}, const char *@var{notes}, @
