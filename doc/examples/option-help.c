@@ -38,7 +38,7 @@
 #define DESCRIPTION                                             \
   "Do stuff. If this text is really long, it will be wrapped. " \
   "Some more text to make this text long enough to be wrapped."
-#define NOTES "Report bugs to Asher Gordon <AsDaGo@posteo.net>."
+#define NOTES "Report bugs to <libmu-bug@nongnu.org>."
 
 __attribute__((noreturn))
 int print_version(void *data, char *err) {
@@ -55,6 +55,7 @@ int main(int argc, char **argv) {
      .has_arg   = MU_OPT_NONE,
      .help      = "an option which takes no argument"
     },
+    { .category = "Options taking arguments" },
     {
      .short_opt = "o",
      .long_opt  = "optional",
@@ -71,9 +72,11 @@ int main(int argc, char **argv) {
      .arg_help  = "REQARG",
      .help      = "an option which requires an argument"
     },
+    { .category = "Help options and environment variables" },
     /* So mu_create_help_option knows where to insert the help
        options and environment variable. */
     { 0 }, { 0 }, { 0 },
+    { .category = "Version information" },
     {
      /* Options can appear after the help option. */
      .short_opt = "v",

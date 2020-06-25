@@ -390,13 +390,12 @@ though it were empty. @var{a} and @var{b} are also allowed to both be
 
 @deftp {Data Type} MU_OPT
 This structure specifies a single option, the arguments the option
-takes, and the actions to perform when the option is found. If the
-@code{short_opt} field, the @code{long_opt} field, and the
-@code{env_var} field are all @code{NULL}, when passed to
-@code{mu_parse_opts} that will indicate that this is the end of the
-options list (@pxref{Parsing Options and Environment}). Or, when passed
-to @code{mu_create_help_option}, it will indicate that this is the place
-to insert the help option (@pxref{Formatting Help}).
+takes, and the actions to perform when the option is found. If all
+fields are @code{0}, when passed to @code{mu_parse_opts} that will
+indicate that this is the end of the options list (@pxref{Parsing
+Options and Environment}). Or, when passed to
+@code{mu_create_help_option}, it will indicate that this is the place to
+insert the help option (@pxref{Formatting Help}).
 
 Unless otherwise specified, these fields may be used both in regular
 options and suboptions. If an option takes suboptions as arguments,
@@ -406,6 +405,18 @@ which @emph{it} may not use. See below for details. @xref{Parsing
 Suboptions} for more information on suboptions.
 
 @table @code
+@item const char *category
+This field, if used, is a category for the options following the one in
+which this field appears. It has no effect on option parsing, only on
+help and man output (@pxref{Formatting Help}). This field may not
+contain newlines (@samp{\n}).
+
+If this field is used, it must be the only field used. You may not set
+any other fields if this field is set.
+
+For an example of how this field is used, see @ref{Help Formatting
+Example}.
+
 @item const char *short_opt
 This is the short option character if any, possibly including aliases,
 or @code{NULL} if this option does not have a short option equivalent.
@@ -1240,10 +1251,10 @@ arguments are parsed:
 Sometimes, you may want to have an option which takes suboptions as
 arguments. You can do this through the @code{subopts} field of the
 @code{MU_OPT} structure. The @code{subopts} field is a list of
-@code{MU_OPT}s, terminated by a suboption with the @code{subopt_name}
-field equal to @code{NULL}. Suboptions are in every way like regular
-options, except that they may not have suboptions of their own and they
-must use the @code{subopt_name} field instead of @code{short_opt} or
+@code{MU_OPT}s, terminated by a suboption with all fields equal to
+@code{0}. Suboptions are in every way like regular options, except that
+they may not have suboptions of their own and they must use the
+@code{subopt_name} field instead of @code{short_opt} or
 @code{long_opt}. @xref{Option Structure}.
 
 Suboptions may also specify the @code{env_var} field for an equivalent
@@ -1624,18 +1635,17 @@ automatically generating a usage message through the use of the
   const char *@var{section}, const char *@var{section_name}, @
   const char *@var{source}, const char *@var{date}, int @var{flags})
 This function inserts a number of help options, starting at the first
-empty option in @var{options} (i.e., the first option which has a
-@code{short_opt}, a @code{long_opt}, and an @code{env_var} of
-@code{NULL}; see @ref{Option Structure}). Following options (if any)
-will be inserted in empty options after the first empty option, and
-non-empty options may occur between these empty options. If one of the
-help options is found when parsing options, @code{mu_parse_opts} will
-print a help message to standard output and terminate the program with a
-zero status, unless @code{mu_parse_opts} was unable to print the help
-message, in which case it will print an error message to standard error
-and return an error code (@pxref{Option Parsing Errors}). The help
-message is formatted using @code{mu_format_help} or
-@code{mu_format_help_man} depending on various conditions (see below).
+empty option in @var{options} (i.e., the first option which has all
+fields equal to @code{0}). Following options (if any) will be inserted
+in empty options after the first empty option, and non-empty options may
+occur between these empty options. If one of the help options is found
+when parsing options, @code{mu_parse_opts} will print a help message to
+standard output and terminate the program with a zero status, unless
+@code{mu_parse_opts} was unable to print the help message, in which case
+it will print an error message to standard error and return an error
+code (@pxref{Option Parsing Errors}). The help message is formatted
+using @code{mu_format_help} or @code{mu_format_help_man} depending on
+various conditions (see below).
 
 Please note: this function should only be called on a list of regular
 options, not suboptions (@pxref{Parsing Suboptions}).
@@ -1993,8 +2003,10 @@ the examples for simplicity, but this is still not recommended.
 @cindex example, help option
 @cindex example, option, help
 
-Here is an example illustrating the usage of both
-@code{mu_create_help_option} and @code{mu_format_help}:
+Below is an example illustrating the usage of both
+@code{mu_create_help_option} and @code{mu_format_help}. Note that the
+@code{category} field is used to denote option categories (@pxref{Option
+Structure}).
 
 @smallexample
 @include examples/option-help.c.texi

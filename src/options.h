@@ -87,6 +87,10 @@ typedef struct _mu_enum_value {
 } MU_ENUM_VALUE;
 
 typedef struct _mu_opt {
+  /* This is a category for following options. If this field is
+     non-NULL, the rest of the option is ignored. */
+  const char *category;
+
   enum MU_OPT_HAS_ARG has_arg; /* Whether the option has an argument */
   enum MU_OPT_ARG_TYPE arg_type; /* The type of the argument */
   int *found_opt;	/* Whether or not we found this option */

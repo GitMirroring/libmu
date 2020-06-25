@@ -65,25 +65,29 @@ extern char **environ;
   "Mandatory arguments to long options "	\
   "are mandatory for short options too."
 
-#define OPT_END(opt)						\
-  (!((opt)->short_opt || (opt)->long_opt || (opt)->env_var))
-#define SUBOPT_END(opt) (!(opt)->subopt_name)
+#define OPT_END(opt)				\
+  (!((opt)->category || (opt)->short_opt ||	\
+     (opt)->long_opt || (opt)->env_var))
+#define SUBOPT_END(opt) (!((opt)->category || (opt)->subopt_name))
 #define ANYOPT_END(opt, is_subopt)			\
   ((is_subopt) ? SUBOPT_END(opt) : OPT_END(opt))
 
 /* Check if an option has suboptions. */
-#define HAS_SUBOPTS(opt)				\
-  ((opt)->has_arg && (opt)->arg_type == MU_OPT_SUBOPT)
+#define HAS_SUBOPTS(opt)			\
+  (!(opt)->category && (opt)->has_arg &&	\
+   (opt)->arg_type == MU_OPT_SUBOPT)
 /* Check if an option is negatable. */
-#define NEGATABLE(opt) (!(opt)->has_arg && (opt)->negatable)
+#define NEGATABLE(opt)						\
+  (!(opt)->category && !(opt)->has_arg && (opt)->negatable)
 /* Check if an option has a callback. */
 #define HAS_CALLBACK(opt)					\
-  ((opt)->has_arg ? ((opt)->arg_type == MU_OPT_SUBOPT) ?	\
+  (!(opt)->category &&						\
+   (opt)->has_arg ? ((opt)->arg_type == MU_OPT_SUBOPT) ?	\
    !!(opt)->callback_subopt : !!(opt)->callback_bool :		\
    !!(opt)->callback_none)
 /* Check whether we can use '*argstr'. */
 #define HAS_ARGSTR(opt)					\
-  ((opt)->has_arg &&					\
+  (!(opt)->category && (opt)->has_arg &&		\
    (opt)->arg_type != MU_OPT_SUBOPT && (opt)->argstr)	\
 
 /* Set `opts' to the next alias in `opts'. If there are no more
@@ -111,6 +115,10 @@ extern char **environ;
 /* Internal flags for mu_parse_opts{,_env}(). */
 #define FLAG_STOP_PARSING	0b00000001
 #define FLAG_FIRST		0b00000010
+
+/* Flags for format_man_str(). */
+#define ARG_HELP	0b00000001
+#define ESCAPE_ONLY	0b00000010
 
 /* Types of options. */
 enum opt_type {
@@ -281,15 +289,15 @@ static int print_aliases(const char *, FORMAT_HELP_CALLBACK, void *,
 			 unsigned short, const char *, const char *,
 			 const char *, ...)
   __attribute__((format(printf, 11, 12)));
-static int format_opt_help(const MU_OPT *, enum opt_type, int,
+static int format_opt_help(const MU_OPT *, enum opt_type, int, int *,
 			   FORMAT_HELP_CALLBACK, void *,
 			   unsigned short *,
 			   unsigned short, unsigned short,
 			   unsigned short, unsigned short);
 static int format_opt_help_maybe_negate(const MU_OPT *,
 					enum opt_type, int, int,
-					FORMAT_HELP_CALLBACK, void *,
-					unsigned short *,
+					int *, FORMAT_HELP_CALLBACK,
+					void *, unsigned short *,
 					unsigned short,
 					unsigned short,
 					unsigned short,
@@ -301,6 +309,8 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *,
 					    enum opt_type, int,
 					    FORMAT_HELP_CALLBACK,
 					    void *, unsigned short *);
+static int has_options_for_category(const MU_OPT *, enum opt_type)
+  __attribute__((pure));
 static int opt_is_documented(const MU_OPT *, enum opt_type, int)
   __attribute__((pure));
 static int print_help_message(const MU_OPT *, enum opt_type, int, int,
@@ -314,7 +324,7 @@ static int print_aliases_generic(const MU_OPT *, enum opt_type,
 				 unsigned short *, unsigned short,
 				 unsigned short, unsigned short,
 				 unsigned short);
-static char *format_man_str(const char *, int)
+static char *format_man_str(const char *, int, int)
   __attribute__((malloc));
 static size_t format_man_str_no_alloc(char *, size_t,
 				      const char *, int);
@@ -1063,11 +1073,9 @@ static void check_opt_dups(const char *prog_name, const MU_OPT *a,
     check_dups_generic(prog_name, a, b, 1, 0, &option_api, &type);
   }
   else {
-    for (type = OPT_TYPE_SHORT; type <= OPT_TYPE_ENV; type++) {
-      if (opt_name(a, type) && (!b || opt_name(b, type)))
-	check_dups_generic(prog_name, a, b, 1, type == OPT_TYPE_SHORT,
-			   &option_api, &type);
-    }
+    for (type = OPT_TYPE_SHORT; type <= OPT_TYPE_ENV; type++)
+      check_dups_generic(prog_name, a, b, 1, type == OPT_TYPE_SHORT,
+			 &option_api, &type);
   }
 }
 
@@ -1124,6 +1132,8 @@ static void check_dups_generic(const char *prog_name,
 
   internal = !b_ptr;
   a = api->name(a_ptr, data);
+  if (!a)
+    return;
   a_no_prefix = api->no_prefix(a_ptr, data);
   if (internal) {
     b = a;
@@ -1141,6 +1151,8 @@ static void check_dups_generic(const char *prog_name,
   }
   else {
     b = api->name(b_ptr, data);
+    if (!b)
+      return;
     b_no_prefix = api->no_prefix(b_ptr, data);
   }
 
@@ -1329,7 +1341,7 @@ static int parse_short_opt(const char *prog_name, char *optstr,
 
     /* Find the short option. */
     for (opt = options; !OPT_END(opt); opt++) {
-      if (negate && !NEGATABLE(opt))
+      if ((opt)->category || (negate && !NEGATABLE(opt)))
 	continue;
       if (opt->short_opt && strchr(opt->short_opt, c))
 	break;
@@ -2241,6 +2253,8 @@ static int maybecasecmp(const char *a, const char *b,
  * OPT_TYPE_SHORT.
  */
 static const char *opt_name(const MU_OPT *opt, enum opt_type type) {
+  if (opt->category)
+    return NULL;
   switch (type) {
   case OPT_TYPE_SHORT:
     return opt->short_opt;
@@ -2682,7 +2696,8 @@ static int format_help_plain(const char *prog_name, char **usage,
 			     unsigned short goal,
 			     unsigned short width) {
   unsigned short indent, offset, max_indent, cur_col = 0;
-  int short_opts, env_vars, print_mandatory_args_msg;
+  int short_opts, env_vars;
+  int print_mandatory_args_msg, category_newline;
   const MU_OPT *opt, *subopt;
   int first;
 
@@ -2810,15 +2825,17 @@ static int format_help_plain(const char *prog_name, char **usage,
     return 1;
 
   /* Print the help for each option. */
+  category_newline = print_mandatory_args_msg;
   for (opt = options; !OPT_END(opt); opt++) {
     if (format_opt_help(opt, OPT_TYPE_LONG, short_opts,
-			format, data, &cur_col,
-			goal, width, indent, offset)) {
+			&category_newline, format, data,
+			&cur_col, goal, width, indent, offset)) {
       return 1;
     }
   }
 
   /* Print suboption help after regular options. */
+  category_newline = 1;
   for (opt = options; !OPT_END(opt); opt++) {
     if (HAS_SUBOPTS(opt)) {
       if (print_subopts_header(opt, "\n", ":\n", "-",
@@ -2827,8 +2844,8 @@ static int format_help_plain(const char *prog_name, char **usage,
 
       for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	if (format_opt_help(subopt, OPT_TYPE_SUBOPT, 0,
-			    format, data, &cur_col,
-			    goal, width, indent, offset)) {
+			    &category_newline, format, data,
+			    &cur_col, goal, width, indent, offset)) {
 	  return 1;
 	}
       }
@@ -2836,6 +2853,7 @@ static int format_help_plain(const char *prog_name, char **usage,
   }
 
   /* Finally, print environment variable help. */
+  category_newline = 0;
   if (env_vars) {
     if (format(data, &cur_col, goal, width, 0, 0, 1,
 	       "\nENVIRONMENT\n\n"))
@@ -2843,17 +2861,21 @@ static int format_help_plain(const char *prog_name, char **usage,
 
     for (opt = options; !OPT_END(opt); opt++) {
       if (format_opt_help(opt, OPT_TYPE_ENV, 0,
-			  format, data, &cur_col,
-			  goal, width, indent, offset)) {
+			  &category_newline, format, data,
+			  &cur_col, goal, width, indent, offset)) {
 	return 1;
       }
+    }
 
+    /* Print environment variables for suboptions as well (after
+       environment variables for regular options). */
+    for (opt = options; !OPT_END(opt); opt++) {
       if (HAS_SUBOPTS(opt)) {
-	/* Print environment variables for suboptions as well. */
 	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	  if (format_opt_help(subopt, OPT_TYPE_ENV, 0,
-			      format, data, &cur_col,
-			      goal, width, indent, offset)) {
+			      &category_newline, format, data,
+			      &cur_col, goal, width,
+			      indent, offset)) {
 	    return 1;
 	  }
 	}
@@ -3042,7 +3064,7 @@ static int format_help_man(const char *prog_name, char **usage,
   /* Format the possible usages. */
   assert(*usage);
   for (; *usage; usage++) {
-    tmp = format_man_str(*usage, 0);
+    tmp = format_man_str(*usage, 0, 0);
     ret = !tmp ||
       format(data, &cur_col, 0, 0, 0, 0, 0, ".B %s%s%s\n%s",
 	     name, *tmp ? "\n" : "", tmp, usage[1] ? ".br\n" : "");
@@ -3059,7 +3081,7 @@ static int format_help_man(const char *prog_name, char **usage,
     return 1;
 
   if (desc) {
-    tmp = format_man_str(desc, 0);
+    tmp = format_man_str(desc, 0, 0);
     if (!tmp)
       return 1;
 
@@ -3109,9 +3131,12 @@ static int format_help_man(const char *prog_name, char **usage,
       if (format_opt_help_man(opt, OPT_TYPE_ENV,
 			      format, data, &cur_col))
 	return 1;
+    }
 
+    /* Print environment variables for suboptions as well (after
+       environment variables for regular options). */
+    for (opt = options; !OPT_END(opt); opt++) {
       if (HAS_SUBOPTS(opt)) {
-	/* Print environment variables for suboptions as well. */
 	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	  if (format_opt_help_man(subopt, OPT_TYPE_ENV,
 				  format, data, &cur_col))
@@ -3122,7 +3147,7 @@ static int format_help_man(const char *prog_name, char **usage,
   }
 
   if (notes) {
-    tmp = format_man_str(notes, 0);
+    tmp = format_man_str(notes, 0, 0);
     if (!tmp)
       return 1;
 
@@ -3315,7 +3340,7 @@ static int print_aliases(const char *aliases,
  * on error, in which case `errno' will be set to indicate the error.
  */
 static int format_opt_help(const MU_OPT *opt, enum opt_type type,
-			   int has_short_opts,
+			   int has_short_opts, int *category_newline,
 			   FORMAT_HELP_CALLBACK format, void *data,
 			   unsigned short *col,
 			   unsigned short goal, unsigned short width,
@@ -3323,11 +3348,11 @@ static int format_opt_help(const MU_OPT *opt, enum opt_type type,
 			   unsigned short offset) {
   return
     format_opt_help_maybe_negate(opt, type, 0, has_short_opts,
-				 format, data, col,
+				 category_newline, format, data, col,
 				 goal, width, indent, offset) ||
     (NEGATABLE(opt) &&
      format_opt_help_maybe_negate(opt, type, 1, has_short_opts,
-				  format, data, col,
+				  category_newline, format, data, col,
 				  goal, width, indent, offset));
 }
 
@@ -3339,6 +3364,7 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
 					enum opt_type type,
 					int negate,
 					int has_short_opts,
+					int *category_newline,
 					FORMAT_HELP_CALLBACK format,
 					void *data,
 					unsigned short *col,
@@ -3348,9 +3374,24 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
 					unsigned short offset) {
   int ret;
 
+  if (opt->category) {
+    const char *newline;
+
+    if (!has_options_for_category(opt, type))
+      return 0;
+
+    /* Print the category. */
+    newline = *category_newline ? "\n" : "";
+    *category_newline = 1;
+    return format(data, col, goal, width, 0, 0, 1,
+		  "%s%s:\n", newline, opt->category);
+  }
+
   /* Make sure we're actually going to print something. */
   if (!opt_is_documented(opt, type, negate))
     return 0;
+
+  *category_newline = 1;
 
   /* Use 0 for the goal and width when printing the names, because we
      don't want to wrap them. */
@@ -3413,8 +3454,22 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
 					    FORMAT_HELP_CALLBACK format,
 					    void *data,
 					    unsigned short *col) {
-  char *help;
   int ret;
+
+  if (opt->category) {
+    char *category;
+
+    if (!has_options_for_category(opt, type))
+      return 0;
+
+    /* Print the category. */
+    category = format_man_str(opt->category, ESCAPE_ONLY, 0);
+    if (!opt->category)
+      return 1;
+    ret = format(data, col, 0, 0, 0, 0, 0, ".SS \"%s\"\n", category);
+    free(category);
+    return ret;
+  }
 
   /* Make sure we're actually going to print something. */
   if (!opt_is_documented(opt, type, negate))
@@ -3431,11 +3486,12 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
 
   if (opt->has_arg) {
     int should_free;
-    char *str;
+    char *help, *str;
 
     assert(!negate);
 
-    help = format_man_str(get_arg_help(&should_free, &str, opt), 1);
+    help = format_man_str(get_arg_help(&should_free, &str, opt),
+			  ARG_HELP, 0);
     if (should_free)
       free(str);
     if (!help)
@@ -3456,12 +3512,35 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
 }
 
 /*
+ * Check whether options of the type `type' exist under the category
+ * specified by 'options->category'.
+ */
+static int has_options_for_category(const MU_OPT *options,
+				    enum opt_type type) {
+  assert(options->category);
+  for (const MU_OPT *opt = options + 1;
+       !ANYOPT_END(opt, type == OPT_TYPE_SUBOPT); opt++) {
+    /* If we've reached the next category, there are no options under
+       this category. */
+    if (opt->category)
+      return 0;
+    if (opt_is_documented(opt, type, 0) ||
+	(NEGATABLE(opt) && opt_is_documented(opt, type, 1)))
+      return 1;
+  }
+  return 0;
+}
+
+/*
  * Return nonzero if `opt' should be documented, zero if it shouldn't
  * be. `type' should be the type of the option and `negate' should be
  * nonzero if `opt' should be negated, zero if it shouldn't be.
  */
 static int opt_is_documented(const MU_OPT *opt,
 			     enum opt_type type, int negate) {
+  if (opt->category)
+    return 0;
+
   switch (type) {
   case OPT_TYPE_SHORT:
   case OPT_TYPE_LONG:
@@ -3477,10 +3556,7 @@ static int opt_is_documented(const MU_OPT *opt,
     break;
   }
 
-  if (!opt->help && !(negate && opt->negated_help))
-    return 0;
-
-  return 1;
+  return !!(negate ? opt->negated_help : opt->help);
 }
 
 /*
@@ -3511,7 +3587,7 @@ static int print_help_message(const MU_OPT *opt, enum opt_type type,
     help.const_help = opt->help;
     if (man) {
       /* Format for a man page. */
-      help.mutable_help = format_man_str(help.const_help, 0);
+      help.mutable_help = format_man_str(help.const_help, 0, 0);
       if (!help.mutable_help)
 	return 1;
       free_help = 1;
@@ -3648,23 +3724,22 @@ static int print_aliases_generic(const MU_OPT *opt,
 }
 
 /*
- * Format a string for man(7) output. If the string is the `arg_help'
- * field, then you should pass `is_arg_help' as a nonzero
- * value. Otherwise, pass `is_arg_help' as zero. Returns a dynamically
- * allocated, formatted string on success or NULL on error, in which
- * case `errno' will be set to indicate the error.
+ * Format a string for man(7) output using
+ * format_man_str_no_alloc(). Returns a dynamically allocated,
+ * formatted string on success or NULL on error, in which case `errno'
+ * will be set to indicate the error.
  */
-static char *format_man_str(const char *str, int is_arg_help) {
+static char *format_man_str(const char *str, int flags, int foo) {
   size_t size;
   char *out;
 
-  size = format_man_str_no_alloc(NULL, 0, str, is_arg_help);
+  size = format_man_str_no_alloc(NULL, 0, str, flags);
   if (!size)
     return NULL;
   out = malloc(size);
   if (!out)
     return NULL;
-  if (!format_man_str_no_alloc(out, size, str, is_arg_help)) {
+  if (!format_man_str_no_alloc(out, size, str, flags)) {
     free(out);
     return NULL;
   }
@@ -3673,21 +3748,23 @@ static char *format_man_str(const char *str, int is_arg_help) {
 
 /*
  * Format a string for man(7) output. If the string is the `arg_help'
- * field, then you should pass `is_arg_help' as a nonzero
- * value. Otherwise, pass `is_arg_help' as zero. Returns the result in
- * `out', not writing more that `out_max', including the terminating
- * null byte (unless `out' is NULL, in which case no limit will be
- * enforced). If `out' is NULL, don't write anything. Returns the size
- * of `out' (or what the size would be), including the terminating
- * null byte on success or zero on error, in which case `errno' will
- * be set to indicate the error.
+ * field, then you should pass ARG_HELP in `flags'. If you only want
+ * to escape characters, not format options, metasyntactic variables,
+ * etc., then you should pass ESCAPE_ONLY in `flags'.
+ *
+ * Returns the result in `out', not writing more that `out_max',
+ * including the terminating null byte (unless `out' is NULL, in which
+ * case no limit will be enforced). If `out' is NULL, don't write
+ * anything. Returns the size of `out' (or what the size would be),
+ * including the terminating null byte on success or zero on error, in
+ * which case `errno' will be set to indicate the error.
  *
  * Note: Currently, this is pretty hacky, and there's no real way to
  * fix that. Actually, maybe we should implement a very simple markup
  * language (such as "@var{foo}" or something like Texinfo).
  */
 static size_t format_man_str_no_alloc(char *out, size_t out_max,
-				      const char *str, int is_arg_help) {
+				      const char *str, int flags) {
   size_t index, end;
   int first;
 
@@ -3709,7 +3786,10 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
       int is_paragraph = 0;
       const char *p;
 
-      assert(!is_arg_help);
+      assert(!(flags & ARG_HELP));
+      /* For now, ESCAPE_ONLY is used only for strings which have no
+	 newlines. */
+      assert(!(flags & ESCAPE_ONLY));
 
       /* Check if it's a new paragraph. */
       for (p = str + 1; *p && isspace(*p); p++) {
@@ -3739,9 +3819,10 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
       }
     }
 
-    if (!end && (first || is_arg_help || !is_word_char(str[-1]))) {
+    if (!(flags & ESCAPE_ONLY) && !end &&
+	(first || flags & ARG_HELP || !is_word_char(str[-1]))) {
       /* Check for options we should put in bold. */
-      if (!is_arg_help && *str == '-') {
+      if (!(flags & ARG_HELP) && *str == '-') {
 	for (end = 0; str[end] && is_opt_char(str[end]); end++);
 	if (end && !is_word_char(str[end])) {
 	  int opt = 0;
@@ -3768,11 +3849,11 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
       /* Check for metasyntactic variables we should put in italics. */
       for (end = 0; str[end] && is_var_char(str[end]); end++);
       /* Don't treat "A" and "I" as metasyntactic variables unless
-	 `is_arg_help', because they are English words. This is pretty
-	 hacky, and they might actually be metasyntactic variables
-	 after all... */
-      if (end && (is_arg_help || !is_word_char(str[end])) &&
-	  !(!is_arg_help && end == 1 && strchr("AI", *str))) {
+	 ARG_HELP is in `flags', because they are English words. This
+	 is pretty hacky, and they might actually be metasyntactic
+	 variables after all... */
+      if (end && (flags & ARG_HELP || !is_word_char(str[end])) &&
+	  !(!(flags & ARG_HELP) && end == 1 && strchr("AI", *str))) {
 	int var = 0;
 
 	/* Perform one more check: make sure it actually contains a

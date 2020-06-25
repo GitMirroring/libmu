@@ -105,6 +105,7 @@ int main(int argc, char **argv) {
     { 0 }
   };
   MU_OPT suboptions[] = {
+    { .category		= "I/O suboptions" },
     {
      .subopt_name	= "file",
      FILE_OPT
@@ -113,6 +114,7 @@ int main(int argc, char **argv) {
      .subopt_name	= "directory",
      DIR_OPT
     },
+    { .category		= "Another suboption category" },
     {
      .subopt_name	= "none",
      .env_var		= "SUBOPT_NONE",
@@ -163,6 +165,7 @@ int main(int argc, char **argv) {
      .env_var	= "DIRECTORY",
      DIR_OPT
     },
+    { .category	= "Options taking suboptions" },
     {
      .short_opt	= "su",
      .long_opt	= "subopts|alias",
@@ -176,6 +179,7 @@ int main(int argc, char **argv) {
      .arg_help	= "SUBOPTS",
      .help	= "parse SUBOPTS as suboptions"
     },
+    { .category	= "Negatable options" },
     {
      .short_opt	= "gl",
      .long_opt	= "negatable|reversible",
@@ -214,6 +218,7 @@ int main(int argc, char **argv) {
      .negatable	= 1,
      .help	= "another option that looks negatable and really is"
     },
+    { .category	= "Just a boring category" },
     {
      .short_opt	= "a",
      .long_opt	= "string",
