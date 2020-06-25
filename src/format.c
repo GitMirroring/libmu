@@ -36,9 +36,12 @@
 #include "safe.h"
 #include "compat.h"
 #include "format.h"
+#include "format-internal.h"
 
 /* Get the width of a TAB character at column `col'. */
-#define get_tab_width(col) (mu_format_tab_stop - ((col) % mu_format_tab_stop))
+#define get_tab_width(col)					\
+  (mu_format_tab_stop ?						\
+   mu_format_tab_stop - ((col) % mu_format_tab_stop) : 0)
 
 struct string_list {
   char *str;
@@ -49,7 +52,7 @@ struct string_list {
  * Static helper functions
  */
 static int format_part(char **, unsigned short *, unsigned short,
-		       unsigned short, unsigned short, char **);
+		       unsigned short, unsigned short, int, char **);
 
 /* The number of spaces per tab. */
 unsigned short mu_format_tab_stop = MU_FORMAT_TAB_STOP;
@@ -87,13 +90,40 @@ char *mu_format_string(unsigned short *col, unsigned short goal,
 }
 
 /*
- * Print a formatted string to `stream'. Returns zero on success,
- * nonzero on error. See format_part().
+ * Like vformat() and vformat_string(), but these functions always
+ * format tab characters.
  */
+
 int mu_vformat(FILE *stream, unsigned short *col,
 	       unsigned short goal, unsigned short width,
 	       unsigned short indent, unsigned short subindent,
 	       const char *fmt, va_list ap) {
+  return
+    vformat(stream, col, goal, width, indent, subindent, 1, fmt, ap);
+}
+
+char *mu_vformat_string(unsigned short *col, unsigned short goal,
+			unsigned short width, unsigned short indent,
+			unsigned short subindent,
+			const char *fmt, va_list ap) {
+  return
+    vformat_string(col, goal, width, indent, subindent, 1, fmt, ap);
+}
+
+/*
+ * These functions are not static because they are used by the man
+ * page formatting routines in options.c. However, they are not
+ * exported by the library.
+ */
+
+/*
+ * Print a formatted string to `stream'. Returns zero on success,
+ * nonzero on error. See format_part().
+ */
+int vformat(FILE *stream, unsigned short *col,
+	    unsigned short goal, unsigned short width,
+	    unsigned short indent, unsigned short subindent,
+	    int format_tabs, const char *fmt, va_list ap) {
   char *str, *str_beg, *formatted;
   int ret;
 
@@ -106,7 +136,8 @@ int mu_vformat(FILE *stream, unsigned short *col,
   str_beg = str;
 
   /* Print the formatted string. */
-  while ((ret = format_part(&formatted, col, goal, width, indent, &str))) {
+  while ((ret = format_part(&formatted, col, goal, width,
+			    indent, format_tabs, &str))) {
     if (ret < 0)
       break;
 
@@ -130,10 +161,10 @@ int mu_vformat(FILE *stream, unsigned short *col,
  * Like vformat(), but returns a string instead (or NULL on
  * error). See vformat() and format_part().
  */
-char *mu_vformat_string(unsigned short *col, unsigned short goal,
-			unsigned short width, unsigned short indent,
-			unsigned short subindent, const char *fmt,
-			va_list ap) {
+char *vformat_string(unsigned short *col, unsigned short goal,
+		     unsigned short width, unsigned short indent,
+		     unsigned short subindent, int format_tabs,
+		     const char *fmt, va_list ap) {
   char *str, *str_beg;
   size_t size, index;
   struct string_list *string_list, *pos;
@@ -154,8 +185,8 @@ char *mu_vformat_string(unsigned short *col, unsigned short goal,
   str_beg = str;
 
   /* Get the list of strings to be concatenated. */
-  while ((ret =
-	  format_part(&(pos->str), col, goal, width, indent, &str))) {
+  while ((ret = format_part(&(pos->str), col, goal, width,
+			    indent, format_tabs, &str))) {
     if (ret == -1)
       break;
 
@@ -235,19 +266,25 @@ char *mu_vformat_string(unsigned short *col, unsigned short goal,
  * if possible, but extending beyond that to `width' if that isn't
  * possible. '*col' should be initialized to zero and is used to keep
  * track of the current column. `indent' will be used to indent the
- * current line of text. Returns zero if we have finished formatting
- * the entire `str', 1 if we still need to format some, 2 if we still
- * need to format some and the `indent' should be kept the same, or
- * `-1' on error in which case `errno' will be set to indicate the
- * error. If -1 or zero is returned, '*formatted' will not be
- * allocated.
+ * current line of text. If `format_tabs' is nonzero, tabs will be
+ * replaced by spaces, according to `mu_format_tab_stop'. Otherwise,
+ * tabs will be output verbatim. Note that when `format_tabs' is zero,
+ * tabs are treated as a single character, which may cause wrapping
+ * problems.
+ *
+ * Returns zero if we have finished formatting the entire `str', 1 if
+ * we still need to format some, 2 if we still need to format some and
+ * the `indent' should be kept the same, or `-1' on error in which
+ * case `errno' will be set to indicate the error. If -1 or zero is
+ * returned, '*formatted' will not be allocated.
  *
  * This algorithm only makes a half-hearted attempt to preserve manual
  * indentation. That part could be improved.
  */
 static int format_part(char **formatted, unsigned short *col,
 		       unsigned short goal, unsigned short width,
-		       unsigned short indent, char **str) {
+		       unsigned short indent, int format_tabs,
+		       char **str) {
   char *pos;
   size_t size, index;
   /* The number of spaces required to reach `indent'. */
@@ -298,7 +335,7 @@ static int format_part(char **formatted, unsigned short *col,
       return -1;
     }
 
-    if (*pos == '\t')
+    if (format_tabs && *pos == '\t')
       char_width = get_tab_width(*col + size);
     else
       char_width = 1;
@@ -349,7 +386,7 @@ static int format_part(char **formatted, unsigned short *col,
   /* Copy over the unformatted string, converting tabs to spaces. */
   index = n_indent;
   for (pos = *str; *pos && *pos != '\n'; pos++) {
-    if (*pos == '\t') {
+    if (format_tabs && *pos == '\t') {
       unsigned short tab_width = get_tab_width(*col + index);
 
       /* Make sure we don't exceed the `width' constraint. */
