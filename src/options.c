@@ -967,6 +967,15 @@ static void init_opts(const char *prog_name,
     if (opt->has_arg) {
       OPT_ARG *arg = opt->arg;
 
+      /* Make sure 'opt->arg_help' contains no newlines. */
+      if (opt->arg_help) {
+	for (const char *p = opt->arg_help; *p; p++) {
+	  if (*p == '\n')
+	    mu_die(-1, "%s: argument help (\"%s\") cannot "
+		   "have newlines\n", prog_name, opt->arg_help);
+	}
+      }
+
       switch (opt->arg_type) {
       case MU_OPT_BOOL:
       case MU_OPT_INT:
@@ -3696,6 +3705,8 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
       int is_paragraph = 0;
       const char *p;
 
+      assert(!is_arg_help);
+
       /* Check if it's a new paragraph. */
       for (p = str + 1; *p && isspace(*p); p++) {
 	/* Don't break when we see a newline because we want to skip
@@ -3713,7 +3724,7 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
 	p++;
 
 	/* Start a new paragraph. */
-	write_out(out, &index, out_max, "\n.PP\n");
+	write_out(out, &index, out_max, "\n.IP\n");
 	str = p;
       }
       else {

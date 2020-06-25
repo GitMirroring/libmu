@@ -613,7 +613,7 @@ This field must only be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 This is a string which will be displayed in the help message as the
 argument for your option (@pxref{Formatting Help}). For example,
 @samp{FILE}, @samp{NAME}, or, if you're not feeling very imaginative,
-@samp{ARG}.
+@samp{ARG}. This field may not contain newlines (@samp{\n}).
 
 If you leave this as @code{NULL}, a default will be chosen based on
 @code{arg_type} (@pxref{Option Argument Types}).
