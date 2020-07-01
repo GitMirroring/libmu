@@ -3380,11 +3380,14 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
     if (!has_options_for_category(opt, type))
       return 0;
 
-    /* Print the category. */
+    /* Print the category or just print a newline if the category is
+       empty. */
     newline = *category_newline ? "\n" : "";
     *category_newline = 1;
-    return format(data, col, goal, width, 0, 0, 1,
-		  "%s%s:\n", newline, opt->category);
+    return *(opt->category) ?
+      format(data, col, goal, width, 0, 0, 1,
+	     "%s%s:\n", newline, opt->category) :
+      format(data, col, 0, 0, 0, 0, 1, "\n");
   }
 
   /* Make sure we're actually going to print something. */
@@ -3459,7 +3462,9 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
   if (opt->category) {
     char *category;
 
-    if (!has_options_for_category(opt, type))
+    /* Ignore the category if it's empty or if there are no options
+       for it. */
+    if (!*(opt->category) || !has_options_for_category(opt, type))
       return 0;
 
     /* Print the category. */

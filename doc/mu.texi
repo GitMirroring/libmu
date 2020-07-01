@@ -411,6 +411,10 @@ which this field appears. It has no effect on option parsing, only on
 help and man output (@pxref{Formatting Help}). This field may not
 contain newlines (@samp{\n}).
 
+If this field is the empty string, the following options will be
+separated by a newline in help output, and it will have no effect in man
+page output.
+
 If this field is used, it must be the only field used. You may not set
 any other fields if this field is set.
 
