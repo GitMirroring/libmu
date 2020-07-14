@@ -324,7 +324,7 @@ static int print_aliases_generic(const MU_OPT *, enum opt_type,
 				 unsigned short *, unsigned short,
 				 unsigned short, unsigned short,
 				 unsigned short);
-static char *format_man_str(const char *, int, int)
+static char *format_man_str(const char *, int)
   __attribute__((malloc));
 static size_t format_man_str_no_alloc(char *, size_t,
 				      const char *, int);
@@ -3064,7 +3064,7 @@ static int format_help_man(const char *prog_name, char **usage,
   /* Format the possible usages. */
   assert(*usage);
   for (; *usage; usage++) {
-    tmp = format_man_str(*usage, 0, 0);
+    tmp = format_man_str(*usage, 0);
     ret = !tmp ||
       format(data, &cur_col, 0, 0, 0, 0, 0, ".B %s%s%s\n%s",
 	     name, *tmp ? "\n" : "", tmp, usage[1] ? ".br\n" : "");
@@ -3081,7 +3081,7 @@ static int format_help_man(const char *prog_name, char **usage,
     return 1;
 
   if (desc) {
-    tmp = format_man_str(desc, 0, 0);
+    tmp = format_man_str(desc, 0);
     if (!tmp)
       return 1;
 
@@ -3147,7 +3147,7 @@ static int format_help_man(const char *prog_name, char **usage,
   }
 
   if (notes) {
-    tmp = format_man_str(notes, 0, 0);
+    tmp = format_man_str(notes, 0);
     if (!tmp)
       return 1;
 
@@ -3468,7 +3468,7 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
       return 0;
 
     /* Print the category. */
-    category = format_man_str(opt->category, ESCAPE_ONLY, 0);
+    category = format_man_str(opt->category, ESCAPE_ONLY);
     if (!opt->category)
       return 1;
     ret = format(data, col, 0, 0, 0, 0, 0, ".SS \"%s\"\n", category);
@@ -3496,7 +3496,7 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
     assert(!negate);
 
     help = format_man_str(get_arg_help(&should_free, &str, opt),
-			  ARG_HELP, 0);
+			  ARG_HELP);
     if (should_free)
       free(str);
     if (!help)
@@ -3592,7 +3592,7 @@ static int print_help_message(const MU_OPT *opt, enum opt_type type,
     help.const_help = opt->help;
     if (man) {
       /* Format for a man page. */
-      help.mutable_help = format_man_str(help.const_help, 0, 0);
+      help.mutable_help = format_man_str(help.const_help, 0);
       if (!help.mutable_help)
 	return 1;
       free_help = 1;
@@ -3734,7 +3734,7 @@ static int print_aliases_generic(const MU_OPT *opt,
  * formatted string on success or NULL on error, in which case `errno'
  * will be set to indicate the error.
  */
-static char *format_man_str(const char *str, int flags, int foo) {
+static char *format_man_str(const char *str, int flags) {
   size_t size;
   char *out;
 
