@@ -517,7 +517,9 @@ static int dir_callback(int has_arg, const char *argstr, DIR *arg,
     errno = 0;
     files[i] = readdir(arg);
     if (!files[i]) {
+      const int errno_save = errno;
       free(files);
+      errno = errno_save;
       goto error;
     }
   }

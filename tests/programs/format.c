@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
     },
     TEST_OPT_END
   };
-  int ret;
+  int ret, err;
   char *text;
   unsigned short col;
 
@@ -175,25 +175,30 @@ int main(int argc, char **argv) {
     mu_die(1, "%s: cannot close %s: %s\n",
 	   argv[0], filename, strerror(errno));
 
-  /* Now format the text. */
+  /* Now format the text. We use `err' to save the value of `errno' so
+     it doesn't get overwritten by free() calls. */
   col = 0;
   if (do_string) {
     char *formatted = mu_format_string(&col, goal, width, indent,
 				       subindent, "%s", text);
+    err = errno;
     if (formatted) {
       ret = fputs(formatted, stdout) == EOF;
+      err = errno;
       free(formatted);
     }
     else
       ret = 1;
   }
-  else
+  else {
     ret = mu_format(stdout, &col, goal, width,
 		    indent, subindent, "%s", text);
+    err = errno;
+  }
   free(text);
   if (ret)
     fprintf(stderr, "%s: cannot format text: %s\n",
-	    argv[0], strerror(errno));
+	    argv[0], strerror(err));
 
   return !!ret;
 }

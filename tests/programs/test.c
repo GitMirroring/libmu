@@ -47,7 +47,7 @@ const char *prog_name = NULL;
 /*
  * Static helper functions
  */
-char **split(const char *, int, char **);
+static char **split(const char *, int, char **);
 
 /*
  * Print the name of the program and exit.
@@ -301,7 +301,8 @@ int get_size_2(size_t *size1, size_t *size2,
  * empty except for `append_argv', NULL is returned and `errno' is
  * left unchanged.
  */
-char **split(const char *arg, int append_argc, char **append_argv) {
+static char **split(const char *arg,
+		    int append_argc, char **append_argv) {
   int argc;
   char **argv;
   const char *pos;

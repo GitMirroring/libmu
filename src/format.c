@@ -125,7 +125,7 @@ int vformat(FILE *stream, unsigned short *col,
 	    unsigned short indent, unsigned short subindent,
 	    int format_tabs, const char *fmt, va_list ap) {
   char *str, *str_beg, *formatted;
-  int ret;
+  int ret, errno_save;
 
   ret = vasprintf(&str, fmt, ap);
   if (ret < 0)
@@ -142,7 +142,9 @@ int vformat(FILE *stream, unsigned short *col,
       break;
 
     if (fputs(formatted, stream) == EOF) {
+      errno_save = errno;
       free(formatted);
+      errno = errno_save;
       break;
     }
 
@@ -152,7 +154,9 @@ int vformat(FILE *stream, unsigned short *col,
       indent = subindent;
   }
 
+  errno_save = errno;
   free(str_beg);
+  errno = errno_save;
 
   return ret;
 }
@@ -176,7 +180,9 @@ char *vformat_string(unsigned short *col, unsigned short goal,
 
   pos = string_list = malloc(sizeof(*string_list));
   if (!string_list) {
+    errno_save = errno;
     free(str);
+    errno = errno_save;
     return NULL;
   }
 
@@ -192,7 +198,9 @@ char *vformat_string(unsigned short *col, unsigned short goal,
 
     pos->next = malloc(sizeof(*(pos->next)));
     if (!pos->next) {
+      errno_save = errno;
       free(pos->str);
+      errno = errno_save;
       break;
     }
     pos = pos->next;
@@ -203,6 +211,7 @@ char *vformat_string(unsigned short *col, unsigned short goal,
 
   pos->next = NULL;
 
+  errno_save = errno;
   free(str_beg);
 
   if (ret) {
@@ -217,6 +226,8 @@ char *vformat_string(unsigned short *col, unsigned short goal,
       free(old->str);
       free(old);
     }
+
+    errno = errno_save;
 
     return NULL;
   }

@@ -329,7 +329,7 @@ size_t _MU_SAFE_DECL(mu_xconcat_opts,
 static int _MU_SAFE_DECL(print_err, const char *fmt, va_list ap) {
   char *msg;
   size_t len;
-  int ret;
+  int ret, errno_save;
 
   /* We need to expand `fmt' into a temporary string so we can check
      if it ends in a newline. */
@@ -349,7 +349,9 @@ static int _MU_SAFE_DECL(print_err, const char *fmt, va_list ap) {
     ret = fprintf(stderr, "%s:%d in function %s: %s\n",
 		  file, line, func, msg) < 0;
 
+  errno_save = errno;
   free(msg);
+  errno = errno_save;
 
   return ret;
 }

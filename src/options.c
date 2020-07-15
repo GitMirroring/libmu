@@ -1934,9 +1934,9 @@ static int handle_option(const char *prog_name, enum opt_type type,
 }
 
 /*
- * Parse suboptions. `prog_name' is used for
- * reporting errors. `arg' must be writable, because we overwrite
- * commas in `arg'. Returns 0 on success, or an error code on error.
+ * Parse suboptions. `prog_name' is used for reporting errors. `arg'
+ * must be writable, because we overwrite commas in `arg'. Returns 0
+ * on success, or an error code on error.
  */
 static int parse_subopts(const char *prog_name,
 			 char *suboptstr, MU_OPT *subopts) {
@@ -2905,7 +2905,7 @@ static int format_help_man(const char *prog_name, char **usage,
   int env_vars, print_mandatory_args_msg;
   char *tmp, *title_name, *name;
   const MU_OPT *opt, *subopt;
-  int ret;
+  int ret, errno_save;
   /* Used when `date' is NULL. 19 bytes for the year, 2 for the month,
      2 for the date, 2 for the hyphens, and 1 for the terminating null
      byte. The reason we use 19 bytes for the year is because, if
@@ -3010,7 +3010,9 @@ static int format_help_man(const char *prog_name, char **usage,
   if (!tmp)
     return 1;
   name = strdup(basename(tmp));
+  errno_save = errno;
   free(tmp);
+  errno = errno_save;
   if (!name)
     return 1;
 
@@ -3018,7 +3020,9 @@ static int format_help_man(const char *prog_name, char **usage,
      CAPS). */
   title_name = strdup(name);
   if (!title_name) {
+    errno_save = errno;
     free(name);
+    errno = errno_save;
     return 1;
   }
   for (char *p = title_name; *p; p++)
@@ -3031,9 +3035,11 @@ static int format_help_man(const char *prog_name, char **usage,
   ret = format(data, &cur_col, 0, 0, 0, 0, 0,
 	       ".TH %s \"%s\" \"%s\" \"%s\" \"%s\"\n",
 	       title_name, section, date, pkg_str, sect_name);
+  errno_save = errno;
   free(title_name);
   if (ret) {
     free(name);
+    errno = errno_save;
     return 1;
   }
 
@@ -3042,22 +3048,28 @@ static int format_help_man(const char *prog_name, char **usage,
   else if (asprintf(&tmp, "manual page for %s", pkg_str) < 0)
     tmp = NULL;
   if (!tmp) {
+    errno_save = errno;
     free(name);
+    errno = errno_save;
     return 1;
   }
 
   /* Print the name and short description. */
   ret = format(data, &cur_col, 0, 0, 0, 0, 0,
 	       ".SH NAME\n%s \\- %s\n", name, tmp);
+  errno_save = errno;
   free(tmp);
   if (ret) {
     free(name);
+    errno = errno_save;
     return 1;
   }
 
   /* Print the synopsis section header. */
   if (format(data, &cur_col, 0, 0, 0, 0, 0, ".SH SYNOPSIS\n")) {
+    errno_save = errno;
     free(name);
+    errno = errno_save;
     return 1;
   }
 
@@ -3068,13 +3080,16 @@ static int format_help_man(const char *prog_name, char **usage,
     ret = !tmp ||
       format(data, &cur_col, 0, 0, 0, 0, 0, ".B %s%s%s\n%s",
 	     name, *tmp ? "\n" : "", tmp, usage[1] ? ".br\n" : "");
+    errno_save = errno;
     free(tmp);
     if (ret)
       break;
   }
   free(name);
-  if (ret)
+  if (ret) {
+    errno = errno_save;
     return 1;
+  }
 
   /* Print the description section header. */
   if (format(data, &cur_col, 0, 0, 0, 0, 0, ".SH DESCRIPTION\n"))
@@ -3087,9 +3102,12 @@ static int format_help_man(const char *prog_name, char **usage,
 
     /* Print the description. */
     ret = format(data, &cur_col, 0, 0, 0, 0, 0, "%s\n", tmp);
+    errno_save = errno;
     free(tmp);
-    if (ret)
+    if (ret) {
+      errno = errno_save;
       return 1;
+    }
   }
 
   /* Print the mandatory arguments message if we need to.  */
@@ -3154,9 +3172,12 @@ static int format_help_man(const char *prog_name, char **usage,
     /* Print the notes. */
     ret = format(data, &cur_col, 0, 0, 0, 0, 0,
 		 ".SH NOTES\n%s\n", notes);
+    errno_save = errno;
     free(tmp);
-    if (ret)
+    if (ret) {
+      errno = errno_save;
       return 1;
+    }
   }
 
   return 0;
@@ -3173,6 +3194,7 @@ static char **create_usage_list(const char *str) {
   struct string_list *first, *last;
   size_t size;
   char **out, **pos;
+  int errno_save;
 
   if (!str) {
     /* Default to "[OPTION]...". */
@@ -3181,7 +3203,9 @@ static char **create_usage_list(const char *str) {
       return NULL;
     out[0] = strdup("[OPTION]...");
     if (!out[0]) {
+      errno_save = errno;
       free(out);
+      errno = errno_save;
       return NULL;
     }
     out[1] = NULL;
@@ -3213,8 +3237,10 @@ static char **create_usage_list(const char *str) {
 
     last->next = malloc(sizeof(*(last->next)));
     if (!last->next) {
+      errno_save = errno;
       free(last->str);
       free_string_list(first, last);
+      errno = errno_save;
       return NULL;
     }
     last = last->next;
@@ -3247,14 +3273,17 @@ static char **create_usage_list(const char *str) {
 }
 
 /*
- * Free a NULL-terminated list of strings.
+ * Free a NULL-terminated list of strings. Leaves `errno' unchanged.
  */
 static void free_usage_list(char **strings) {
+  int errno_save;
   if (!strings)
     return;
+  errno_save = errno;
   for (char **str = strings; *str; str++)
     free(*str);
   free(strings);
+  errno = errno_save;
 }
 
 /*
@@ -3311,22 +3340,27 @@ static int print_aliases(const char *aliases,
 			 const char *sep, const char *fmt, ...) {
   char *opt_prefix;
   va_list ap;
-  int ret;
+  int ret, errno_save;
 
   va_start(ap, fmt);
   ret = vasprintf(&opt_prefix, fmt, ap);
+  errno_save = errno; /* Just in case... */
   va_end(ap);
-  if (ret < 0)
+  if (ret < 0) {
+    errno = errno_save;
     return ret;
+  }
 
   for (const char *s = aliases; s; NEXT_ALIAS(s)) {
     char *name = get_alias_str(s, '\0');
     ret = format(data, col, goal, width,
 		 indent, subindent, 1, "%s%s%s",
 		 (s == aliases) ? prefix : sep, opt_prefix, name);
+    errno_save = errno;
     free(name);
     if (ret) {
       free(opt_prefix);
+      errno = errno_save;
       return ret;
     }
   }
@@ -3415,8 +3449,11 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
 	     (opt->has_arg == MU_OPT_REQUIRED) ? "%s%s" : "[%s%s]",
 	     get_arg_separator(opt, type),
 	     get_arg_help(&should_free, &str, opt));
-    if (should_free)
+    if (should_free) {
+      const int errno_save = errno;
       free(str);
+      errno = errno_save;
+    }
     if (ret)
       return 1;
   }
@@ -3457,7 +3494,7 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
 					    FORMAT_HELP_CALLBACK format,
 					    void *data,
 					    unsigned short *col) {
-  int ret;
+  int ret, errno_save;
 
   if (opt->category) {
     char *category;
@@ -3472,7 +3509,9 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
     if (!opt->category)
       return 1;
     ret = format(data, col, 0, 0, 0, 0, 0, ".SS \"%s\"\n", category);
+    errno_save = errno;
     free(category);
+    errno = errno_save;
     return ret;
   }
 
@@ -3497,8 +3536,11 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
 
     help = format_man_str(get_arg_help(&should_free, &str, opt),
 			  ARG_HELP);
-    if (should_free)
+    if (should_free) {
+      errno_save = errno;
       free(str);
+      errno = errno_save;
+    }
     if (!help)
       return 1;
     /* Print the argument/value. */
@@ -3506,9 +3548,12 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
       format(data, col, 0, 0, 0, 0, 0,
 	     (opt->has_arg == MU_OPT_REQUIRED) ? "%s%s" : "[%s%s]",
 	     get_arg_separator(opt, type), help);
+    errno_save = errno;
     free(help);
-    if (ret)
+    if (ret) {
+      errno = errno_save;
       return 1;
+    }
   }
 
   return format(data, col, 0, 0, 0, 0, 0, "\n") ||
@@ -3610,8 +3655,11 @@ static int print_help_message(const MU_OPT *opt, enum opt_type type,
     if (!ret)
       ret = format(data, col, 0, 0, 0, 0, !man, "\n");
   }
-  if (free_help)
+  if (free_help) {
+    const int errno_save = errno;
     free(help.mutable_help);
+    errno = errno_save;
+  }
   return ret;
 }
 
@@ -3636,7 +3684,7 @@ static int print_aliases_generic(const MU_OPT *opt,
   const char *dash, *bold, *end, *comma, *no_prefix, *short_no_prefix;
   const char *name = NULL;
   char *start;
-  int ret;
+  int ret, errno_save;
 
   if (man) {
     assert(!has_short_opts);
@@ -3694,7 +3742,9 @@ static int print_aliases_generic(const MU_OPT *opt,
 			  goal, width, indent, subindent,
 			  start, comma, "%s%s%s",
 			  dash, dash, no_prefix);
+      errno_save = errno;
       free(start);
+      errno = errno_save;
       if (ret || format(data, col, goal, width,
 			indent, subindent, 1, "%s", end))
 	return 1;
@@ -3716,7 +3766,9 @@ static int print_aliases_generic(const MU_OPT *opt,
       return 1;
     ret = print_aliases(name, format, data, col, goal, width, indent,
 			subindent, start, comma, "%s", no_prefix);
+    errno_save = errno;
     free(start);
+    errno = errno_save;
     if (ret ||
 	format(data, col, goal, width, indent,
 	       subindent, 1, "%s", end))
@@ -3745,7 +3797,9 @@ static char *format_man_str(const char *str, int flags) {
   if (!out)
     return NULL;
   if (!format_man_str_no_alloc(out, size, str, flags)) {
+    const int errno_save = errno;
     free(out);
+    errno = errno_save;
     return NULL;
   }
   return out;
@@ -3993,19 +4047,25 @@ static int format_help_str_callback(void *data, unsigned short *col,
 				    const char *fmt, ...) {
   struct string_list **list_ptr = data, *list = *list_ptr;
   va_list ap;
+  int errno_save;
 
   va_start(ap, fmt);
   list->str = vformat_string(col, goal, width, indent,
 			     subindent, format_tabs, fmt, ap);
+  errno_save = errno; /* Just in case... */
   va_end(ap);
 
-  if (!list->str)
+  if (!list->str) {
+    errno = errno_save;
     return 1;
+  }
 
   list->next = malloc(sizeof(*(list->next)));
   list = list->next;
   if (!list) {
+    errno_save = errno;
     free(list->str);
+    errno = errno_save;
     return 1;
   }
 
@@ -4057,10 +4117,11 @@ static char *concat_string_list(struct string_list *first,
 }
 
 /*
- * Free a list of strings.
+ * Free a list of strings. Leaves `errno' unchanged.
  */
 static void free_string_list(struct string_list *first,
 			     struct string_list *last) {
+  const int errno_save = errno;
   while (first != last) {
     struct string_list *old = first;
     first = first->next;
@@ -4068,6 +4129,7 @@ static void free_string_list(struct string_list *first,
     free(old);
   }
   free(last);
+  errno = errno_save;
 }
 
 /*
@@ -4286,7 +4348,7 @@ static int man_option_callback(void *data, char *err) {
       snprintf(err, MU_OPT_ERR_MAX,
 	       /* This looks like a headline (heh heh). */
 	       "man killed by SIG%s (%d)%s",
-	       signame, signal, coredump ? "  (core dumped)" : "");
+	       signame, signal, coredump ? " (core dumped)" : "");
 
       return 1;
     }
@@ -4405,9 +4467,10 @@ static char *get_err(int fd) {
   err = mu_xmalloc(sizeof(*err) * (err_len + 1));
   bytes_read = read(fd, err, sizeof(*err) * err_len);
   if (bytes_read < 0) {
+    const int errno_save = errno;
     free(err);
     mu_xasprintf(&err, "cannot get error string: %s",
-		 strerror(errno));
+		 strerror(errno_save));
     return err;
   }
   /* If we couldn't read the whole string, I guess just return what we
