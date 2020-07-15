@@ -117,8 +117,9 @@ extern char **environ;
 #define FLAG_FIRST		0b00000010
 
 /* Flags for format_man_str(). */
-#define ARG_HELP	0b00000001
-#define ESCAPE_ONLY	0b00000010
+#define ARG_HELP		0b00000001
+#define ESCAPE_ONLY		0b00000010
+#define INDENT_PARAGRAPH	0b00000100
 
 /* Types of options. */
 enum opt_type {
@@ -3637,7 +3638,8 @@ static int print_help_message(const MU_OPT *opt, enum opt_type type,
     help.const_help = opt->help;
     if (man) {
       /* Format for a man page. */
-      help.mutable_help = format_man_str(help.const_help, 0);
+      help.mutable_help =
+	format_man_str(help.const_help, INDENT_PARAGRAPH);
       if (!help.mutable_help)
 	return 1;
       free_help = 1;
@@ -3867,7 +3869,8 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
 	p++;
 
 	/* Start a new paragraph. */
-	write_out(out, &index, out_max, "\n.IP\n");
+	write_out(out, &index, out_max, "\n.%cP\n",
+		  flags & INDENT_PARAGRAPH ? 'I' : 'P');
 	str = p;
       }
       else {
