@@ -118,15 +118,16 @@ extern char **environ;
 
 /* Flags for format_man_str(). */
 #define ARG_HELP		0b00000001
-#define ESCAPE_ONLY		0b00000010
-#define INDENT_PARAGRAPH	0b00000100
+#define USAGE_STRING		0b00000010
+#define ESCAPE_ONLY		0b00000100
+#define INDENT_PARAGRAPH	0b00001000
 
 /* Types of options. */
 enum opt_type {
   OPT_TYPE_SHORT,
   OPT_TYPE_LONG,
   OPT_TYPE_ENV,
-  OPT_TYPE_SUBOPT
+  OPT_TYPE_SUBOPT /* Must be last */
 };
 
 /* The format in which to output help text. */
@@ -277,8 +278,18 @@ static int format_help_man(const char *, char **, const char *,
 			   const char *, const char *, const char *,
 			   const MU_OPT *,
 			   FORMAT_HELP_CALLBACK, void *);
+static char **get_opt_strings(const MU_OPT *);
+static size_t write_opt_strings(char **, size_t, int *,
+				size_t, const MU_OPT *, int);
+static size_t write_alias_strings(char **, size_t, int *,
+				  size_t, enum opt_type,
+				  const char *, const char *);
+static char **get_multiple_usage_strings(char **);
+static char **get_usage_strings(const char *);
+static size_t write_usage_strings(char **, size_t, int *,
+				  const char *);
 static char **create_usage_list(const char *);
-static void free_usage_list(char **);
+static void free_string_array(char **);
 static int print_subopts_header(const MU_OPT *, const char *,
 				const char *, const char *,
 				FORMAT_HELP_CALLBACK, void *,
@@ -304,10 +315,11 @@ static int format_opt_help_maybe_negate(const MU_OPT *,
 					unsigned short,
 					unsigned short);
 static int format_opt_help_man(const MU_OPT *, enum opt_type,
-			       FORMAT_HELP_CALLBACK, void *,
-			       unsigned short *);
+			       char **, char **, FORMAT_HELP_CALLBACK,
+			       void *, unsigned short *);
 static int format_opt_help_man_maybe_negate(const MU_OPT *,
 					    enum opt_type, int,
+					    char **, char **,
 					    FORMAT_HELP_CALLBACK,
 					    void *, unsigned short *);
 static int has_options_for_category(const MU_OPT *, enum opt_type)
@@ -315,7 +327,8 @@ static int has_options_for_category(const MU_OPT *, enum opt_type)
 static int opt_is_documented(const MU_OPT *, enum opt_type, int)
   __attribute__((pure));
 static int print_help_message(const MU_OPT *, enum opt_type, int, int,
-			      int, FORMAT_HELP_CALLBACK, void *,
+			      int, char **, char **,
+			      FORMAT_HELP_CALLBACK, void *,
 			      unsigned short *,
 			      unsigned short, unsigned short,
 			      unsigned short, unsigned short);
@@ -325,14 +338,18 @@ static int print_aliases_generic(const MU_OPT *, enum opt_type,
 				 unsigned short *, unsigned short,
 				 unsigned short, unsigned short,
 				 unsigned short);
-static char *format_man_str(const char *, int)
+static char *format_man_str(const char *, char **,
+			    char **, char **, int)
   __attribute__((malloc));
 static size_t format_man_str_no_alloc(char *, size_t,
-				      const char *, int);
+				      char **, char **, char **,
+				      const char *, size_t, int);
 static int write_out(char *, size_t *, size_t, const char *, ...)
   __attribute__((format(printf, 4, 5)));
+static size_t find_opt_or_var(const char *, size_t,
+			      char **, int, int)
+  __attribute__((pure));
 static int is_var_char(int);
-static int is_opt_char(int);
 static int is_word_char(int);
 static FORMAT_HELP_CALLBACK format_help_file_callback;
 static FORMAT_HELP_CALLBACK format_help_str_callback;
@@ -803,7 +820,7 @@ int mu_format_help(FILE *file, const char *prog_name,
     return 1;
   ret = format_help_plain(prog_name, usage_list, desc, notes, options,
 			  format_help_file_callback, file, goal, width);
-  free_usage_list(usage_list);
+  free_string_array(usage_list);
   return ret;
 }
 
@@ -834,7 +851,7 @@ char *mu_format_help_string(const char *prog_name, const char *usage,
   ret =
     format_help_plain(prog_name, usage_list, desc, notes, options,
 		      format_help_str_callback, &last, goal, width);
-  free_usage_list(usage_list);
+  free_string_array(usage_list);
   if (ret) {
     free_string_list(first, last);
     return NULL;
@@ -863,7 +880,7 @@ int mu_format_help_man(FILE *file, const char *prog_name,
   ret = format_help_man(prog_name, usage_list, short_desc, desc,
 			notes, section, sect_name, pkg_str, date,
 			options, format_help_file_callback, file);
-  free_usage_list(usage_list);
+  free_string_array(usage_list);
   return ret;
 }
 
@@ -897,7 +914,7 @@ char *mu_format_help_man_string(const char *prog_name,
   ret = format_help_man(prog_name, usage_list, short_desc, desc,
 			notes, section, sect_name, pkg_str, date,
 			options, format_help_str_callback, &last);
-  free_usage_list(usage_list);
+  free_string_array(usage_list);
   if (ret) {
     free_string_list(first, last);
     return NULL;
@@ -2906,6 +2923,7 @@ static int format_help_man(const char *prog_name, char **usage,
   int env_vars, print_mandatory_args_msg;
   char *tmp, *title_name, *name;
   const MU_OPT *opt, *subopt;
+  char **opt_strings, **usage_strings;
   int ret, errno_save;
   /* Used when `date' is NULL. 19 bytes for the year, 2 for the month,
      2 for the date, 2 for the hyphens, and 1 for the terminating null
@@ -2931,6 +2949,16 @@ static int format_help_man(const char *prog_name, char **usage,
        it. */
     "Kernel Routines"		/* 9 */
   };
+  int return_value = 1;
+
+  /* Get the option strings. */
+  usage_strings = NULL;
+  opt_strings = get_opt_strings(options);
+  if (!opt_strings)
+    goto error;
+  usage_strings = get_multiple_usage_strings(usage);
+  if (!usage_strings)
+    goto error;
 
   if (!sect_name) {
     int sect_index;
@@ -2939,13 +2967,13 @@ static int format_help_man(const char *prog_name, char **usage,
     if (sect_index < 0 ||
 	sect_index >= sizeof(sect_table) / sizeof(*sect_table)) {
       errno = ERANGE;
-      return 1;
+      goto error;
     }
 
     sect_name = sect_table[sect_index];
     if (!sect_name) {
       errno = EINVAL;
-      return 1;
+      goto error;
     }
   }
 
@@ -2955,12 +2983,12 @@ static int format_help_man(const char *prog_name, char **usage,
 
     /* Get the current time. */
     if (clock_gettime(CLOCK_REALTIME, &secs))
-      return 1;
+      goto error;
 
     /* Convert it to calendar time. */
     calendar_time = localtime(&(secs.tv_sec));
     if (!calendar_time)
-      return 1;
+      goto error;
 
     /* And convert that to a string. */
     if (!strftime(date_str, sizeof(date_str),
@@ -3003,19 +3031,19 @@ static int format_help_man(const char *prog_name, char **usage,
   if (format(data, &cur_col, 0, 0, 0, 0, 0,
 	     ".\\\" DO NOT MODIFY THIS FILE! Generated by %s.\n",
 	     PACKAGE_STRING))
-    return 1;
+    goto error;
 
   /* Get the basename of `prog_name'. Make a copy because basename(3)
      is allowed to modify its argument. */
   tmp = strdup(prog_name);
   if (!tmp)
-    return 1;
+    goto error;
   name = strdup(basename(tmp));
   errno_save = errno;
   free(tmp);
   errno = errno_save;
   if (!name)
-    return 1;
+    goto error;
 
   /* Get the name to use in the title (same as `name' but ALL
      CAPS). */
@@ -3024,7 +3052,7 @@ static int format_help_man(const char *prog_name, char **usage,
     errno_save = errno;
     free(name);
     errno = errno_save;
-    return 1;
+    goto error;
   }
   for (char *p = title_name; *p; p++)
     *p = toupper(*p);
@@ -3041,7 +3069,7 @@ static int format_help_man(const char *prog_name, char **usage,
   if (ret) {
     free(name);
     errno = errno_save;
-    return 1;
+    goto error;
   }
 
   if (short_desc)
@@ -3052,7 +3080,7 @@ static int format_help_man(const char *prog_name, char **usage,
     errno_save = errno;
     free(name);
     errno = errno_save;
-    return 1;
+    goto error;
   }
 
   /* Print the name and short description. */
@@ -3063,7 +3091,7 @@ static int format_help_man(const char *prog_name, char **usage,
   if (ret) {
     free(name);
     errno = errno_save;
-    return 1;
+    goto error;
   }
 
   /* Print the synopsis section header. */
@@ -3071,13 +3099,13 @@ static int format_help_man(const char *prog_name, char **usage,
     errno_save = errno;
     free(name);
     errno = errno_save;
-    return 1;
+    goto error;
   }
 
   /* Format the possible usages. */
   assert(*usage);
   for (; *usage; usage++) {
-    tmp = format_man_str(*usage, 0);
+    tmp = format_man_str(*usage, NULL, NULL, NULL, USAGE_STRING);
     ret = !tmp ||
       format(data, &cur_col, 0, 0, 0, 0, 0, ".B %s%s%s\n%s",
 	     name, *tmp ? "\n" : "", tmp, usage[1] ? ".br\n" : "");
@@ -3089,17 +3117,17 @@ static int format_help_man(const char *prog_name, char **usage,
   free(name);
   if (ret) {
     errno = errno_save;
-    return 1;
+    goto error;
   }
 
   /* Print the description section header. */
   if (format(data, &cur_col, 0, 0, 0, 0, 0, ".SH DESCRIPTION\n"))
-    return 1;
+    goto error;
 
   if (desc) {
-    tmp = format_man_str(desc, 0);
+    tmp = format_man_str(desc, opt_strings, usage_strings, NULL, 0);
     if (!tmp)
-      return 1;
+      goto error;
 
     /* Print the description. */
     ret = format(data, &cur_col, 0, 0, 0, 0, 0, "%s\n", tmp);
@@ -3107,7 +3135,7 @@ static int format_help_man(const char *prog_name, char **usage,
     free(tmp);
     if (ret) {
       errno = errno_save;
-      return 1;
+      goto error;
     }
   }
 
@@ -3115,14 +3143,14 @@ static int format_help_man(const char *prog_name, char **usage,
   if (print_mandatory_args_msg &&
       format(data, &cur_col, 0, 0, 0, 0, 0,
 	     ".PP\n" MANDATORY_ARGS_MSG "\n")) {
-    return 1;
+    goto error;
   }
 
   /* Print the help for each option. */
   for (opt = options; !OPT_END(opt); opt++) {
-    if (format_opt_help_man(opt, OPT_TYPE_LONG,
-			    format, data, &cur_col)) {
-      return 1;
+    if (format_opt_help_man(opt, OPT_TYPE_LONG, opt_strings,
+			    usage_strings, format, data, &cur_col)) {
+      goto error;
     }
   }
 
@@ -3131,12 +3159,13 @@ static int format_help_man(const char *prog_name, char **usage,
     if (HAS_SUBOPTS(opt)) {
       if (print_subopts_header(opt, ".SS \"", "\"\n", "\\-",
 			       format, data, &cur_col, 0, 0))
-	return 1;
+	goto error;
 
       for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	if (format_opt_help_man(subopt, OPT_TYPE_SUBOPT,
+				opt_strings, usage_strings,
 				format, data, &cur_col))
-	  return 1;
+	  goto error;
       }
     }
   }
@@ -3144,12 +3173,12 @@ static int format_help_man(const char *prog_name, char **usage,
   /* Finally, print environment variable help. */
   if (env_vars) {
     if (format(data, &cur_col, 0, 0, 0, 0, 0, ".SH ENVIRONMENT\n"))
-      return 1;
+      goto error;
 
     for (opt = options; !OPT_END(opt); opt++) {
-      if (format_opt_help_man(opt, OPT_TYPE_ENV,
-			      format, data, &cur_col))
-	return 1;
+      if (format_opt_help_man(opt, OPT_TYPE_ENV, opt_strings,
+			      usage_strings, format, data, &cur_col))
+	goto error;
     }
 
     /* Print environment variables for suboptions as well (after
@@ -3158,17 +3187,18 @@ static int format_help_man(const char *prog_name, char **usage,
       if (HAS_SUBOPTS(opt)) {
 	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	  if (format_opt_help_man(subopt, OPT_TYPE_ENV,
+				  opt_strings, usage_strings,
 				  format, data, &cur_col))
-	    return 1;
+	    goto error;
 	}
       }
     }
   }
 
   if (notes) {
-    tmp = format_man_str(notes, 0);
+    tmp = format_man_str(notes, opt_strings, usage_strings, NULL, 0);
     if (!tmp)
-      return 1;
+      goto error;
 
     /* Print the notes. */
     ret = format(data, &cur_col, 0, 0, 0, 0, 0,
@@ -3177,11 +3207,306 @@ static int format_help_man(const char *prog_name, char **usage,
     free(tmp);
     if (ret) {
       errno = errno_save;
-      return 1;
+      goto error;
     }
   }
 
-  return 0;
+  return_value = 0;
+
+ error:
+  errno_save = errno;
+  free_string_array(opt_strings);
+  free_string_array(usage_strings);
+  errno = errno_save;
+  return return_value;
+}
+
+/*
+ * Return a NULL-terminated list of strings that specify options in
+ * `options'. On error, NULL will be returned and `errno' will be set
+ * to indicate the error.
+ */
+static char **get_opt_strings(const MU_OPT *options) {
+  char **ret;
+  size_t len, allocated;
+  int err;
+
+  /* Get the length and allocate `ret'. */
+  len = write_opt_strings(NULL, 0, &err, 0, options, 0);
+  assert(!err);
+  /* +1 for terminating NULL. */
+  ret = malloc(sizeof(*ret) * (len + 1));
+
+  /* Write the strings. */
+  allocated = write_opt_strings(ret, len, &err, 0, options, 0);
+  if (err) {
+    while (allocated)
+      free(ret[--allocated]);
+    free(ret);
+    errno = err;
+    return NULL;
+  }
+
+  /* NULL-terminate the list and return it. */
+  assert(allocated == len);
+  ret[len] = NULL;
+  return ret;
+}
+
+/*
+ * Write strings that specify options in `options' to `strs', which
+ * must be at least of size `len' or NULL. If `strs' is NULL, then
+ * don't write anything. Returns the number of strings that are
+ * written or would be written. If an error occurs, `*err' will be set
+ * to an errno(3) code, though the return value will still be the
+ * number of strings written.
+ */
+static size_t write_opt_strings(char **strs, size_t len, int *err,
+				size_t index, const MU_OPT *options,
+				int subopts) {
+  *err = 0;
+
+  for (const MU_OPT *opt = options; !OPT_END(opt) && !*err; opt++) {
+    if (HAS_SUBOPTS(opt)) {
+      assert(!subopts);
+      index =
+	write_opt_strings(strs, len, err, index, opt->subopts, 1);
+      continue;
+    }
+
+    /* Check all types except suboptions, or only suboptions if
+       `subopts'. */
+    for (enum opt_type type = subopts ? OPT_TYPE_SUBOPT : 0;
+	 type < OPT_TYPE_SUBOPT + !!subopts && !*err; type++) {
+      const char *const name = opt_name(opt, type);
+      if (!name)
+	continue;
+
+      for (int negate = 0;
+	   negate <= NEGATABLE(opt) && !*err; negate++) {
+	char prefix[6] = { 0 }; /* "--no-\0" */
+
+	switch (type) {
+	case OPT_TYPE_SHORT:
+	  prefix[0] = negate ? '+' : '-';
+	  break;
+	case OPT_TYPE_LONG:
+	  prefix[0] = prefix[1] = '-';
+	  break;
+	case OPT_TYPE_ENV:
+	case OPT_TYPE_SUBOPT:
+	  /* These don't have prefixes. */
+	  break;
+	}
+
+	if (negate && type != OPT_TYPE_SHORT) {
+	  const char *const no_prefix = opt_no_prefix(opt, type);
+	  if (no_prefix) {
+	    const size_t no_prefix_len = strlen(no_prefix);
+	    const size_t prefix_len = strlen(prefix);
+	    assert(no_prefix_len < sizeof(prefix) - prefix_len);
+	    memcpy(prefix + prefix_len, no_prefix, no_prefix_len);
+	  }
+	}
+
+	index = write_alias_strings(strs, len, err, index,
+				    type, prefix, name);
+	/* Add "-foo" as well as "--foo". TODO: It might be better to
+	   make this optional... */
+	if (!*err && type == OPT_TYPE_LONG)
+	  index = write_alias_strings(strs, len, err, index,
+				      type, prefix + 1, name);
+      }
+    }
+  }
+
+  return index;
+}
+
+/*
+ * Write all aliases in `aliases' to `strs', each prefixed with
+ * `prefix'. `strs' must be at least of size `len' or NULL. If `strs'
+ * is NULL, then don't write anything. `index' is the number of
+ * strings written so far. Returns the new index in `strs', or what
+ * the new index would be. If an error occurs, `*err' will be set to
+ * an errno(3) code, though the return value will still be the same.
+ */
+static size_t write_alias_strings(char **strs, size_t len, int *err,
+				  size_t index, enum opt_type type,
+				  const char *prefix,
+				  const char *aliases) {
+  const size_t prefix_len = strlen(prefix);
+  const int is_short = type == OPT_TYPE_SHORT;
+
+  *err = 0;
+
+  for (; is_short ? !!*aliases : !!aliases;
+       is_short ? aliases++ : NEXT_ALIAS(aliases)) {
+    if (strs) {
+      size_t alias_len;
+
+      assert(len > index);
+      alias_len = is_short ? 1 : get_alias_len(aliases, '\0');
+      strs[index] = malloc(prefix_len + alias_len + 1);
+      if (!strs[index]) {
+	*err = errno;
+	return index;
+      }
+
+      memcpy(strs[index], prefix, prefix_len);
+      memcpy(strs[index] + prefix_len, aliases, alias_len);
+      strs[index][prefix_len + alias_len] = '\0';
+    }
+
+    index++;
+  }
+
+  return index;
+}
+
+/*
+ * Return a NULL-terminated list of what appear to be metasyntactic
+ * variables in all strings in `usages'. On error, NULL will be
+ * returned and `errno' will be set to indicate the error.
+ */
+static char **get_multiple_usage_strings(char **usages) {
+  size_t strings_len, ret_len, index;
+  char **ret, ***strings;
+  int errno_save;
+
+  /* Get the length of `usages'. */
+  for (strings_len = 0; usages[strings_len]; strings_len++);
+
+  strings = malloc(sizeof(*strings) * strings_len);
+  if (!strings)
+    return NULL;
+
+  /* Call get_usage_strings() for each string in `usages'. */
+  ret_len = 0;
+  for (size_t i = 0; i < strings_len; i++) {
+    size_t len;
+
+    strings[i] = get_usage_strings(usages[i]);
+    if (!strings[i]) {
+      strings_len = i;
+      goto error;
+    }
+
+    for (len = 0; strings[i][len]; len++);
+    ret_len += len;
+  }
+
+  /* +1 for terminating NULL. */
+  ret = malloc(sizeof(*ret) * (ret_len + 1));
+  if (!ret)
+    goto error;
+
+  /* Copy the strings to `ret' and return it. */
+  index = 0;
+  for (size_t i = 0; i < strings_len; i++) {
+    for (size_t j = 0; strings[i][j]; j++) {
+      assert(index < ret_len);
+      ret[index++] = strings[i][j];
+    }
+    free(strings[i]);
+  }
+  free(strings);
+  assert(index == ret_len);
+  ret[index] = NULL;
+  return ret;
+
+ error:
+  errno_save = errno;
+  for (size_t i = 0; i < strings_len; i++)
+    free_string_array(strings[i]);
+  free(strings);
+  errno = errno_save;
+  return NULL;
+}
+
+/*
+ * Return a NULL-terminated list of what appear to be metasyntactic
+ * variables in `usage'. On error, NULL will be returned and `errno'
+ * will be set to indicate the error.
+ */
+static char **get_usage_strings(const char *usage) {
+  char **ret;
+  size_t len, allocated;
+  int err;
+
+  /* Get the length and allocate `ret'. */
+  len = write_usage_strings(NULL, 0, &err, usage);
+  assert(!err);
+  /* +1 for terminating NULL. */
+  ret = malloc(sizeof(*ret) * (len + 1));
+
+  /* Write the strings. */
+  allocated = write_usage_strings(ret, len, &err, usage);
+  if (err) {
+    while (allocated)
+      free(ret[--allocated]);
+    free(ret);
+    errno = err;
+    return NULL;
+  }
+
+  /* NULL-terminate the list and return it. */
+  assert(allocated == len);
+  ret[len] = NULL;
+  return ret;
+}
+
+/*
+ * Write what appear to be matasyntactic variables in `usage' to
+ * `strs', which must be at least of size `len' or NULL. If `strs' is
+ * NULL, then don't write anything. Returns the number of strings that
+ * are written or would be written. If an error occurs, `*err' will be
+ * set to an errno(3) code, though the return value will still be the
+ * number of strings written.
+ */
+static size_t write_usage_strings(char **strs, size_t len, int *err,
+				  const char *usage) {
+  size_t ret = *err = 0;
+  static size_t call_number = 0;
+
+  call_number++;
+
+  for (size_t i = 0, var_len = 0; usage[i];
+       i += var_len, var_len = 0) {
+    /* Search for the first metasyntactic variable character. */
+    for (; usage[i] && !is_var_char((unsigned char)usage[i]); i++);
+    /* If the last character was a word character, it's (probably) not
+       a metasyntactic variable. */
+    if (i && usage[i] && is_word_char((unsigned char)usage[i - 1])) {
+      while (is_var_char((unsigned char)usage[++i]));
+      continue;
+    }
+
+    /* It might be a metasyntactic variable; get it's length. */
+    for (var_len = 0;
+	 is_var_char((unsigned char)usage[i + var_len]); var_len++);
+    /* If the next character is a word character, it's (probably) not
+       a metasyntactic variable. */
+    if (is_word_char((unsigned char)usage[i + var_len]))
+      continue;
+
+    /* It's probably a metasyntactic variable; add it to the list. */
+    if (strs) {
+      assert(len > ret);
+      strs[ret] = malloc(var_len + 1);
+      if (!strs[ret]) {
+	*err = errno;
+	return ret;
+      }
+
+      memcpy(strs[ret], usage + i, var_len);
+      strs[ret][var_len] = '\0';
+    }
+
+    ret++;
+  }
+
+  return ret;
 }
 
 /*
@@ -3276,7 +3601,7 @@ static char **create_usage_list(const char *str) {
 /*
  * Free a NULL-terminated list of strings. Leaves `errno' unchanged.
  */
-static void free_usage_list(char **strings) {
+static void free_string_array(char **strings) {
   int errno_save;
   if (!strings)
     return;
@@ -3465,8 +3790,8 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
     (get_min_indent(opt, type, negate, has_short_opts) > indent &&
      format(data, col, 0, 0, 0, 0, 1, "\n")) ||
     print_help_message(opt, type, negate, 0, has_short_opts,
-		       format, data, col, goal, width,
-		       indent, indent + offset);
+		       NULL, NULL, format, data, col,
+		       goal, width, indent, indent + offset);
 }
 
 /*
@@ -3475,13 +3800,17 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
  * indicate the error.
  */
 static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
+			       char **opt_strings,
+			       char **usage_strings,
 			       FORMAT_HELP_CALLBACK format,
 			       void *data, unsigned short *col) {
   return
     format_opt_help_man_maybe_negate(opt, type, 0,
+				     opt_strings, usage_strings,
 				     format, data, col) ||
     (NEGATABLE(opt) &&
      format_opt_help_man_maybe_negate(opt, type, 1,
+				      opt_strings, usage_strings,
 				      format, data, col));
 }
 
@@ -3492,6 +3821,8 @@ static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
 static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
 					    enum opt_type type,
 					    int negate,
+					    char **opt_strings,
+					    char **usage_strings,
 					    FORMAT_HELP_CALLBACK format,
 					    void *data,
 					    unsigned short *col) {
@@ -3506,7 +3837,8 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
       return 0;
 
     /* Print the category. */
-    category = format_man_str(opt->category, ESCAPE_ONLY);
+    category =
+      format_man_str(opt->category, NULL, NULL, NULL, ESCAPE_ONLY);
     if (!opt->category)
       return 1;
     ret = format(data, col, 0, 0, 0, 0, 0, ".SS \"%s\"\n", category);
@@ -3536,7 +3868,7 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
     assert(!negate);
 
     help = format_man_str(get_arg_help(&should_free, &str, opt),
-			  ARG_HELP);
+			  NULL, NULL, NULL, ARG_HELP);
     if (should_free) {
       errno_save = errno;
       free(str);
@@ -3558,8 +3890,8 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
   }
 
   return format(data, col, 0, 0, 0, 0, 0, "\n") ||
-    print_help_message(opt, type, negate, 1, 0,
-		       format, data, col, 0, 0, 0, 0);
+    print_help_message(opt, type, negate, 1, 0, opt_strings,
+		       usage_strings, format, data, col, 0, 0, 0, 0);
 }
 
 /*
@@ -3618,6 +3950,8 @@ static int opt_is_documented(const MU_OPT *opt,
  */
 static int print_help_message(const MU_OPT *opt, enum opt_type type,
 			      int negate, int man, int has_short_opts,
+			      char **opt_strings,
+			      char **usage_strings,
 			      FORMAT_HELP_CALLBACK format, void *data,
 			      unsigned short *col,
 			      unsigned short goal,
@@ -3637,11 +3971,34 @@ static int print_help_message(const MU_OPT *opt, enum opt_type type,
     assert(opt->help);
     help.const_help = opt->help;
     if (man) {
+      char **arg_help_strings;
+
       /* Format for a man page. */
+      if (opt->has_arg &&
+	  /* If it's an enumerated argument without argument help, it
+	     will not contain metasyntactic variables. So don't bother
+	     checking in that case. */
+	  (opt->arg_help || opt->arg_type != MU_OPT_ENUM)) {
+	int should_free;
+	char *arg_help;
+
+	arg_help_strings =
+	  get_usage_strings(get_arg_help(&should_free,
+					 &arg_help, opt));
+	assert(arg_help_strings);
+	if (should_free)
+	  free(arg_help);
+      }
+      else
+	arg_help_strings = NULL;
+
       help.mutable_help =
-	format_man_str(help.const_help, INDENT_PARAGRAPH);
+	format_man_str(help.const_help, opt_strings, usage_strings,
+		       arg_help_strings, INDENT_PARAGRAPH);
+      free_string_array(arg_help_strings);
       if (!help.mutable_help)
 	return 1;
+
       free_help = 1;
     }
   }
@@ -3788,17 +4145,21 @@ static int print_aliases_generic(const MU_OPT *opt,
  * formatted string on success or NULL on error, in which case `errno'
  * will be set to indicate the error.
  */
-static char *format_man_str(const char *str, int flags) {
+static char *format_man_str(const char *str, char **opts,
+			    char **vars1, char **vars2, int flags) {
+  const size_t len = strlen(str);
   size_t size;
   char *out;
 
-  size = format_man_str_no_alloc(NULL, 0, str, flags);
+  size = format_man_str_no_alloc(NULL, 0, opts, vars1, vars2,
+				 str, len, flags);
   if (!size)
     return NULL;
   out = malloc(size);
   if (!out)
     return NULL;
-  if (!format_man_str_no_alloc(out, size, str, flags)) {
+  if (!format_man_str_no_alloc(out, size, opts, vars1, vars2,
+			       str, len, flags)) {
     const int errno_save = errno;
     free(out);
     errno = errno_save;
@@ -3825,7 +4186,9 @@ static char *format_man_str(const char *str, int flags) {
  * language (such as "@var{foo}" or something like Texinfo).
  */
 static size_t format_man_str_no_alloc(char *out, size_t out_max,
-				      const char *str, int flags) {
+				      char **opts, char **vars1,
+				      char **vars2, const char *str,
+				      size_t len, int flags) {
   size_t index, end;
   int first;
 
@@ -3871,6 +4234,7 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
 	/* Start a new paragraph. */
 	write_out(out, &index, out_max, "\n.%cP\n",
 		  flags & INDENT_PARAGRAPH ? 'I' : 'P');
+	len -= p - str;
 	str = p;
       }
       else {
@@ -3878,62 +4242,46 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
 	   here. */
 	write_out(out, &index, out_max, "\n.br\n");
 	str++;
+	len--;
       }
     }
 
     if (!(flags & ESCAPE_ONLY) && !end &&
 	(first || flags & ARG_HELP || !is_word_char(str[-1]))) {
+      int is_var;
+
       /* Check for options we should put in bold. */
-      if (!(flags & ARG_HELP) && *str == '-') {
-	for (end = 0; str[end] && is_opt_char(str[end]); end++);
-	if (end && !is_word_char(str[end])) {
-	  int opt = 0;
-
-	  /* Perform one more check: make sure it actually contains a
-	     letter. */
-	  for (size_t i = 0; i < end; i++) {
-	    if (isalpha(str[i])) {
-	      opt = 1;
-	      break;
-	    }
-	  }
-
-	  if (opt) {
-	    /* It might actually be an option; put it in bold. (Note:
-	       this is still just a guess.) */
-	    if (write_out(out, &index, out_max, "\\fB"))
-	      return 0;
-	    continue;
-	  }
-	}
+      end = find_opt_or_var(str, len, opts, first, flags);
+      if (!(flags & ARG_HELP) && end) {
+	/* It might actually be an option; put it in bold. (Note:
+	   this is still just a guess.) */
+	if (write_out(out, &index, out_max, "\\fB"))
+	  return 0;
+	continue;
       }
 
       /* Check for metasyntactic variables we should put in italics. */
-      for (end = 0; str[end] && is_var_char(str[end]); end++);
-      /* Don't treat "A" and "I" as metasyntactic variables unless
-	 ARG_HELP is in `flags', because they are English words. This
-	 is pretty hacky, and they might actually be metasyntactic
-	 variables after all... */
-      if (end && (flags & ARG_HELP || !is_word_char(str[end])) &&
-	  !(!(flags & ARG_HELP) && end == 1 && strchr("AI", *str))) {
-	int var = 0;
+      if (flags & (ARG_HELP | USAGE_STRING)) {
+	for (end = 0; end < len && is_var_char(str[end]); end++);
+	/* Don't treat "A" and "I" as metasyntactic variables unless
+	   ARG_HELP is in `flags', because they are English words. This
+	   is pretty hacky, and they might actually be metasyntactic
+	   variables after all... */
+	is_var = end && !(end == 1 && strchr("AI", *str));
+      }
+      else {
+	end = find_opt_or_var(str, len, vars1, first, flags);
+	if (!end)
+	  end = find_opt_or_var(str, len, vars2, first, flags);
+	is_var = !!end;
+      }
 
-	/* Perform one more check: make sure it actually contains a
-	   letter. */
-	for (size_t i = 0; i < end; i++) {
-	  if (isalpha(str[i])) {
-	    var = 1;
-	    break;
-	  }
-	}
-
-	if (var) {
-	  /* It might actually be a metasyntactic variable; italicize
-	     it. (Note: this is still just a guess.) */
-	  if (write_out(out, &index, out_max, "\\fI"))
-	    return 0;
-	  continue;
-	}
+      if (is_var) {
+	/* It might actually be a metasyntactic variable; italicize
+	   it. (Note: this is still just a guess.) */
+	if (write_out(out, &index, out_max, "\\fI"))
+	  return 0;
+	continue;
       }
 
       end = 0;
@@ -3944,6 +4292,7 @@ static size_t format_man_str_no_alloc(char *out, size_t out_max,
 		  strchr("\\-", *str) ? "\\" : "", *str))
       return 0;
     str++;
+    len--;
     if (end && !--end && write_out(out, &index, out_max, "\\fR"))
       return 0;
   }
@@ -3993,17 +4342,30 @@ static int write_out(char *out, size_t *index, size_t out_max,
 }
 
 /*
- * Check if `c' is a valid charcter for a metasyntactic variable.
+ * Find an instance of any of `substrs' in `str'. `len' is the length
+ * of `str', for efficiency. If no substrings are found, return zero;
+ * otherwise return the length of the substring.
  */
-static int is_var_char(int c) {
-  return isupper(c) || isdigit(c) || strchr("-_", c);
+static size_t find_opt_or_var(const char *str, size_t len,
+			      char **substrs, int first, int flags) {
+  if (!substrs)
+    return 0;
+  for (char **substr = substrs; *substr; substr++) {
+    const size_t sub_len = strlen(*substr);
+    if ((len == sub_len ||
+	 (len > sub_len &&
+	  (flags & ARG_HELP || !is_word_char(str[sub_len])))) &&
+	!memcmp(str, *substr, sub_len))
+      return sub_len;
+  }
+  return 0;
 }
 
 /*
- * Check if `c' is a valid option character.
+ * Check if `c' is a valid charcter for a metasyntactic variable.
  */
-static int is_opt_char(int c) {
-  return isalnum(c) || strchr("-_", c);
+static int is_var_char(int c) {
+  return c && (isupper(c) || isdigit(c) || strchr("-_", c));
 }
 
 /*
@@ -4290,7 +4652,7 @@ static int man_option_callback(void *data, char *err) {
 			 d->pkg_str, d->date, d->options) ||
       fflush(output) == EOF) {
     snprintf(err, MU_OPT_ERR_MAX,
-	     "cannot print help message: %s", strerror(errno));
+	     "cannot print man page: %s", strerror(errno));
 #ifdef USE_MAN_PIPE
     if (do_man_pipe) {
       fclose(output);
