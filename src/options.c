@@ -276,7 +276,7 @@ static int format_help_man(const char *, char **, const char *,
 			   const char *, const char *, const char *,
 			   const MU_OPT *,
 			   FORMAT_HELP_CALLBACK, void *);
-static char **get_opt_strings(const MU_OPT *);
+static char **get_opt_strings(char *, const MU_OPT *);
 static size_t write_opt_strings(char **, size_t, int *,
 				size_t, const MU_OPT *, int);
 static size_t write_alias_strings(char **, size_t, int *,
@@ -2920,7 +2920,7 @@ static int format_help_man(const char *prog_name, char **usage,
   int env_vars, print_mandatory_args_msg;
   char *tmp, *title_name, *name;
   const MU_OPT *opt, *subopt;
-  char **opt_strings, **usage_strings;
+  char **opt_strings = NULL, **usage_strings = NULL;
   int ret, errno_save;
   /* Used when `date' is NULL. 19 bytes for the year, 2 for the month,
      2 for the date, 2 for the hyphens, and 1 for the terminating null
@@ -2947,15 +2947,6 @@ static int format_help_man(const char *prog_name, char **usage,
     "Kernel Routines"		/* 9 */
   };
   int return_value = 1;
-
-  /* Get the option strings. */
-  usage_strings = NULL;
-  opt_strings = get_opt_strings(options);
-  if (!opt_strings)
-    goto error;
-  usage_strings = get_multiple_usage_strings(usage);
-  if (!usage_strings)
-    goto error;
 
   if (!sect_name) {
     int sect_index;
@@ -3042,15 +3033,21 @@ static int format_help_man(const char *prog_name, char **usage,
   if (!name)
     goto error;
 
+  /* Get the option and usage strings. Note that `name' will now be
+     part of `opt_strings' and will be freed when we free
+     `opt_strings', so we don't need to explicitly free `name'. */
+  opt_strings = get_opt_strings(name, options);
+  if (!opt_strings)
+    goto error;
+  usage_strings = get_multiple_usage_strings(usage);
+  if (!usage_strings)
+    goto error;
+
   /* Get the name to use in the title (same as `name' but ALL
      CAPS). */
   title_name = strdup(name);
-  if (!title_name) {
-    errno_save = errno;
-    free(name);
-    errno = errno_save;
+  if (!title_name)
     goto error;
-  }
   for (char *p = title_name; *p; p++)
     *p = toupper(*p);
 
@@ -3064,7 +3061,6 @@ static int format_help_man(const char *prog_name, char **usage,
   errno_save = errno;
   free(title_name);
   if (ret) {
-    free(name);
     errno = errno_save;
     goto error;
   }
@@ -3073,12 +3069,8 @@ static int format_help_man(const char *prog_name, char **usage,
     tmp = strdup(short_desc);
   else if (asprintf(&tmp, "manual page for %s", pkg_str) < 0)
     tmp = NULL;
-  if (!tmp) {
-    errno_save = errno;
-    free(name);
-    errno = errno_save;
+  if (!tmp)
     goto error;
-  }
 
   /* Print the name and short description. */
   ret = format(data, &cur_col, 0, 0, 0, 0, 0,
@@ -3086,18 +3078,13 @@ static int format_help_man(const char *prog_name, char **usage,
   errno_save = errno;
   free(tmp);
   if (ret) {
-    free(name);
     errno = errno_save;
     goto error;
   }
 
   /* Print the synopsis section header. */
-  if (format(data, &cur_col, 0, 0, 0, 0, 0, ".SH SYNOPSIS\n")) {
-    errno_save = errno;
-    free(name);
-    errno = errno_save;
+  if (format(data, &cur_col, 0, 0, 0, 0, 0, ".SH SYNOPSIS\n"))
     goto error;
-  }
 
   /* Format the possible usages. */
   assert(*usage);
@@ -3108,13 +3095,10 @@ static int format_help_man(const char *prog_name, char **usage,
 	     name, *tmp ? "\n" : "", tmp, usage[1] ? ".br\n" : "");
     errno_save = errno;
     free(tmp);
-    if (ret)
-      break;
-  }
-  free(name);
-  if (ret) {
-    errno = errno_save;
-    goto error;
+    if (ret) {
+      errno = errno_save;
+      goto error;
+    }
   }
 
   /* Print the description section header. */
@@ -3211,31 +3195,34 @@ static int format_help_man(const char *prog_name, char **usage,
   return_value = 0;
 
  error:
-  errno_save = errno;
   free_string_array(opt_strings);
   free_string_array(usage_strings);
-  errno = errno_save;
   return return_value;
 }
 
 /*
  * Return a NULL-terminated list of strings that specify options in
- * `options'. On error, NULL will be returned and `errno' will be set
- * to indicate the error.
+ * `options'. In addition, `prog_name' will be included in the
+ * list. Note that `prog_name' itself will be included, not a copy,
+ * and will be freed when the returned list is freed. If an error
+ * occurs, NULL will be returned, `errno' will be set to indicate the
+ * error, and `prog_name' will be freed.
  */
-static char **get_opt_strings(const MU_OPT *options) {
+static char **get_opt_strings(char *prog_name,
+			      const MU_OPT *options) {
   char **ret;
   size_t len, allocated;
   int err;
 
-  /* Get the length and allocate `ret'. */
-  len = write_opt_strings(NULL, 0, &err, 0, options, 0);
+  /* Get the length and allocate `ret'. +1 for `prog_name'. */
+  len = write_opt_strings(NULL, 0, &err, 0, options, 0) + 1;
   assert(!err);
   /* +1 for terminating NULL. */
   ret = malloc(sizeof(*ret) * (len + 1));
 
   /* Write the strings. */
-  allocated = write_opt_strings(ret, len, &err, 0, options, 0);
+  ret[0] = prog_name;
+  allocated = write_opt_strings(ret, len, &err, 1, options, 0);
   if (err) {
     while (allocated)
       free(ret[--allocated]);
