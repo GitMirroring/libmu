@@ -680,6 +680,14 @@ CHECK_OPTIONS([10], [],
 [$options_name: 'OPT': invalid option
 ], [], [--jar], [--cam])
 
+# STRING should always take precedence over STRING_ALIAS no matter
+# what order they appear in, because the STRING alias is specified
+# before the STRING_ALIAS alias.
+CHECK_OPTIONS([0],
+[Found a string argument: 'foo'
+], [], [],
+[STRING=foo STRING_ALIAS=bar], [STRING_ALIAS=bar STRING=foo])
+
 AT_CLEANUP
 
 AT_BANNER([Text Formatting])

@@ -24,7 +24,15 @@
 
 COLUMNS=65
 export COLUMNS
+
 AN_ENV_VAR=foo ./environ --an-option=bar --another-option=baz
 ANOTHER_ENV_VAR=subopt=foo ./environ
 ENV_SUBOPT=foo ./environ
+
+# AN_ENV_VAR will always take precedence over ALIAS. Also note that
+# the callback is only called once, even though both aliases are
+# specified.
+AN_ENV_VAR=foo ALIAS=bar ./environ
+ALIAS=bar AN_ENV_VAR=foo ./environ
+
 ./environ --help

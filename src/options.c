@@ -224,10 +224,8 @@ static int parse_short_opt(const char *, char *, char *,
 			   const MU_OPT *, int, int);
 static int parse_long_opt(const char *, const char *,
 			  char *, const MU_OPT *, int, int);
-static int parse_env_var(const char *, const char *,
-			 const MU_OPT *, int);
-static int search_env_var(const char *, const MU_OPT *,
-			  const char *, const char *);
+static int parse_env_vars(const char *, char **, const MU_OPT *);
+static int search_env_var(const char *, const MU_OPT *, char **);
 static int handle_option(const char *, enum opt_type, const char *,
 			 const MU_OPT *, int, char *, ...);
 static int parse_subopts(const char *, char *, MU_OPT *);
@@ -466,14 +464,12 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
      take precedence). */
   if (env && !(flags & MU_OPT_CONTINUE &&
 	       *internal_flags & FLAG_FIRST)) {
-    for (; *env; env++) {
-      ret = parse_env_var(argv[0], *env, options, flags);
-      if (MU_OPT_ERR(ret)) {
-	/* Error! */
-	free_opt_args(argv[0], options);
-	args_parsed = ret;
-	goto done;
-      }
+    ret = parse_env_vars(argv[0], env, options);
+    if (MU_OPT_ERR(ret)) {
+      /* Error! */
+      free_opt_args(argv[0], options);
+      args_parsed = ret;
+      goto done;
     }
   }
 
@@ -1503,37 +1499,26 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
 }
 
 /*
- * Parse an environment variable. Note that, unlike options, if an
+ * Parse environment variables. Note that, unlike options, if an
  * unknown environment variable is encountered, it is not treated as
  * an error. Also note that, unlike long options and suboptions,
  * abbreviation is not allowed. Returns zero on success, or an error
  * code on error.
  */
-static int parse_env_var(const char *prog_name, const char *env_var,
-			 const MU_OPT *options, int flags) {
-  const char *arg;
-  int ret;
-
-  arg = strchr(env_var, ARG_SEPARATOR);
-  if (!arg || arg == env_var) {
-    fprintf(stderr, "%s: '%s': invalid environment variable\n",
-	    prog_name, env_var);
-    return MU_OPT_ERR_PARSE;
-  }
-  if (!*++arg)
-    arg = NULL;
-
-  /* Search for the environment variable among regular options. */
-  ret = search_env_var(prog_name, options, env_var, arg);
-  if (ret)
-    return MU_OPT_ERR(ret) ? ret : 0;
-
-  /* Search for the environment variable among suboptions. */
+static int parse_env_vars(const char *prog_name, char **env,
+			  const MU_OPT *options) {
+  /* Search for environment variables. */
   for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
+    int ret = search_env_var(prog_name, opt, env);
+    if (ret)
+      return MU_OPT_ERR(ret) ? ret : 0;
     if (HAS_SUBOPTS(opt)) {
-      ret = search_env_var(prog_name, opt->subopts, env_var, arg);
-      if (ret)
-	return MU_OPT_ERR(ret) ? ret : 0;
+      for (const MU_OPT *subopt = opt->subopts;
+	   !SUBOPT_END(subopt); subopt++) {
+	ret = search_env_var(prog_name, subopt, env);
+	if (ret)
+	  return MU_OPT_ERR(ret) ? ret : 0;
+      }
     }
   }
 
@@ -1542,34 +1527,46 @@ static int parse_env_var(const char *prog_name, const char *env_var,
 }
 
 /*
- * Search for an environment variable `var', with argument `arg', and
+ * Search for environment variables specified by `opt' in `env', and
  * call handle_option() if found. Returs zero if no match was found, a
  * positive number if it does match, or an error code if an error
  * occured.
  */
 static int search_env_var(const char *prog_name,
-			  const MU_OPT *options,
-			  const char *var, const char *arg) {
-  struct match *matches;
-  size_t n_matches;
-  int exact, negate;
-  int ret;
-  const MU_OPT *opt;
+			  const MU_OPT *opt, char **env) {
+  const char *match, *arg;
   char *arg_copy;
+  int ret;
 
-  n_matches = find_opt(&matches, &exact, options, var, OPT_TYPE_ENV);
-  /* We only allow exact matches for environment variables. */
-  if (!exact) {
-    free(matches);
+  if (opt->category || !opt->env_var)
     return 0;
+
+  /* Search for each alias. Aliases which are specified first take
+     higher precedence than those specified after.
+     NOTE: This does not handle negation, but environment variables
+     cannot be negated anyway. */
+  match = NULL;
+  for (const char *alias = opt->env_var;
+       !match && alias; NEXT_ALIAS(alias)) {
+    for (char **var = env; !match && *var; var++) {
+      const size_t alias_len = get_alias_len(alias, '\0');
+      const size_t var_len = strchrnul(*var, ARG_SEPARATOR) - *var;
+      if (alias_len == var_len && !memcmp(alias, *var, alias_len))
+	match = *var;
+    }
   }
-  assert(n_matches == 1);
+
+  if (!match)
+    return 0;
 
   /* We found a match; handle it. */
-  opt = options + matches->index;
-  negate = !!matches->no_prefix;
-  free(matches);
-  if (arg) {
+  arg = strchr(match, ARG_SEPARATOR);
+  if (!arg || arg == match) {
+    fprintf(stderr, "%s: '%s': invalid environment variable\n",
+	    prog_name, match);
+    return MU_OPT_ERR_PARSE;
+  }
+  if (*++arg) {
     if (HAS_SUBOPTS(opt))
       arg_copy = mu_xstrdup(arg);
     else {
@@ -1583,7 +1580,7 @@ static int search_env_var(const char *prog_name,
   else
     arg_copy = NULL;
   ret = handle_option(prog_name, OPT_TYPE_ENV,
-		      var, opt, negate, arg_copy);
+		      match, opt, 0, arg_copy);
   if (arg_copy && arg_copy != arg)
     free(arg_copy);
   return MU_OPT_ERR(ret) ? ret : 1;

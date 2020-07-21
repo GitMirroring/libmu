@@ -222,7 +222,7 @@ int main(int argc, char **argv) {
     {
      .short_opt	= "a",
      .long_opt	= "string",
-     .env_var	= "STRING",
+     .env_var	= "STRING|STRING_ALIAS",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
      .callback_string = str_callback,

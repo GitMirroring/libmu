@@ -62,7 +62,9 @@ int main(int argc, char **argv) {
     {
      .short_opt       = "a",
      .long_opt        = "an-option",
-     .env_var         = "AN_ENV_VAR",
+     /* AN_ENV_VAR will always take precedence over ALIAS since it is
+        specified first below. */
+     .env_var         = "AN_ENV_VAR|ALIAS",
      .has_arg         = MU_OPT_OPTIONAL,
      .arg_type        = MU_OPT_STRING,
      .callback_string = print_opt,
