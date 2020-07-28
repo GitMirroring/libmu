@@ -58,6 +58,7 @@
  */
 static int _MU_SAFE_DECL(print_err, const char *, va_list)
   __attribute__((_mu_safe_format_attr(printf, 1, 0)));
+static int needs_context(const char *);
 
 /*
  * Call mu_vdie(); see below.
@@ -317,6 +318,10 @@ size_t _MU_SAFE_DECL(mu_xconcat_opts,
   return ret;
 }
 
+/***************************\
+|* Static helper functions *|
+\***************************/
+
 /*
  * Print a message for mu_{v,}{die,warn}(). Like perl(1), if `fmt'
  * (after expansion) does not end in a newline, print information
@@ -327,31 +332,102 @@ size_t _MU_SAFE_DECL(mu_xconcat_opts,
  * if we couldn't.
  */
 static int _MU_SAFE_DECL(print_err, const char *fmt, va_list ap) {
-  char *msg;
-  size_t len;
-  int ret, errno_save;
+  char *msg = NULL;
+  int len;
+  int ret = 0, errno_save, context;
+  /* The message printed if the provided one was empty. */
+  char default_msg[] = "an error occured";
 
-  /* We need to expand `fmt' into a temporary string so we can check
-     if it ends in a newline. */
-  len = SAFE_CALL(mu_xvasprintf, &msg, fmt, ap);
-  if (!len) {
-    free(msg);
-    /* Generic error message in case none was supplied. */
-    msg = SAFE_CALL(mu_xstrdup, "an error occurred");
-    len = strlen(msg);
+  /* Check whether we should print context. */
+  context = needs_context(fmt);
+  if (context < 0) {
+    /* We need to expand `fmt' into a temporary string so we can check
+       if it ends in a newline. */
+    len = SAFE_CALL(mu_xvasprintf, &msg, fmt, ap);
+    if (len)
+      context = msg[len - 1] != '\n';
+    else {
+      free(msg);
+      /* Generic error message in case none was supplied. */
+      msg = default_msg;
+      context = 1;
+    }
   }
 
   /* Print the message. */
-  assert(len > 0);
-  if (msg[len - 1] == '\n')
-    ret = fputs(msg, stderr) == EOF;
-  else
-    ret = fprintf(stderr, "%s:%d in function %s: %s\n",
-		  file, line, func, msg) < 0;
+  if (context)
+    ret = fprintf(stderr, "%s:%d in function %s: ",
+		  file, line, func) < 0;
+  if (!ret) {
+    if (msg)
+      ret = fputs(msg, stderr) == EOF;
+    else {
+      len = vfprintf(stderr, fmt, ap);
+      if (len < 0)
+	ret = 1;
+      else if (!len)
+	ret = fputs(default_msg, stderr) == EOF;
+    }
+  }
+  if (!ret && context)
+    ret = putc('\n', stderr) == EOF;
 
-  errno_save = errno;
-  free(msg);
-  errno = errno_save;
+  if (msg && msg != default_msg) {
+    errno_save = errno;
+    free(msg);
+    errno = errno_save;
+  }
 
   return ret;
+}
+
+/*
+ * Check if the format string, `fmt', would end in a newline if
+ * expanded. If it would, return 0. If it wouldn't, return a positive
+ * number. If it cannot be determined without actually expanding the
+ * string, return a negative number.
+ */
+static int needs_context(const char *fmt) {
+  const size_t len = strlen(fmt);
+  char last;
+
+  /* If the string is empty, then it cannot end in a newline. */
+  if (!len)
+    return 1;
+
+  /* If the format string ends in a newline, then the resulting string
+     will as well. */
+  last = fmt[len - 1];
+  if (last == '\n')
+    return 0;
+
+  /*
+   * Format specifiers that could cause the string to end in a newline
+   * are 'c', 's', 'C', and 'S' ('C' and 'S' are obsolete synonyms for
+   * 'lc' and 'ls'). Although 'm' (a GNU extension) expands to a
+   * string ('strerror(errno)'), it will never end in a newline, so we
+   * can ignore it.
+   *
+   * If the string does not end in one of these format specifiers, and
+   * it doesn't end in a newline (which we checked earlier), then the
+   * expanded string cannot end in a newline.
+   */
+  if (!strchr("csCS", (unsigned int)last))
+    return 1;
+
+  /*
+   * OK, so it does end in 'c', 's', 'C', or 'S'. Now, we need to make
+   * sure that's actually a format specifier. The format is fairly
+   * complicated, so let's just check if a '%' appears before the last
+   * character. This will, admittedly, have some false positives,
+   * though it shouldn't have any false negatives.
+   *
+   * Note that we don't have to use strrchr(), because we only care if
+   * a '%' appears before the last character.
+   */
+  if (strchr(fmt, '%'))
+    return -1;
+
+  /* There are no '%' directives at all; we're safe. */
+  return 0;
 }
