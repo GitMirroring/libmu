@@ -566,13 +566,21 @@ Callbacks}.
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions} and @ref{Option Argument Types}).
 
-@item void (*cb_data_destructor) (void *)
-If @code{cb_data} contains dynamically allocated data, set
-@code{cb_data_destructor} to a function which will free all of that
-data, including @code{cb_data} itself if it was dynamically allocated as
-well. As a simple example, if @code{cb_data} was dynamically allocated
-but does not contain dynamically allocated data, you can set this to
-@code{free}. @xref{Freeing Options} and @ref{Ordered Option Parsing}.
+@item int (*cb_data_destructor) (void *@var{data})
+If @code{cb_data} contains dynamically allocated data or anything else
+that needs to be released back to the system (e.g., file descriptors),
+set @code{cb_data_destructor} to a function which will release all of
+that data, including @code{cb_data} itself if it was dynamically
+allocated as well. If an error occurred, e.g., when closing a file
+descriptor, @code{cb_data_destructor} should return nonzero.
+
+As a simple example, if @code{cb_data} was dynamically allocated but
+does not contain dynamically allocated data, you can set this to a
+function which will call @code{free(@var{data})} and return
+@code{0}.
+
+@xref{Freeing Options} and @ref{Ordered Option Parsing} for more
+information.
 
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions} and @ref{Option Argument Types}).
@@ -1433,7 +1441,7 @@ Note: you should never call @code{mu_parse_subopts} more than once with
 the same arguments, and you should not call @code{mu_free_opts} on the
 suboptions. @xref{Parsing Suboptions}.
 
-@deftypefun void mu_free_opts (MU_OPT *@var{options})
+@deftypefun int mu_free_opts (MU_OPT *@var{options})
 This function frees all @code{cb_data} fields in @var{options} for which
 the corresponding @code{cb_data_destructor} field is not
 @code{NULL}. Currently, this is all that this function does, so you
@@ -1453,6 +1461,15 @@ still call @code{mu_free_opts} even if @code{mu_parse_opts} returns
 error. Of course, if you are going to exit the program when
 @code{mu_parse_opts} returns error, you need not call
 @code{mu_free_opts}.
+
+On success, @code{mu_free_opts} returns @code{0}. If any of the
+@code{cb_data_destructor} callbacks returned nonzero (@pxref{Option
+Structure}), then @code{cb_data_destructor} will return
+@code{MU_OPT_ERR_FREE} (@pxref{Option Parsing Errors}). However, even if
+a @code{cb_data_destructor} returns nonzero, the rest of the destructors
+will be called anyway. If you wish to store extra information for the
+error, you can pass a pointer to store that information in
+@code{cb_data}.
 
 Just like @code{free} (@pxref{Freeing after Malloc,,, libc}),
 @code{mu_free_opts} should not be called more than once on the same
@@ -2066,6 +2083,12 @@ of @code{MU_OPT_FILE} (@pxref{Option Structure}).
 This value is returned from @code{mu_parse_opts} when a callback returns
 a nonzero value (@pxref{Option Callbacks}). You can have your callback
 set an error flag if you want more details.
+@end defvr
+
+@defvr Constant MU_OPT_ERR_FREE
+Like @code{MU_OPT_ERR_CALLBACK}, but this value indicates that one or
+more of the @code{cb_data_destructor} callbacks failed. @xref{Freeing
+Options} and @ref{Option Structure}.
 @end defvr
 
 @deftypefn Macro int MU_OPT_ERR (int @var{retval})

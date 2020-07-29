@@ -109,8 +109,8 @@ Release info for Mu:
 
     + MU_FORMAT_TAB_STOP: The default value for `mu_format_tab_stop'.
 
-    + MU_OPT_ERR_PARSE, MU_OPT_ERR_IO, MU_OPT_ERR_CALLBACK: Error
-      codes for mu_parse_opts().
+    + MU_OPT_ERR_PARSE, MU_OPT_ERR_IO, MU_OPT_ERR_CALLBACK,
+      MU_OPT_ERR_FREE: Error codes for mu_parse_opts().
 
 
 

@@ -358,7 +358,7 @@ static void free_string_list(struct string_list *,
 			     struct string_list *);
 static int help_option_callback(int, int, void *, char *);
 static int man_option_callback(void *, char *);
-static void free_help_callback_data(void *);
+static int free_help_callback_data(void *);
 #ifdef USE_MAN_PIPE
 static void report_err(int, const char *, ...)
   __attribute__((format(printf, 2, 3), noreturn));
@@ -533,8 +533,8 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
      longer our first call. Otherwise, free all options. */
   if (flags & MU_OPT_CONTINUE)
     *internal_flags &= ~FLAG_FIRST;
-  else
-    mu_free_opts(options);
+  else if (mu_free_opts(options))
+    return MU_OPT_ERR_FREE;
 
   return args_parsed;
 }
@@ -560,15 +560,22 @@ int mu_parse_subopts(const char *prog_name,
 }
 
 /*
- * Free all callback data that needs to be freed.
+ * Free all callback data that needs to be freed. Returns zero on
+ * success or nonzero if any of the destructor callbacks returned
+ * nonzero. `data' will be passed to each destructor as the second
+ * argument. All destructors will be called, even if one or more fail.
  */
-void mu_free_opts(MU_OPT *options) {
+int mu_free_opts(MU_OPT *options) {
+  int ret = 0;
+
   for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
     if (HAS_SUBOPTS(opt))
-      mu_free_opts(opt->subopts);
+      ret = mu_free_opts(opt->subopts) || ret;
     else if (opt->cb_data && opt->cb_data_destructor)
-      opt->cb_data_destructor(opt->cb_data);
+      ret = opt->cb_data_destructor(opt->cb_data) || ret;
   }
+
+  return ret ? MU_OPT_ERR_FREE : 0;
 }
 
 /*
@@ -4755,10 +4762,11 @@ static int man_option_callback(void *data, char *err) {
 /*
  * Decrement `data''s `ref_count' and free it if it reaches 0.
  */
-static void free_help_callback_data(void *data) {
+static int free_help_callback_data(void *data) {
   struct help_callback_data *d = data;
   if (!--(d->ref_count))
     free(d);
+  return 0;
 }
 
 #ifdef USE_MAN_PIPE

@@ -53,9 +53,10 @@
 #define MU_OPT_ERR_PARSE	-1
 #define MU_OPT_ERR_IO		-2
 #define MU_OPT_ERR_CALLBACK 	-3
+#define MU_OPT_ERR_FREE		-4
 
 /* Check if a value is an error code. */
-#define MU_OPT_ERR(value) ((value) < 0)
+#define MU_OPT_ERR(value) ((value) < 0 && (value) > -5)
 
 enum MU_OPT_HAS_ARG {
   MU_OPT_NONE = 0,
@@ -168,7 +169,7 @@ typedef struct _mu_opt {
     };
   };
   void *cb_data;		/* Data to pass to the callback */
-  void (*cb_data_destructor)(void *); /* Free `cb_data' */
+  int (*cb_data_destructor)(void *); /* Free `cb_data' */
   const char *arg_help;	/* Format of the argument (e.g. "FILE", "WxH",
 			   etc.) */
   const char *help;	/* Description of the option */
@@ -179,7 +180,7 @@ int mu_parse_opts_env(int, char **, char **, MU_OPT *, int, ...);
 void mu_opt_data_init(MU_OPT_DATA *);
 int mu_parse_subopts(const char *, char *, MU_OPT *);
 void mu_shift_args(int *, char ***, int);
-void mu_free_opts(MU_OPT *);
+int mu_free_opts(MU_OPT *);
 size_t mu_concat_opts(MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
 void mu_create_help_option(MU_OPT *, const char *, const char *,
 			   const char *, const char *, const char *,
