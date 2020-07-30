@@ -131,6 +131,7 @@ EOF
 
 # Parse the function definitions and write the macro definitions.
 $/ = ')';
+my $funcs_parsed = 0;
 while (<$in>) {
     next unless /_MU_SAFE_DECL\s*\(([[:alnum:]_]+)\s*,?\s*(.*?)\)/s;
 
@@ -185,6 +186,7 @@ while (<$in>) {
     my $comma = $argstr ? ', ' : '';
     print $out "#define $func($argdef) _MU_SAFE_TR_NAME($func)" .
 	"(__FILE__, __LINE__, __func__$argstr)\n";
+    $funcs_parsed++;
 }
 
 # Close the files if we need to.
@@ -194,3 +196,6 @@ if ($close_in) {
 if ($close_out) {
     close $out or die "Cannot close $out_name: $!";
 }
+
+print "$in_name: $funcs_parsed functions parsed\n"
+    unless $out eq *STDOUT;
