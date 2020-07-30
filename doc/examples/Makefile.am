@@ -40,33 +40,34 @@ examples-local: $(EXAMPLES)
 # extension.
 SUFFIXES = .c.texi
 .c.c.texi:
-	$(SED) -e '1,/^$$/d'					\
-	       -e 's,@,@@,g'					\
-	       -e 's,[{}],@&,g'					\
-	       -e 's,/\*\(@.*\)\*/,\1,g'			\
-	       -e 's/\(@[a-z][a-z]*\)@{\([^}]*\)@}/\1{\2}/g'	\
+	$(AM_V_GEN)$(SED)					\
+		-e '1,/^$$/d'					\
+		-e 's,@,@@,g'					\
+		-e 's,[{}],@&,g'				\
+		-e 's,/\*\(@.*\)\*/,\1,g'			\
+		-e 's/\(@[a-z][a-z]*\)@{\([^}]*\)@}/\1{\2}/g'	\
 	    $< > $@.new
-	mv -f $@.new $@
+	$(AM_V_at)mv -f $@.new $@
 
 # Generate output from the examples. Unfortunately, since implicit
 # rules are a GNU extension, we have to use separate regular rules
 # here. :-(
 option-callback.output.texi: option-callback.run option-callback run-example.sh
-	./run-example.sh $< $@
+	$(AM_V_GEN)./run-example.sh $< $@
 option-ordered.output.texi: option-ordered.run option-ordered run-example.sh
-	./run-example.sh $< $@
+	$(AM_V_GEN)./run-example.sh $< $@
 option-help.output.texi: option-help.run option-help run-example.sh
-	./run-example.sh $< $@
+	$(AM_V_GEN)./run-example.sh $< $@
 option-enum.output.texi: option-enum.run option-enum run-example.sh
-	./run-example.sh $< $@
+	$(AM_V_GEN)./run-example.sh $< $@
 option-negatable.output.texi: option-negatable.run option-negatable run-example.sh
-	./run-example.sh $< $@
+	$(AM_V_GEN)./run-example.sh $< $@
 subopts.output.texi: subopts.run subopts run-example.sh
-	./run-example.sh $< $@
+	$(AM_V_GEN)./run-example.sh $< $@
 environ.output.texi: environ.run environ run-example.sh
-	./run-example.sh $< $@
+	$(AM_V_GEN)./run-example.sh $< $@
 format.output.texi: format.run format run-example.sh
-	./run-example.sh $< $@
+	$(AM_V_GEN)./run-example.sh $< $@
 
 EXTRA_DIST = run-example.as $(EXAMPLE_RUNS) mu
 

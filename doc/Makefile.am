@@ -41,7 +41,7 @@ SUFFIXES = .c .c.texi
 
 # Create the manual directory for putting on the webpage.
 manual: $(info_TEXINFOS) $(mu_TEXINFOS) $(srcdir)/version.texi
-	$(GENDOCS) $(AM_GENDOCS_FLAGS) $(GENDOCS_FLAGS) -o $@ -s $<
+	$(AM_V_GEN)$(GENDOCS) $(AM_GENDOCS_FLAGS) $(GENDOCS_FLAGS) -o $@ -s $<
 clean-local:
 	-rm -rf manual
 
