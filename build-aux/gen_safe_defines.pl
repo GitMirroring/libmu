@@ -93,15 +93,17 @@ EOF
 # Search for the macro that safe.h defines to let safe_defs.h know
 # it's not being included by a dumb user.
 my $test_macro;
+my $last_macro;
 while (<$in>) {
     if (/#\s*define\s+([[:alnum:]_]+)/) {
-	$test_macro = $1;
+	$last_macro = $1;
 	next;
     }
     if (/#\s*include\s*([<"]\Q$out_base\E[>"])/) {
 	die "$1 was included in $in_base without " .
 	    "defining an anti-dumb-user macro"
-	    unless defined $test_macro;
+	    unless defined $last_macro;
+	$test_macro = $last_macro;
 	last;
     }
 }
