@@ -35,9 +35,45 @@ Usage: $0 [INFILE] [OUTFILE]
 Read INFILE, or standard input if not given, and parse it to generate
 the macros for safe.h functions. Write the macro definitions to
 OUTFILE or standard output if not given.
+
+  -q, --quiet  don't print statistics when finished
+  -h, --help   print this help and exit
 EOF
 
-die $usage unless @ARGV <= 2;
+# Check if a string is an option specified by $short and $long.
+sub is_opt {
+    my ($short, $long, $str) = @_;
+    $str = $_ unless defined $str;
+    $str eq "-$short" || "--$long" =~ /^\Q$str\E/;
+}
+
+# Parse options.
+my $quiet = 0;
+my @positional_args;
+my $seen_terminator = 0;
+foreach (@ARGV) {
+    if ($_ eq '--') {
+	$seen_terminator = 1;
+	next;
+    }
+    if ($seen_terminator || !/^-/) {
+	push @positional_args, $_;
+	next;
+    }
+
+    if (is_opt 'q', 'quiet') {
+	$quiet = 1;
+    }
+    elsif (is_opt 'h', 'help') {
+	print $usage;
+	exit;
+    }
+    else {
+	die "$0: invalid option '$_'\n";
+    }
+}
+
+die $usage unless @positional_args <= 2;
 
 sub basename {
     my $name = @_ ? $_[0] : $_;
@@ -45,7 +81,7 @@ sub basename {
     return $1;
 }
 
-my ($in_name, $out_name) = @ARGV;
+my ($in_name, $out_name) = @positional_args;
 my ($close_in, $close_out);
 my ($in, $out);
 if (defined $in_name) {
@@ -198,4 +234,4 @@ if ($close_out) {
 }
 
 print "$in_name: $funcs_parsed functions parsed\n"
-    unless $out eq *STDOUT;
+    unless $quiet || $out eq *STDOUT;

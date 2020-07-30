@@ -30,8 +30,12 @@ pkginclude_HEADERS = compat.h format.h options.h safe.h safe_defs.h
 
 BUILT_SOURCES = safe_defs.h
 
+gen_safe_defs_v = $(gen_safe_defs_v_@AM_V@)
+gen_safe_defs_v_ = $(gen_safe_defs_v_@AM_DEFAULT_V@)
+gen_safe_defs_v_0 = --quiet
+
 safe_defs.h: safe.h $(GEN_SAFE_DEFINES)
-	$(AM_V_GEN)$(PERL) $(GEN_SAFE_DEFINES) $< $@
+	$(AM_V_GEN)$(PERL) $(GEN_SAFE_DEFINES) $(gen_safe_defs_v) $< $@
 
 # Gnulib stuff
 AM_CPPFLAGS = -I$(top_builddir)/lib -I$(top_srcdir)/lib
