@@ -22,7 +22,7 @@ ACLOCAL_AMFLAGS = -I m4
 
 SUBDIRS = lib src doc tests
 
-EXTRA_DIST = m4/gnulib-cache.m4 bootstrap.sh
+EXTRA_DIST = m4/gnulib-cache.m4 bootstrap.sh build-aux/gendocs.sh
 
 # Generate ChangeLog from git history
 @GENERATE_CHANGELOG_RULES@

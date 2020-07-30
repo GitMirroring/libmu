@@ -22,6 +22,8 @@ include examples/examples.mk
 
 SUBDIRS = examples
 
+EXTRA_DIST = gendocs_template
+
 GENDOCS = MAKEINFO='$(MAKEINFO) $(AM_MAKEINFOFLAGS)'	\
 	  $(top_srcdir)/build-aux/gendocs.sh
 AM_GENDOCS_FLAGS = --source 'examples/*.texi'		\
