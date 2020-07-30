@@ -18,13 +18,20 @@
 # along with Mu.  If not, see <https://www.gnu.org/licenses/>.       #
 ######################################################################
 
+GEN_SAFE_DEFINES = $(top_srcdir)/build-aux/gen_safe_defines.pl
+
 lib_LTLIBRARIES = libmu.la
 libmu_la_SOURCES = compat.c compat.h format.c format.h		\
 		   format-internal.h options.c options.h	\
-		   safe.c safe.h
+		   safe.c safe.h safe_defs.h
 libmu_la_LDFLAGS = -version-info $(VERSION_INFO) \
 		   -export-symbols-regex '^_?mu_'
-pkginclude_HEADERS = compat.h format.h options.h safe.h
+pkginclude_HEADERS = compat.h format.h options.h safe.h safe_defs.h
+
+BUILT_SOURCES = safe_defs.h
+
+safe_defs.h: safe.h $(GEN_SAFE_DEFINES)
+	$(AM_V_GEN)$(PERL) $(GEN_SAFE_DEFINES) $< $@
 
 # Gnulib stuff
 AM_CPPFLAGS = -I$(top_builddir)/lib -I$(top_srcdir)/lib

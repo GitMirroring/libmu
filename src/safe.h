@@ -44,46 +44,15 @@
 #define _MU_SAFE_DECL(name, ...)					\
   _MU_SAFE_TR_NAME(name)						\
     (const char *file, int line, const char *func, __VA_ARGS__)
-#define _MU_SAFE_DEF(name, ...)						\
-  _MU_SAFE_TR_NAME(name)(__FILE__, __LINE__, __func__, __VA_ARGS__)
 
-/* Format is part of the '...' so there is always at least one
-   __VA_ARGS__ for a valid call of mu_die(). */
-#define mu_die(stat, ...)	_MU_SAFE_DEF(mu_die, stat, __VA_ARGS__)
-#define mu_warn(...)		_MU_SAFE_DEF(mu_warn, __VA_ARGS__)
-#define mu_vdie(stat, fmt, ap)	_MU_SAFE_DEF(mu_vdie, stat, fmt, ap)
-#define mu_vwarn(fmt, ap)	_MU_SAFE_DEF(mu_vwarn, fmt, ap)
-
-#define mu_xmalloc(size)	_MU_SAFE_DEF(mu_xmalloc, size)
-#define mu_xcalloc(nmemb, size)	_MU_SAFE_DEF(mu_xcalloc, nmemb, size)
-#define mu_xrealloc(ptr, size)	_MU_SAFE_DEF(mu_xrealloc, ptr, size)
-#define mu_xreallocarray(ptr, nmemb, size)		\
-  _MU_SAFE_DEF(mu_xreallocarray, ptr, nmemb, size)
-#define mu_xstrdup(str)		_MU_SAFE_DEF(mu_xstrdup, str)
-#define mu_xstrndup(str, max)	_MU_SAFE_DEF(mu_xstrndup, str, max)
-#define mu_xasprintf(strp, ...)	_MU_SAFE_DEF(mu_xasprintf, strp, __VA_ARGS__)
-#define mu_xvasprintf(strp, fmt, ap)		\
-  _MU_SAFE_DEF(mu_xvasprintf, strp, fmt, ap)
-#define mu_xformat(s, c, g, w, i, si, ...)			\
-  _MU_SAFE_DEF(mu_xformat, s, c, g, w, i, si, __VA_ARGS__)
-#define mu_xformat_string(c, g, w, i, s, ...)		\
-  _MU_SAFE_DEF(mu_xformat, c, g, w, i, s, __VA_ARGS__)
-#define mu_xvformat(s, c, g, w, i, si, f, a)		\
-  _MU_SAFE_DEF(mu_xvformat, s, c, g, w, i, si, f, a)
-#define mu_xvformat_string(c, g, w, i, s, f, a)		\
-  _MU_SAFE_DEF(mu_xvformat_string, c, g, w, i, s, f, a)
-#define mu_xformat_help(s, n, u, d, nt, o)		\
-  _MU_SAFE_DEF(mu_xformat_help, s, n, u, d, nt, o)
-#define mu_xformat_help_string(n, u, d, nt, o, g, w)		\
-  _MU_SAFE_DEF(mu_xformat_help_string, n, u, d, nt, o, g, w)
-#define mu_xformat_help_man(s, n, u, sd, d, nt, sc, sn, p, dt, o)\
-  _MU_SAFE_DEF(mu_xformat_help_man(s, n, u, sd, d, nt,		 \
-				   sc, sn, p, dt, o))
-#define mu_xformat_help_man_string(n, u, sd, d, nt, sc, sn, p, dt, o)\
-  _MU_SAFE_DEF(mu_xformat_help_man_string(n, u, sd, d, nt,	     \
-					  sc, sn, p, dt, o))
-#define mu_xconcat_opts(res, a, b, extra)		\
-  _MU_SAFE_DEF(mu_xconcat_opts, res, a, b, extra)
+/* Include definitions for the functions declared here. Define
+   _MU_SAFE_H_INTERNAL so that safe_defs.h knows it's not just some
+   dumb user trying to include it. */
+#define _MU_SAFE_H_INTERNAL
+#include "safe_defs.h"
+/* Undefine _MU_SAFE_H_INTERNAL so that if a dumb user does try to
+   include safe_defs.h, safe_defs.h will detect it. */
+#undef _MU_SAFE_H_INTERNAL
 
 void _MU_SAFE_DECL(mu_die, int, const char *, ...)
   __attribute__((_mu_safe_format_attr(printf, 2, 3), noreturn));

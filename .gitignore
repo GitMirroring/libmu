@@ -39,7 +39,17 @@ Makefile
 Makefile.in
 /aclocal.m4
 /autom4te.cache/
-/build-aux/
+/build-aux/ar-lib
+/build-aux/compile
+/build-aux/config.guess
+/build-aux/config.sub
+/build-aux/depcomp
+/build-aux/gendocs.sh
+/build-aux/install-sh
+/build-aux/ltmain.sh
+/build-aux/mdate-sh
+/build-aux/missing
+/build-aux/texinfo.tex
 /config.cache
 /config.h
 /config.h.in
@@ -73,6 +83,7 @@ Makefile.in
 /tests/programs/.libs
 
 # Built sources
+/src/safe_defs.h
 /doc/examples/run-example.sh.in
 /doc/examples/run-example.sh
 

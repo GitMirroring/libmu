@@ -75,6 +75,11 @@ gl_EARLY
 AC_PROG_MKDIR_P
 AC_PROG_SED
 
+# We need Perl to generate src/safe_defs.h. However, most users will
+# not need to generate src/safe_defs.h (since it's included in the
+# distribution), and therefore will not need Perl.
+AM_MISSING_PROG([PERL], [perl])
+
 dnl Don't check for git because AX_GENERATE_CHANGELOG checks for it
 dnl anyway. TODO: Maybe we shouldn't depend on this?
 

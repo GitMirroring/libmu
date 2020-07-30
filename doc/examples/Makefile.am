@@ -29,7 +29,7 @@ LDADD = $(top_builddir)/src/libmu.la
 
 # In case the user tries to build examples before the source.
 $(top_builddir)/src/libmu.la:
-	cd $(top_builddir)/src && $(MAKE) $(AM_MAKEFLAGS) libmu.la
+	cd $(top_builddir)/src && $(MAKE) $(AM_MAKEFLAGS)
 
 # Build all examples.
 examples-local: $(EXAMPLES)
