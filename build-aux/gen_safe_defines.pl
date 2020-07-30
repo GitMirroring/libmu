@@ -108,6 +108,16 @@ while (<$in>) {
 die "\"$out_base\" is never included from $in_base"
     unless defined $test_macro;
 
+# Make sure it's undefined after safe_defs.h is included.
+my $is_undefined = 0;
+while (<$in>) {
+    if (/#\s*undef\s+([[:alnum:]_]+)/ && $1 eq $test_macro) {
+	$is_undefined = 1;
+	last;
+    }
+}
+die "$test_macro is never undefined" unless $is_undefined;
+
 # Make sure the output file is included from the input file.
 print $out
     <<EOF;
