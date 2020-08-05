@@ -2092,9 +2092,7 @@ Options} and @ref{Option Structure}.
 @end defvr
 
 @deftypefn Macro int MU_OPT_ERR (int @var{retval})
-This macro returns true if @var{retval} indicates an error when returned
-from @code{mu_parse_opts}. All error codes are less than zero, and
-calling this macro is equivalent to @code{@var{retval} < 0}.
+This macro returns true if @var{retval} is one of the above error codes.
 @end deftypefn
 
 @node Formatting Text
