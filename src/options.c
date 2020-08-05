@@ -52,8 +52,6 @@
 # include <fcntl.h>
 #endif
 
-extern char **environ;
-
 #include "sig2str.h"
 #include "safe.h"
 #include "format-internal.h"
@@ -388,6 +386,7 @@ void mu_shift_args(int *argc, char ***argv, int amount) {
  */
 int mu_parse_opts(int argc, char **argv,
 		  MU_OPT *options, int flags, ...) {
+  extern char **environ;
   MU_OPT_DATA *internal_flags;
 
   if (flags & MU_OPT_CONTINUE) {
