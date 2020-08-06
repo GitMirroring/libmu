@@ -461,8 +461,8 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
 
   /* Parse the environment first (because command line options should
      take precedence). */
-  if (env && !(flags & MU_OPT_CONTINUE &&
-	       *internal_flags & FLAG_FIRST)) {
+  if (env && (!(flags & MU_OPT_CONTINUE) ||
+	      *internal_flags & FLAG_FIRST)) {
     ret = parse_env_vars(argv[0], env, options);
     if (MU_OPT_ERR(ret)) {
       /* Error! */
