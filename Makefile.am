@@ -42,9 +42,11 @@ gitcheck:
 	-chmod -R a+w mu-git
 	-rm -rf mu-git
 	$(GIT) clone . mu-git
-# Copy uncommitted changes as well.
-	for file in `$(GIT) ls-tree -r --name-only HEAD`; do	\
-	    cp -fP "$$file" "mu-git/$$file" || exit;		\
+# Copy uncommitted changes as well. Copy to `dirname "mu-git/$$file"`
+# rather than simply "mu-git/$$file" in order to copy symbolic links
+# properly.
+	for file in `$(GIT) ls-tree -r --name-only HEAD`; do		\
+	    cp -fP "$$file" "`dirname "mu-git/$$file"`/" || exit;	\
 	done
 	mu-git/bootstrap.sh --configure='$(AM_DISTCHECK_CONFIGURE_FLAGS) $(DISTCHECK_CONFIGURE_FLAGS) $(GITCHECK_CONFIGURE_FLAGS)'
 	cd mu-git && $(MAKE) $(AM_MAKEFLAGS) DISTCHECK_CONFIGURE_FLAGS='$(DISTCHECK_CONFIGURE_FLAGS)' examples distcheck
