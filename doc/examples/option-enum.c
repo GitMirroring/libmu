@@ -30,6 +30,7 @@
 
 #include <stdio.h>
 #include <mu/options.h>
+#include <mu/safe.h>            /* For mu_opt_context_x{new,free} */
 
 enum selection { FOO, BAR, BAZ };
 
@@ -37,7 +38,7 @@ int main(int argc, char **argv) {
   enum selection sel;
   int found_sel;
   int ret;
-  MU_ENUM_VALUE enum_table[] = {
+  const MU_ENUM_VALUE enum_table[] = {
     /* Aliases can be specified for enumerated arguments. */
     { "foo|alias-foo", FOO },
     { "bar", BAR },
@@ -47,7 +48,7 @@ int main(int argc, char **argv) {
     /* This terminates the enumeration specification. */
     { 0 }
   };
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt       = "s",
      .long_opt        = "selection",
@@ -70,11 +71,14 @@ int main(int argc, char **argv) {
      .found_arg       = &found_sel,
      .arg             = &sel
     },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
+  MU_OPT_CONTEXT *context;
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
+  context = mu_opt_context_xnew(argc, argv, options, MU_OPT_PERMUTE);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
 

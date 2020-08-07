@@ -45,6 +45,7 @@
 #define MU_HELP_MAN_SHORT	0b00001000
 #define MU_HELP_MAN_LONG	0b00010000
 #define MU_HELP_ENV		0b00100000
+#define MU_HELP_PREPEND		0b01000000
 #define MU_HELP_BOTH		(MU_HELP_SHORT | MU_HELP_LONG)
 #define MU_HELP_MAN_BOTH	(MU_HELP_MAN_SHORT | MU_HELP_MAN_LONG)
 #define MU_HELP_ALL (MU_HELP_BOTH | MU_HELP_MAN_BOTH | MU_HELP_ENV)
@@ -53,10 +54,9 @@
 #define MU_OPT_ERR_PARSE	-1
 #define MU_OPT_ERR_IO		-2
 #define MU_OPT_ERR_CALLBACK 	-3
-#define MU_OPT_ERR_FREE		-4
 
 /* Check if a value is an error code. */
-#define MU_OPT_ERR(value) ((value) < 0 && (value) > -5)
+#define MU_OPT_ERR(value) ((value) < 0 && (value) > -4)
 
 enum MU_OPT_HAS_ARG {
   MU_OPT_NONE = 0,
@@ -78,8 +78,8 @@ enum MU_OPT_ARG_TYPE {
   MU_OPT_SUBOPT
 };
 
-/* An opaque data type to pass to mu_parse_opts(). */
-typedef int MU_OPT_DATA;
+/* For mu_opt_context_add_options(). */
+enum MU_OPT_WHERE { MU_OPT_PREPEND, MU_OPT_APPEND };
 
 /* An enumerator specification for arguments of type MU_OPT_ENUM. */
 typedef struct _mu_enum_value {
@@ -165,7 +165,7 @@ typedef struct _mu_opt {
     struct {
       /* Suboption arguments. */
       int (*callback_subopt)(int, void *, char *);
-      struct _mu_opt *subopts;	/* The suboptions themselves */
+      const struct _mu_opt *subopts; /* The suboptions themselves */
     };
   };
   void *cb_data;		/* Data to pass to the callback */
@@ -175,32 +175,29 @@ typedef struct _mu_opt {
   const char *help;	/* Description of the option */
 } MU_OPT;
 
-int mu_parse_opts(int, char **, MU_OPT *, int, ...);
-int mu_parse_opts_env(int, char **, char **, MU_OPT *, int, ...);
-void mu_opt_data_init(MU_OPT_DATA *);
-int mu_parse_subopts(const char *, char *, MU_OPT *);
+typedef struct _mu_opt_context MU_OPT_CONTEXT;
+
+MU_OPT_CONTEXT *mu_opt_context_new(int, char **, const MU_OPT *, int);
+MU_OPT_CONTEXT *mu_opt_context_new_with_env(int, char **, char **,
+					    const MU_OPT *, int);
+int mu_opt_context_free(MU_OPT_CONTEXT *);
+int mu_parse_opts(MU_OPT_CONTEXT *);
+int mu_parse_subopts(const char *, char *, const MU_OPT *);
+int mu_free_subopts(const MU_OPT *);
 void mu_shift_args(int *, char ***, int);
-int mu_free_opts(MU_OPT *);
-size_t mu_concat_opts(MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
-void mu_create_help_option(MU_OPT *, const char *, const char *,
-			   const char *, const char *, const char *,
-			   const char *, const char *, const char *,
-			   const char *, int);
-int mu_format_help(FILE *, const char *, const char *,
-		   const char *, const char *, const MU_OPT *);
-char *mu_format_help_string(const char *, const char *, const char *,
-			    const char *, const MU_OPT *,
+int mu_opt_context_add_options(MU_OPT_CONTEXT *, const MU_OPT *,
+			       enum MU_OPT_WHERE);
+void mu_opt_context_add_help(MU_OPT_CONTEXT *, const char *,
+			     const char *, const char *, const char *,
+			     const char *, const char *, const char *,
+			     const char *);
+int mu_opt_context_add_help_options(MU_OPT_CONTEXT *, int);
+int mu_format_help(FILE *, const MU_OPT_CONTEXT *);
+char *mu_format_help_string(const MU_OPT_CONTEXT *,
 			    unsigned short, unsigned short)
   __attribute__((malloc));
-int mu_format_help_man(FILE *, const char *, const char *,
-		       const char *, const char *, const char *,
-		       const char *, const char *, const char *,
-		       const char *, const MU_OPT *);
-char *mu_format_help_man_string(const char *, const char *,
-				const char *, const char *,
-				const char *, const char *,
-				const char *, const char *,
-				const char *, const MU_OPT *)
+int mu_format_help_man(FILE *, const MU_OPT_CONTEXT *);
+char *mu_format_help_man_string(const MU_OPT_CONTEXT *)
   __attribute__((malloc));
 
 #endif /* !_MU_OPTIONS_H */

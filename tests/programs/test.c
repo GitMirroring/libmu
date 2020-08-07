@@ -48,46 +48,8 @@ const char *prog_name = NULL;
  * Static helper functions
  */
 static char **split(const char *, int, char **);
-
-/*
- * Print the name of the program and exit.
- */
-int _test_print_name(void *data, char *err) {
-  if (puts(prog_name) == EOF) {
-    snprintf(err, MU_OPT_ERR_MAX,
-	     "cannot print program name, '%s': %s",
-	     prog_name, strerror(errno));
-    return 1;
-  }
-  exit(0);
-}
-
-/*
- * Print version information and exit.
- */
-int _test_print_version(void *data, char *err) {
-  const char *name = data;
-  unsigned short col = 0;
-
-  if (mu_format(stdout, &col, 0, 70, 0, 0,
-"%s: part of the " PACKAGE_STRING " test suite.\n\
-Copyright (C) 2020 Asher Gordon <AsDaGo@posteo.net>\n\
-\n\
-This test suite is part of " PACKAGE_NAME ".\n\
-\n"
-PACKAGE_NAME " comes with ABSOLUTELY NO WARRANTY. You can \
-redistribute and/or modify " PACKAGE_NAME " under the terms of the \
-GNU General Public License, version 3 or, at your option, any later \
-version.\n\
-\n\
-For more information, see the file COPYING.\n", name) < 0 ||
-      fflush(stdout) == EOF) {
-    snprintf(err, MU_OPT_ERR_MAX,
-	     "cannot print version information: %s", strerror(errno));
-    return 1;
-  }
-  exit(0);
-}
+static int print_name(void *, char *);
+static int print_version(void *, char *);
 
 /*
  * Initialize the test program. This must be called first thing in
@@ -95,7 +57,8 @@ For more information, see the file COPYING.\n", name) < 0 ||
  */
 void test_init(int argc, char **argv) {
   int has_version_opt;
-  MU_OPT options[] = {
+  /* A dummy version option to test if that was given. */
+  const MU_OPT vers_opt[] = {
     {
      .short_opt	= "v",
      .long_opt	= "version",
@@ -110,6 +73,8 @@ void test_init(int argc, char **argv) {
   };
   const char *valgrind;
   char **vg_argv;
+  MU_OPT_CONTEXT *context;
+  int ret;
 
   prog_name = argv[0];
 
@@ -122,11 +87,13 @@ void test_init(int argc, char **argv) {
   /* Check if we were given the '--version' option. If we were, we
      don't want to run under valgrind, because we're probably being
      called from AT_TESTED, not as an actual test. */
-  if (MU_OPT_ERR(mu_parse_opts(argc, argv, options,
-			       MU_OPT_ALLOW_INVALID))) {
+  context = mu_opt_context_xnew(argc, argv, vers_opt,
+				MU_OPT_ALLOW_INVALID);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
+  if (MU_OPT_ERR(ret))
     mu_die(-1, "error while looking for '--version' "
 	   "(this should not be happening)");
-  }
   if (has_version_opt)
     return;
 
@@ -151,6 +118,48 @@ void test_init(int argc, char **argv) {
   execvp(vg_argv[0], vg_argv);
   mu_die(1, "%s: failed to execute '%s': %s\n",
 	 prog_name, vg_argv[0], strerror(errno));
+}
+
+/*
+ * Return a new option parsing context based on the given arguments.
+ */
+MU_OPT_CONTEXT *test_new_context(int argc, char **argv,
+				 const MU_OPT *options, int flags,
+				 const char *name, const char *usage,
+				 const char *short_desc,
+				 const char *desc) {
+  /* Extra options to add to `options'. */
+  const MU_OPT name_opt[] = {
+    {
+     .long_opt	= "name",
+     .has_arg	= MU_OPT_NONE,
+     .callback_none = print_name,
+     .help	=
+     "print the name that this program was called as and exit"
+    },
+    { 0 }
+  };
+  const MU_OPT version_opt[] = {
+    {
+     .short_opt	= "v",
+     .long_opt	= "version",
+     .has_arg	= MU_OPT_NONE,
+     .callback_none = print_version,
+     .cb_data	= (void *)name,
+     .help	= "print version information and exit"
+    },
+    { 0 }
+  };
+  MU_OPT_CONTEXT *const context =
+    mu_opt_context_xnew(argc, argv, options, flags);
+  mu_opt_context_add_help(context, usage, short_desc, desc,
+			  "Report bugs and test failures to "
+			  PACKAGE_BUGREPORT ".", "1", NULL,
+			  PACKAGE_STRING " Test Suite", NULL);
+  mu_opt_context_xadd_options(context, name_opt, MU_OPT_APPEND);
+  mu_opt_context_xadd_help_options(context, MU_HELP_ALL);
+  mu_opt_context_xadd_options(context, version_opt, MU_OPT_APPEND);
+  return context;
 }
 
 /*
@@ -361,4 +370,44 @@ static char **split(const char *arg,
   argv[argc + append_argc] = NULL;
 
   return argv;
+}
+
+/*
+ * Print the name of the program and exit.
+ */
+static int print_name(void *data, char *err) {
+  if (puts(prog_name) == EOF) {
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot print program name, '%s': %s",
+	     prog_name, strerror(errno));
+    return 1;
+  }
+  exit(0);
+}
+
+/*
+ * Print version information and exit.
+ */
+static int print_version(void *data, char *err) {
+  const char *name = data;
+  unsigned short col = 0;
+
+  if (mu_format(stdout, &col, 0, 70, 0, 0,
+"%s: part of the " PACKAGE_STRING " test suite.\n\
+Copyright (C) 2020 Asher Gordon <AsDaGo@posteo.net>\n\
+\n\
+This test suite is part of " PACKAGE_NAME ".\n\
+\n"
+PACKAGE_NAME " comes with ABSOLUTELY NO WARRANTY. You can \
+redistribute and/or modify " PACKAGE_NAME " under the terms of the \
+GNU General Public License, version 3 or, at your option, any later \
+version.\n\
+\n\
+For more information, see the file COPYING.\n", name) < 0 ||
+      fflush(stdout) == EOF) {
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot print version information: %s", strerror(errno));
+    return 1;
+  }
+  exit(0);
 }

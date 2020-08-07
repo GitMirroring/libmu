@@ -30,6 +30,7 @@
 
 #include <stdio.h>
 #include <mu/options.h>
+#include <mu/safe.h>            /* For mu_opt_context_x{new,free} */
 
 /* Print a message when we find the negatable option. Usually, we
    shouldn't use a callback for negatable options, but we are just
@@ -43,7 +44,7 @@ static int print_negatable(int value, void *data, char *err) {
 int main(int argc, char **argv) {
   int found_negatable;
   int ret;
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt          = "n",
      .long_opt           = "negatable",
@@ -52,11 +53,14 @@ int main(int argc, char **argv) {
      .found_opt          = &found_negatable,
      .callback_negatable = print_negatable
     },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
+  MU_OPT_CONTEXT *context;
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
+  context = mu_opt_context_xnew(argc, argv, options, MU_OPT_PERMUTE);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
 

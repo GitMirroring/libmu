@@ -38,18 +38,6 @@
 #include <options.h>
 #include <safe.h>
 
-/* The name of this test, what it tests, a description of the command
-   line options and arguments, and a short usage description. */
-#define TEST_NAME	"Options"
-#define TEST_SUBJECT	"option parsing"
-#define TEST_USAGE						     \
-  "[PERMUTE|BUNDLE|ALLOW-INVALID]... [ENV_VAR=VAL]... [OPTIONS]..."
-#define TEST_DESC						\
-  "The first arguments specified are the flags to pass to "	\
-  "mu_parse_opts(). The arguments after (and including) the "	\
-  "first non-flag argument are options and positional "		\
-  "arguments (which will be printed)."
-
 #include "test.h"
 
 #define FILE_OPT						\
@@ -104,7 +92,7 @@ int main(int argc, char **argv) {
     { "baz", TEST_BAZ },
     { 0 }
   };
-  MU_OPT suboptions[] = {
+  const MU_OPT suboptions[] = {
     { .category		= "I/O suboptions" },
     {
      .subopt_name	= "file",
@@ -152,7 +140,7 @@ int main(int argc, char **argv) {
     },
     { 0 }
   };
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt	= "f",
      .long_opt	= "file",
@@ -391,14 +379,26 @@ int main(int argc, char **argv) {
      .cb_data	= "z",
      .help	= "an option named 'z'"
     },
-    TEST_OPT_END
+    { 0 }
+  };
+  const MU_OPT extra_opt[] = {
+    {
+     .long_opt	= "extra",
+     .has_arg	= MU_OPT_NONE,
+     .callback_none = print_opt,
+     .cb_data	= "extra",
+     .help	=
+     "an extra option, present only when the "
+     "ADD_EXTRA_OPT environment variable is set"
+    },
+    { 0 }
   };
   int ret;
   int flags = 0;
+  MU_OPT_CONTEXT *context;
+  const char *add_extra_opt;
 
   test_init(argc, argv);
-
-  test_create_help_option(options);
 
   /* Get the flags to use for parsing options and also set any
      environment variables passed on the command line. */
@@ -436,8 +436,36 @@ int main(int argc, char **argv) {
     mu_shift_args(&argc, &argv, 1);
   }
 
+  context =
+    TEST_NEW_CONTEXT(flags, "Options",
+		     "[PERMUTE|BUNDLE|ALLOW-INVALID]... "
+		     "[ENV_VAR=VAL]... [OPTIONS]...", "option parsing",
+		     "The first arguments specified are the flags to "
+		     "pass to mu_parse_opts(). The arguments after "
+		     "(and including) the first non-flag argument "
+		     "are options and positional arguments (which "
+		     "will be printed).");
+
+  /* Add the extra option if the ADD_EXTRA_OPT environment variable is
+     set. */
+  add_extra_opt = getenv("ADD_EXTRA_OPT");
+  if (add_extra_opt) {
+    if (!strcasecmp(add_extra_opt, "prepend")) {
+      puts("Prepending the extra option.");
+      mu_opt_context_xadd_options(context, extra_opt, MU_OPT_PREPEND);
+    }
+    else if (!strcasecmp(add_extra_opt, "append")) {
+      puts("Appending the extra option.");
+      mu_opt_context_xadd_options(context, extra_opt, MU_OPT_APPEND);
+    }
+    else
+      mu_die(1, "%s: invalid value for ADD_EXTRA_OPT: '%s'\n",
+	     argv[0], add_extra_opt);
+  }
+
   /* Now parse the options. */
-  ret = mu_parse_opts(argc, argv, options, flags);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 10;		    /* 10 to indicate failed option parsing */
   mu_shift_args(&argc, &argv, ret);

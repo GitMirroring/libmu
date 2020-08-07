@@ -36,10 +36,6 @@
 #include <options.h>
 #include <safe.h>
 
-/* The name of this test and what it tests. */
-#define TEST_NAME	"Safety"
-#define TEST_SUBJECT	"safety functions"
-
 #include "test.h"
 
 /*
@@ -54,14 +50,15 @@ static int xreallocarray_callback(int, const char *, void *, char *);
 static int print_size_max(void *, char *);
 
 int main(int argc, char **argv) {
-  MU_OPT options[] = {
+  MU_OPT_CONTEXT *context;
+  const MU_OPT options[] = {
     {
      .short_opt	= "d",
      .long_opt	= "die",
      .has_arg	= MU_OPT_REQUIRED,
      .arg_type	= MU_OPT_STRING,
      .callback_string = die_callback,
-     .cb_data	= options,
+     .cb_data	= &context,
      .arg_help	= "STATUS,MESSAGE",
      .help	= "call mu_die(STATUS, MESSAGE)"
     },
@@ -120,21 +117,24 @@ int main(int argc, char **argv) {
      "maximum number a 'size_t' can hold, an arbitrary "
      "number, and the first divided by the second"
     },
-    TEST_OPT_END
+    { 0 }
   };
   int ret;
 
   test_init(argc, argv);
 
-  test_create_help_option(options);
-  ret = mu_parse_opts(argc, argv, options, 0);
+  context =
+    TEST_NEW_CONTEXT_NODESC(0, "Safety", NULL, "safety functions");
+
+  ret = mu_parse_opts(context);
   if (MU_OPT_ERR(ret))
     return 1;
   mu_shift_args(&argc, &argv, ret);
   if (argc > 1) {
-    test_format_help(stderr, options);
+    mu_format_help(stderr, context);
     return 1;
   }
+  mu_opt_context_xfree(context);
   return 0;
 }
 
@@ -152,14 +152,14 @@ static int die_callback(int has_arg, const char *arg,
 			void *data, char *err) {
   int status;
   const char *msg;
-  MU_OPT *options = data;
+  MU_OPT_CONTEXT **context = data;
 
   if (get_int_str(&status, &msg, arg, err))
     return 1;
 
   /* This isn't really necessary, but it stops valgrind from warning,
      which allows us to check for real leaks. */
-  mu_free_opts(options);
+  mu_opt_context_xfree(*context);
 
   mu_die(status, "%s", msg);
 }

@@ -15,14 +15,27 @@ Release info for Mu:
       rather than '...'. The *_string variants return a string with
       the formatted text rather than printing it to a file.
 
-    + mu_parse_opts, mu_parse_opts_env: Parse options and environment
-      variables. Intended to be a replacement for GNU getopt_long()
-      and getopt_long_only(). Supports both long and short options.
+    + mu_opt_context_new, mu_opt_context_new_with_env,
+      mu_opt_context_free: Create and free option parsing contexts.
 
-    + mu_opt_data_init: Initialize a value of type MU_OPT_DATA.
+    + mu_opt_context_add_options: Add extra options to an option
+      parsing context.
+
+    + mu_parse_opts: Parse options and environment variables. Intended
+      to be a replacement for GNU getopt_long() and
+      getopt_long_only(). Supports both long and short options.
 
     + mu_parse_subopts: Parse suboptions. Normally, you should not use
       this directly.
+
+    + mu_free_subopts: Free suboptions. Only use this with suboptions
+      that you pass to mu_parse_subopts().
+
+    + mu_opt_context_add_help: Add usage information to an option
+      parsing context.
+
+    + mu_opt_context_add_help_options: Add help options to an option
+      parsing context.
 
     + mu_format_help, mu_format_help_string: Format a help message
       from a list of options. mu_format_help prints the help message
@@ -31,13 +44,6 @@ Release info for Mu:
     + mu_format_help_man, mu_format_help_man_string: Like
       mu_format_help() and mu_format_help_string() respectively, but
       formats output in roff(7) format to be processed by man(1).
-
-    + mu_concat_opts: Concatenate two option lists, optionally
-      allocating some extra space as well.
-
-    + mu_free_opts: Free data that needs to be freed. This will be
-      called automatically by mu_parse_opts() unless the
-      MU_OPT_CONTINUE flag is given.
 
     + mu_shift_args: Shift the given arguments by the given amount.
 
@@ -54,10 +60,13 @@ Release info for Mu:
     + mu_xmalloc, mu_xcalloc, mu_xrealloc, mu_xreallocarray,
       mu_xstrdup, mu_xstrndup, mu_xasprintf, mu_xvasprintf,
       mu_xformat, mu_xformat_string, mu_xvformat, mu_xvformat_string,
+      mu_opt_context_xnew, mu_opt_context_xnew_with_env,
+      mu_opt_context_xfree, mu_xfree_subopts,
+      mu_opt_context_xadd_options, mu_opt_context_xadd_help_options,
       mu_xformat_help, mu_xformat_help_string, mu_xformat_help_man,
-      mu_xformat_help_man_string, mu_xconcat_opts: Safe versions of
-      their non-x equivalents. These functions terminate the program
-      on error rather than returning.
+      mu_xformat_help_man_string: Safe versions of their non-x
+      equivalents. These functions terminate the program on error
+      rather than returning.
 
   * Variables added:
 
@@ -72,15 +81,13 @@ Release info for Mu:
     + enum MU_OPT_ARG_TYPE: The type of the argument that the option
       takes (e.g., int, string, etc.).
 
-    + MU_OPT_DATA: An opaque structure used to keep track of data
-      between calls when the MU_OPT_CONTINUE flag is passed to
-      mu_parse_opts().
-
     + MU_ENUM_VALUE: A structure to specify enumerated arguments to
       options which take enumerated arguments.
 
     + MU_OPT: The option structure; pass a list of these to
-      mu_parse_opts().
+      mu_opt_context_new().
+
+    + MU_OPT_CONTEXT: An opaque context for option parsing.
 
   * Function-like macros added:
 
@@ -109,8 +116,8 @@ Release info for Mu:
 
     + MU_FORMAT_TAB_STOP: The default value for `mu_format_tab_stop'.
 
-    + MU_OPT_ERR_PARSE, MU_OPT_ERR_IO, MU_OPT_ERR_CALLBACK,
-      MU_OPT_ERR_FREE: Error codes for mu_parse_opts().
+    + MU_OPT_ERR_PARSE, MU_OPT_ERR_IO, MU_OPT_ERR_CALLBACK: Error
+      codes for mu_parse_opts().
 
 
 

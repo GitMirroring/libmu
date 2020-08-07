@@ -110,9 +110,12 @@
    the terminal width. */
 #define USAGE_DEFAULT_WIDTH 80
 
-/* Internal flags for mu_parse_opts{,_env}(). */
-#define FLAG_STOP_PARSING	0b00000001
-#define FLAG_FIRST		0b00000010
+/* Internal flags for parsing options. Note: these must not conflict
+   with the user-visible flags in options.h. */
+#define FLAG_STOP_PARSING	0b00010000
+#define FLAG_FIRST		0b00100000
+#define FLAG_POSIXLY_CORRECT	0b01000000
+#define FLAG_FREE_OPTS		0b10000000
 
 /* Flags for format_man_str(). */
 #define ARG_HELP		0b00000001
@@ -132,6 +135,21 @@ enum opt_type {
 enum help_type {
   HELP_TYPE_PLAIN,
   HELP_TYPE_MAN
+};
+
+/* A structure that contains the data for parsing options. */
+struct _mu_opt_context {
+  int argc;
+  char **argv;
+  char **env;
+  const MU_OPT *options;
+  unsigned char flags;
+  size_t index;
+
+  /* Help data: */
+  enum help_type default_format;
+  const char *usage, *short_desc, *desc, *notes,
+    *section, *sect_name, *pkg_str, *date;
 };
 
 typedef union opt_arg {
@@ -158,16 +176,6 @@ typedef int FORMAT_HELP_CALLBACK(void *, unsigned short *,
 struct string_list {
   char *str;
   struct string_list *next;
-};
-
-/* This is for formatting the usage message with
-   help_option_callback(). */
-struct help_callback_data {
-  unsigned ref_count;
-  enum help_type default_format;
-  const char *prog_name, *usage, *short_desc, *desc,
-    *notes, *section, *sect_name, *pkg_str, *date;
-  MU_OPT *options;
 };
 
 /* This is used for find_unambiguously(). */
@@ -200,6 +208,7 @@ static const MU_ENUM_VALUE help_type_values[] = {
  * Static helper functions
  */
 static void switch_args(char **, int, int);
+static int free_opts(const MU_OPT *, int);
 static size_t get_opts_len(const MU_OPT *);
 static void init_opts(const char *, const MU_OPT *, int);
 static void check_opt_dups(const char *, const MU_OPT *,
@@ -217,16 +226,16 @@ static const char *opt_full_type_name(const void *, void *)
   __attribute__((pure));
 static const char *enum_type_name(const void *, void *)
   __attribute__((pure));
-static int parse_opt(const char *, char *, char *, const MU_OPT *, int);
-static int parse_short_opt(const char *, char *, char *,
-			   const MU_OPT *, int, int);
-static int parse_long_opt(const char *, const char *,
-			  char *, const MU_OPT *, int, int);
-static int parse_env_vars(const char *, char **, const MU_OPT *);
-static int search_env_var(const char *, const MU_OPT *, char **);
+static int parse_opt(const MU_OPT_CONTEXT *, char *, char *);
+static int parse_short_opt(const MU_OPT_CONTEXT *,
+			   char *, char *, int);
+static int parse_long_opt(const MU_OPT_CONTEXT *,
+			  const char *, char *, int);
+static int parse_env_vars(const MU_OPT_CONTEXT *);
+static int search_env_var(const MU_OPT_CONTEXT *, const MU_OPT *);
 static int handle_option(const char *, enum opt_type, const char *,
 			 const MU_OPT *, int, char *, ...);
-static int parse_subopts(const char *, char *, MU_OPT *);
+static int parse_subopts(const char *, char *, const MU_OPT *);
 static size_t find_opt(struct match **, int *, const MU_OPT *,
 		       const char *, enum opt_type);
 static size_t find_enum(struct match **, int *,
@@ -264,15 +273,11 @@ static const char *get_arg_separator(const MU_OPT *, enum opt_type)
 static size_t get_min_indent(const MU_OPT *, enum opt_type, int, int)
   __attribute__((pure));
 static int free_opt_arg(const char *, const MU_OPT *);
-static int free_opt_args(const char *, const MU_OPT *);
-static int format_help_plain(const char *, char **, const char *,
-			     const char *, const MU_OPT *,
+static int free_opt_args(const MU_OPT_CONTEXT *);
+static int format_help_plain(const MU_OPT_CONTEXT *, char **,
 			     FORMAT_HELP_CALLBACK, void *,
 			     unsigned short, unsigned short);
-static int format_help_man(const char *, char **, const char *,
-			   const char *, const char *, const char *,
-			   const char *, const char *, const char *,
-			   const MU_OPT *,
+static int format_help_man(const MU_OPT_CONTEXT *, char **,
 			   FORMAT_HELP_CALLBACK, void *);
 static char **get_opt_strings(char *, const MU_OPT *);
 static size_t write_opt_strings(char **, size_t, int *,
@@ -356,7 +361,6 @@ static void free_string_list(struct string_list *,
 			     struct string_list *);
 static int help_option_callback(int, int, void *, char *);
 static int man_option_callback(void *, char *);
-static int free_help_callback_data(void *);
 #ifdef USE_MAN_PIPE
 static void report_err(int, const char *, ...)
   __attribute__((format(printf, 2, 3), noreturn));
@@ -373,109 +377,130 @@ const struct opt_or_enum_api enum_api =
   { enum_end, enum_name, enum_no_prefix,
     enum_type_name, sizeof(MU_ENUM_VALUE) };
 
-/* Shift arguments while keeping argv[0] in place. */
-void mu_shift_args(int *argc, char ***argv, int amount) {
-  *argc -= amount;
-  *argv += amount;
-  (*argv)[0] = (*argv)[-amount];
-}
-
 /*
- * Call mu_parse_opts_env() (below) with the `env' parameter set to
- * `environ'.
+ * Call mu_opt_context_new_with_env() with `environ' passed as the
+ * `env' parameter.
  */
-int mu_parse_opts(int argc, char **argv,
-		  MU_OPT *options, int flags, ...) {
+MU_OPT_CONTEXT *mu_opt_context_new(int argc, char **argv,
+				   const MU_OPT *options, int flags) {
   extern char **environ;
-  MU_OPT_DATA *internal_flags;
-
-  if (flags & MU_OPT_CONTINUE) {
-    va_list ap;
-    va_start(ap, flags);
-    internal_flags = va_arg(ap, MU_OPT_DATA *);
-    va_end(ap);
-  }
-  else
-    internal_flags = NULL;
-
-  return mu_parse_opts_env(argc, argv, environ, options,
-			   flags, internal_flags);
+  return
+    mu_opt_context_new_with_env(argc, argv, environ, options, flags);
 }
 
 /*
- * Parse options. If MU_OPT_PERMUTE is passed in `flags' and the
- * environment variable POSIXLY_CORRECT is not set, '*argv' + the
- * return value will contain only non-option positional arguments
- * (plus 'argv[0]') when we're done parsing. Otherwise, if
- * MU_OPT_PERMUTE is not passed in `flags' or the environment variable
- * POSIXLY_CORRECT is set, we will stop parsing at the first
- * non-option argument and '*argv' will be left alone. If
- * `MU_OPT_CONTINUE' is passed in `flags', an additional argument
- * specifies a pointer to an integer which tells us whether we should
- * stop parsing options (should be initialized to 0).
- *
- * `env' is the environment used for parsing environment variables. If
- * it is passed as NULL, no environment variable parsing will be
- * performed.
- *
- * Returns the number of arguments parsed (options and arguments to
- * those options). on success. You should pass this value to
- * mu_shift_args(). On error, an error code is returned and an error
- * message will be printed to `stderr'. The last element of `options'
- * must have a `short_opt' of '\0', a `long_opt' of NULL, and an
- * `env_var' of NULL.
+ * Return a new dynamically allocated option context. The returned
+ * context must be freed with mu_opt_context_free(). On error, NULL is
+ * returned and `errno' will be set to indicate the error.
  */
-int mu_parse_opts_env(int argc, char **argv, char **env,
-		      MU_OPT *options, int flags, ...) {
-  int ret = 0, nonopt_index = 1, args_parsed = 0;
-  MU_OPT_DATA *internal_flags;
+MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
+					    char **env,
+					    const MU_OPT *options,
+					    int flags) {
+  MU_OPT_CONTEXT *const context = calloc(1, sizeof(*context));
+  if (!context)
+    return NULL;
 
-  if (flags & MU_OPT_CONTINUE) {
-    va_list ap;
+  context->argc		= argc;
+  context->argv		= argv;
+  context->env		= env;
+  context->options	= options;
+  context->flags	= flags | FLAG_FIRST;
+  context->index	= 1; /* Start at 'argv[1]' */
 
-    va_start(ap, flags);
-    internal_flags = va_arg(ap, MU_OPT_DATA *);
-    va_end(ap);
-
-    assert(internal_flags);
-
-    if (*internal_flags & FLAG_STOP_PARSING)
-      return 0;
-  }
-  else {
-    /* Stifle -Wmaybe-uninitialized (GCC is smart enough to realize
-       that 'flags &= ~MU_OPT_PERMUTE' might cause 'flags &
-       MU_OPT_CONTINUE' to be 0, but it's not smart enough to realize
-       that it actually won't). */
-    internal_flags = NULL;
-  }
-
-  /* Only initialize the options if this is our first run. */
-  if (!(flags & MU_OPT_CONTINUE) || *internal_flags & FLAG_FIRST)
-    init_opts(argv[0], options, 0);
-
-  /* Remove MU_OPT_PERMUTE from `flags' if the environment variable
-     POSIXLY_CORRECT is set. */
-  if (flags & MU_OPT_PERMUTE && getenv("POSIXLY_CORRECT"))
-    flags &= ~MU_OPT_PERMUTE;
-
-  /* Parse the environment first (because command line options should
-     take precedence). */
-  if (env && (!(flags & MU_OPT_CONTINUE) ||
-	      *internal_flags & FLAG_FIRST)) {
-    ret = parse_env_vars(argv[0], env, options);
-    if (MU_OPT_ERR(ret)) {
-      /* Error! */
-      free_opt_args(argv[0], options);
-      args_parsed = ret;
-      goto done;
+  if (env) {
+    /* Search for the POSIXLY_CORRECT environment variable in `env',
+       and set the FLAG_POSIXLY_CORRECT flag if it's set. */
+    while (*env) {
+      const char *const wanted = "POSIXLY_CORRECT";
+      /* The compiler should optimize this strlen() away. */
+      const size_t wanted_len = strlen(wanted);
+      const char *const equals = strchr(*env, '=');
+      const size_t name_len = equals ? equals - *env : 0;
+      if (!name_len)
+	mu_die(-1, "%s: '%s': invalid environment variable\n",
+	       argv[0], *env);
+      if (name_len == wanted_len &&
+	  !memcmp(*env, wanted, wanted_len)) {
+	context->flags |= FLAG_POSIXLY_CORRECT;
+	break;
+      }
+      env++;
     }
   }
 
+  /* Don't call init_opts() yet, becaus we may still add more
+     options. Instead, defer calling that until mu_parse_opts(). */
+
+  return context;
+}
+
+/*
+ * Free `context' and all data associated with it. Returns zero on
+ * success, or nonzero if we couldn't free the options.
+ */
+int mu_opt_context_free(MU_OPT_CONTEXT *context) {
+  int ret, errno_save;
+  ret = free_opts(context->options, 0);
+  errno_save = errno;
+  if (context->flags & FLAG_FREE_OPTS)
+    /* We can safely perform this cast, because 'context->options' is
+       not actually const if 'context->flags & FLAG_FREE_OPTS'. */
+    free((MU_OPT *)context->options);
+  free(context);
+  errno = errno_save;
+  return ret;
+}
+
+/*
+ * Parse options. If MU_OPT_PERMUTE is present in 'context->flags' and
+ * FLAG_POSIXLY_CORRECT is not present, then '*(context->argv)' + the
+ * return value will contain only non-option positional arguments
+ * (plus 'context->argv[0]') when we're done parsing. Otherwise, if
+ * MU_OPT_PERMUTE is not present in 'context->flags' or
+ * FLAG_POSIXLY_CORRECT is present, we will stop parsing at the first
+ * non-option argument and '*argv' will be left alone.
+ *
+ * 'context->env' is the environment used for parsing environment
+ * variables. If it is NULL, no environment variable parsing will be
+ * performed.
+ *
+ * Returns the number of arguments parsed (options and arguments to
+ * those options) on success. You should pass this value to
+ * mu_shift_args(). On error, an error code is returned and an error
+ * message will be printed to `stderr'. The last element of
+ * 'context->options' must satisfy OPT_END().
+ */
+int mu_parse_opts(MU_OPT_CONTEXT *context) {
+  int ret = 0, nonopt_index = 1, args_parsed = 0;
+  size_t i = context->index;
+  const int permute = context->flags & MU_OPT_PERMUTE &&
+    !(context->flags & FLAG_POSIXLY_CORRECT);
+
+  if (context->flags & FLAG_FIRST) {
+    /* Initialize the options. */
+    init_opts(context->argv[0], context->options, 0);
+
+    /* Parse the environment first (because command line options
+       should take precedence). */
+    if (context->env) {
+      ret = parse_env_vars(context);
+      if (MU_OPT_ERR(ret)) {
+	/* Error! */
+	free_opt_args(context);
+	args_parsed = ret;
+	goto done;
+      }
+    }
+  }
+  else if (!(context->flags & MU_OPT_CONTINUE))
+    mu_die(-1, "%s: %s() was called more than once without the "
+	   "MU_OPT_CONTINUE flag\n", context->argv[0], __func__);
+
   /* Parse the command line options. */
-  for (int i = 1; i < argc; i++) {
-    char *optstr = argv[i];
-    char *arg = (i + 1 < argc) ? argv[i + 1] : NULL;
+  for (; i < context->argc; i++) {
+    char *optstr = context->argv[i];
+    char *arg = (i + 1 < context->argc) ? context->argv[i + 1] : NULL;
 
     /* Stop if we see "--". */
     if (!strcmp(optstr, "--")) {
@@ -485,24 +510,23 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
 	 going to get called again with a different set of
 	 options. And when we are, we want to see this "--" again so
 	 we don't continue parsing options. */
-      if (!(flags & MU_OPT_ALLOW_INVALID))
-	switch_args(argv, nonopt_index++, i);
+      if (!(context->flags & MU_OPT_ALLOW_INVALID))
+	switch_args(context->argv, nonopt_index++, i);
       args_parsed++;
 
-      /* Remember to stop parsing options if we're going to be called
-	 again. */
-      if (flags & MU_OPT_CONTINUE)
-	*internal_flags |= FLAG_STOP_PARSING;
+      /* Remember to stop parsing options in case we're going to be
+	 called again. */
+      context->flags |= FLAG_STOP_PARSING;
 
       break;
     }
 
     /* Parse the option. */
-    ret = parse_opt(argv[0], optstr, arg, options, flags);
+    ret = parse_opt(context, optstr, arg);
 
     if (ret == 2) {
       /* It's not an option. */
-      if (!(flags & MU_OPT_PERMUTE))
+      if (!permute)
 	break;
     }
     else
@@ -510,40 +534,30 @@ int mu_parse_opts_env(int argc, char **argv, char **env,
 
     if (MU_OPT_ERR(ret)) {
       /* Error! */
-      free_opt_args(argv[0], options);
+      free_opt_args(context);
       args_parsed = ret;
       break;
     }
 
-    if (ret != 2 && flags & MU_OPT_PERMUTE)
-      switch_args(argv, nonopt_index++, i);
+    if (ret != 2 && permute)
+      switch_args(context->argv, nonopt_index++, i);
 
     if (ret == 1) {
       /* For the argument to the option. */
       i++;
       args_parsed++;
-      if (flags & MU_OPT_PERMUTE)
-	switch_args(argv, nonopt_index++, i);
+      if (permute)
+	switch_args(context->argv, nonopt_index++, i);
     }
   }
 
  done:
-  /* If 'flags & MU_OPT_CONTINUE', remember that the next call is no
-     longer our first call. Otherwise, free all options. */
-  if (flags & MU_OPT_CONTINUE)
-    *internal_flags &= ~FLAG_FIRST;
-  else if (mu_free_opts(options))
-    return MU_OPT_ERR_FREE;
+  /* Remember that the next call is no longer our first call and
+     update the index. */
+  context->flags &= ~FLAG_FIRST;
+  context->index = i + 1;
 
   return args_parsed;
-}
-
-/*
- * Initialize '*data'. This should be called before passing `data' to
- * mu_parse_opts{,_env}().
- */
-void mu_opt_data_init(MU_OPT_DATA *data) {
-  *data = FLAG_FIRST;
 }
 
 /*
@@ -552,110 +566,129 @@ void mu_opt_data_init(MU_OPT_DATA *data) {
  * (for example, suboption-style options in a positional argument or
  * something).
  */
-int mu_parse_subopts(const char *prog_name,
-		     char *suboptstr, MU_OPT *subopts) {
+int mu_parse_subopts(const char *prog_name, char *suboptstr,
+		     const MU_OPT *subopts) {
   init_opts(prog_name, subopts, 1);
   return parse_subopts(prog_name, suboptstr, subopts);
 }
 
 /*
- * Free all callback data that needs to be freed. Returns zero on
- * success or nonzero if any of the destructor callbacks returned
- * nonzero. `data' will be passed to each destructor as the second
- * argument. All destructors will be called, even if one or more fail.
+ * Free suboptions. This should only be used if mu_parse_subopts() is
+ * used.
  */
-int mu_free_opts(MU_OPT *options) {
-  int ret = 0;
+int mu_free_subopts(const MU_OPT *subopts) {
+  return free_opts(subopts, 1);
+}
 
-  for (MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    if (HAS_SUBOPTS(opt))
-      ret = mu_free_opts(opt->subopts) || ret;
-    else if (opt->cb_data && opt->cb_data_destructor)
-      ret = opt->cb_data_destructor(opt->cb_data) || ret;
+/*
+ * Shift arguments while keeping argv[0] in place.
+ */
+void mu_shift_args(int *argc, char ***argv, int amount) {
+  *argc -= amount;
+  *argv += amount;
+  (*argv)[0] = (*argv)[-amount];
+}
+
+/*
+ * Add `options' to 'context->options'. If `where' is MU_OPT_PREPEND,
+ * prepend the options to 'context->options'. Otherwise, if `where' is
+ * MU_OPT_APPEND, append them. Returns zero on success or nonzero on
+ * error, in which case `errno' will be set to indicate the error. On
+ * error, `context' will be left unchanged.
+ */
+int mu_opt_context_add_options(MU_OPT_CONTEXT *context,
+			       const MU_OPT *options,
+			       enum MU_OPT_WHERE where) {
+  MU_OPT *new;
+  size_t new_len, old_len, add_len, new_size;
+  int is_realloced;
+
+  if (where != MU_OPT_PREPEND && where != MU_OPT_APPEND) {
+    errno = EINVAL;
+    return 1;
   }
 
-  return ret ? MU_OPT_ERR_FREE : 0;
+  /* Get the various lengths we will need. */
+  add_len = get_opts_len(options);
+  old_len = get_opts_len(context->options);
+  new_len = old_len + add_len;
+  /* The allocation size of the new options. */
+  new_size = sizeof(*new) * (new_len + 1);
+
+  /* Now allocate size for the new options. */
+  if (context->flags & FLAG_FREE_OPTS && where == MU_OPT_APPEND) {
+    /* We can safely perform this cast, because 'context->options' is
+       not actually const if 'context->flags & FLAG_FREE_OPTS'. */
+    new = realloc((MU_OPT *)context->options, new_size);
+    is_realloced = 1;
+  }
+  else {
+    new = malloc(new_size);
+    is_realloced = 0;
+  }
+  if (!new)
+    return 1;
+
+  /* Copy over the new options. */
+  switch (where) {
+  case MU_OPT_PREPEND:
+    assert(!is_realloced);
+    memcpy(new, options, sizeof(*new) * add_len);
+    memcpy(new + add_len, context->options, sizeof(*new) * old_len);
+    break;
+  case MU_OPT_APPEND:
+    if (!is_realloced)
+      memcpy(new, context->options, sizeof(*new) * old_len);
+    memcpy(new + old_len, options, sizeof(*new) * add_len);
+    break;
+  }
+  /* Terminate the list. */
+  memset(new + new_len, 0, sizeof(*new));
+
+  if (!is_realloced && context->flags & FLAG_FREE_OPTS)
+    free((MU_OPT *)context->options);
+  context->options = new;
+  context->flags |= FLAG_FREE_OPTS;
+
+  return 0;
 }
 
 /*
- * Concatenate option lists `a' and `b', returning the result in
- * '*res'. If either one is NULL, it will be treated as empty. If
- * `extra' is nonzero, extra space will be allocated for `extra' more
- * options. Returns the size of '*res' on success, or 0 on error.
+ * Add help data to `context'.
  */
-size_t mu_concat_opts(MU_OPT **res, const MU_OPT *a,
-		      const MU_OPT *b, size_t extra) {
-  size_t a_len, b_len, res_len, a_size, b_size, res_size;
-  const MU_OPT empty[] = { 0 };
-
-  if (!a)
-    a = empty;
-  if (!b)
-    b = empty;
-
-  /* Get the lengths and sizes of `a' and `b'. */
-  a_len = get_opts_len(a);
-  b_len = get_opts_len(b);
-  a_size = a_len * sizeof(*a);
-  b_size = b_len * sizeof(*b);
-
-  /* Get the length and size of '*res'. */
-  res_len = a_len + b_len + extra + 1; /* +1 for terminating option */
-  res_size = res_len * sizeof(**res);
-
-  /* Concatenate the options. */
-  *res = malloc(res_size);
-  if (!*res)
-    return 0;
-  memcpy(*res,		a, a_size);
-  memcpy(*res + a_len,	b, b_size);
-
-  /* Initialize the extra options and the terminating option to
-     zero. */
-  memset(*res + a_len + b_len, 0, res_size - a_size - b_size);
-
-  return res_len;
+void mu_opt_context_add_help(MU_OPT_CONTEXT *context,
+			     const char *usage,
+			     const char *short_desc, const char *desc,
+			     const char *notes, const char *section,
+			     const char *sect_name,
+			     const char *pkg_str, const char *date) {
+  context->usage		= usage;
+  context->short_desc		= short_desc;
+  context->desc			= desc;
+  context->notes		= notes;
+  context->section		= section;
+  context->sect_name		= sect_name;
+  context->pkg_str		= pkg_str;
+  context->date			= date;
 }
 
 /*
- * Add a help option to `options'. If MU_HELP_SHORT is passed in
- * `flags', the '-h' option will be added and if MU_HELP_LONG is
- * passed in `flags', the '--help' option will be added. MU_HELP_BOTH
- * is a synonym for 'MU_HELP_SHORT | MU_HELP_LONG'. The help option
- * will be added to the first option that has a `short_opt' of '\0'
- * and a `long_opt' of NULL).
+ * Add help options to `context', according to `flags'. If 'flags &
+ * MU_HELP_PREPEND', the options will be prepended to `context',
+ * otherwise they will be appended. Returns zero on success or nonzero
+ * on error, in which case `errno' will be set to indicate the
+ * error. Note that for these options to work correctly, you must call
+ * mu_opt_context_add_help() as well.
  */
-void mu_create_help_option(MU_OPT *options, const char *prog_name,
-			   const char *usage, const char *short_desc,
-			   const char *desc, const char *notes,
-			   const char *section, const char *sect_name,
-			   const char *pkg_str, const char *date,
-			   int flags) {
-  struct help_callback_data *data;
-  MU_OPT *opt;
+int mu_opt_context_add_help_options(MU_OPT_CONTEXT *context,
+				    int flags) {
+  /* We're going to add at most 3 options: the help option, the man
+     option, and the environment variable. 4 because we need an extra
+     space for the terminating option. */
+  MU_OPT options[4] = { 0 };
+  MU_OPT *opt = options;
 
-  /* Make sure we're creating at least one option. */
-  assert(flags &
-	 (MU_HELP_BOTH | MU_HELP_QUESTION_MARK | MU_HELP_MAN_BOTH));
-
-  /* Better to find out sooner rather than later (in mu_format_help()
-     or mu_format_help_man()). */
-  assert(prog_name);
-
-  data = mu_xmalloc(sizeof(*data));
-
-  data->ref_count	= 0;
-  data->default_format	= HELP_TYPE_PLAIN;
-  data->prog_name	= prog_name;
-  data->usage		= usage;
-  data->short_desc	= short_desc;
-  data->desc		= desc;
-  data->notes		= notes;
-  data->section		= section;
-  data->sect_name	= sect_name;
-  data->pkg_str		= pkg_str;
-  data->date		= date;
-  data->options		= options;
+  context->default_format = HELP_TYPE_PLAIN;
 
   if (flags & (MU_HELP_BOTH | MU_HELP_QUESTION_MARK)) {
 #define HELP(msg) "\
@@ -670,11 +703,6 @@ is omitted, it will default to" msg "'plain'."
     const char *const help =
       (flags & MU_HELP_ENV) ? help_env : help_no_env;
 
-    /* Go to the option which we want to make into a help option. */
-    for (opt = options; !OPT_END(opt); opt++);
-
-    memset(opt, 0, sizeof(*opt));
-
     if (flags & MU_HELP_SHORT)
       opt->short_opt		=
 	(flags & MU_HELP_QUESTION_MARK) ? "h?" : "h";
@@ -686,32 +714,25 @@ is omitted, it will default to" msg "'plain'."
     opt->arg_type		= MU_OPT_ENUM;
     opt->enum_values		= help_type_values;
     opt->callback_enum		= help_option_callback;
-    opt->cb_data		= data;
-    opt->cb_data_destructor	= free_help_callback_data;
+    opt->cb_data		= context;
     opt->help			= help;
 
-    data->ref_count++;
+    opt++;
   }
   else
     assert(!(flags & MU_HELP_ENV));
 
   if (flags & MU_HELP_MAN_BOTH) {
-    /* Go to the option which we want to make into a man option. */
-    for (opt = options; !OPT_END(opt); opt++);
-
-    memset(opt, 0, sizeof(*opt));
-
     if (flags & MU_HELP_MAN_SHORT)
       opt->short_opt		= "m";
     if (flags & MU_HELP_MAN_LONG)
       opt->long_opt		= "man";
     opt->has_arg		= MU_OPT_NONE;
     opt->callback_none		= man_option_callback;
-    opt->cb_data		= data;
-    opt->cb_data_destructor	= free_help_callback_data;
+    opt->cb_data		= context;
     opt->help			= "print this help as a man(1) page";
 
-    data->ref_count++;
+    opt++;
   }
 
   if (flags & MU_HELP_ENV) {
@@ -747,30 +768,30 @@ is omitted, it will default to" msg "'plain'."
     else
       mu_die(-1, "this should not be happening");
 
-    /* Go to the option which we want to make into the MU_HELP_FORMAT
-       environment variable. */
-    for (opt = options; !OPT_END(opt); opt++);
-
-    memset(opt, 0, sizeof(*opt));
-
     opt->env_var	= "MU_HELP_FORMAT";
     opt->has_arg	= MU_OPT_OPTIONAL;
     opt->arg_type	= MU_OPT_ENUM;
     opt->enum_values	= help_type_values;
-    opt->enum_default	= data->default_format;
-    opt->arg		= &(data->default_format);
+    opt->enum_default	= context->default_format;
+    opt->arg		= &(context->default_format);
     opt->help		= help;
+
+    opt++;
   }
+
+  /* Now add the options. */
+  return mu_opt_context_add_options(context, options,
+				    (flags & MU_HELP_PREPEND) ?
+				    MU_OPT_PREPEND : MU_OPT_APPEND);
 }
 
 /*
- * Format help output from `usage' and `options', printing it to
- * `file'. Returns zero on success, nonzero on error in which case
- * `errno' will be set to indicate the error.
+ * Format help output from the data in `context', printing it to
+ * `stream'. Returns zero on success, nonzero on error in which case
+ * `errno' will be set to indicate the error. Before calling this
+ * function, you must call mu_opt_context_add_help().
  */
-int mu_format_help(FILE *file, const char *prog_name,
-		   const char *usage, const char *desc,
-		   const char *notes, const MU_OPT *options) {
+int mu_format_help(FILE *stream, const MU_OPT_CONTEXT *context) {
   unsigned short goal, width;
   char *columns_str;
   int columns;
@@ -791,7 +812,7 @@ int mu_format_help(FILE *file, const char *prog_name,
        not a valid integer, or it was less than 1. In any case, get the
        terminal width if possible, otherwise using the default width. */
 #ifdef TIOCGWINSZ
-    if (ioctl(fileno(file), TIOCGWINSZ, &ws) >= 0)
+    if (ioctl(fileno(stream), TIOCGWINSZ, &ws) >= 0)
       columns = ws.ws_col;
     else
 #endif
@@ -817,11 +838,12 @@ int mu_format_help(FILE *file, const char *prog_name,
     goal = USAGE_DEFAULT_WIDTH;
 
   /* Finally format the help message. */
-  usage_list = create_usage_list(usage);
+  usage_list = create_usage_list(context->usage);
   if (!usage_list)
     return 1;
-  ret = format_help_plain(prog_name, usage_list, desc, notes, options,
-			  format_help_file_callback, file, goal, width);
+  ret =
+    format_help_plain(context, usage_list, format_help_file_callback,
+		      stream, goal, width);
   free_string_array(usage_list);
   return ret;
 }
@@ -832,9 +854,7 @@ int mu_format_help(FILE *file, const char *prog_name,
  * on success or NULL on error, in which case `errno' will be set to
  * indicate the error.
  */
-char *mu_format_help_string(const char *prog_name, const char *usage,
-			    const char *desc, const char *notes,
-			    const MU_OPT *options,
+char *mu_format_help_string(const MU_OPT_CONTEXT *context,
 			    unsigned short goal,
 			    unsigned short width) {
   struct string_list *first, *last;
@@ -845,14 +865,14 @@ char *mu_format_help_string(const char *prog_name, const char *usage,
   if (!first)
     return NULL;
 
-  usage_list = create_usage_list(usage);
+  usage_list = create_usage_list(context->usage);
   if (!usage_list)
     return NULL;
 
   /* Format the help message. */
   ret =
-    format_help_plain(prog_name, usage_list, desc, notes, options,
-		      format_help_str_callback, &last, goal, width);
+    format_help_plain(context, usage_list, format_help_str_callback,
+		      &last, goal, width);
   free_string_array(usage_list);
   if (ret) {
     free_string_list(first, last);
@@ -867,21 +887,15 @@ char *mu_format_help_string(const char *prog_name, const char *usage,
  * printing it to `file'. Returns zero on success, nonzero on error in
  * which case `errno' will be set to indicate the error.
  */
-int mu_format_help_man(FILE *file, const char *prog_name,
-		       const char *usage, const char *short_desc,
-		       const char *desc, const char *notes,
-		       const char *section, const char *sect_name,
-		       const char *pkg_str, const char *date,
-		       const MU_OPT *options) {
+int mu_format_help_man(FILE *stream, const MU_OPT_CONTEXT *context) {
   int ret;
   char **usage_list;
 
-  usage_list = create_usage_list(usage);
+  usage_list = create_usage_list(context->usage);
   if (!usage_list)
     return 1;
-  ret = format_help_man(prog_name, usage_list, short_desc, desc,
-			notes, section, sect_name, pkg_str, date,
-			options, format_help_file_callback, file);
+  ret = format_help_man(context, usage_list,
+			format_help_file_callback, stream);
   free_string_array(usage_list);
   return ret;
 }
@@ -892,14 +906,7 @@ int mu_format_help_man(FILE *file, const char *prog_name,
  * string which must be freed) on success or NULL on error, in which
  * case `errno' will be set to indicate the error.
  */
-char *mu_format_help_man_string(const char *prog_name,
-				const char *usage,
-				const char *short_desc,
-				const char *desc, const char *notes,
-				const char *section,
-				const char *sect_name,
-				const char *pkg_str, const char *date,
-				const MU_OPT *options) {
+char *mu_format_help_man_string(const MU_OPT_CONTEXT *context) {
   struct string_list *first, *last;
   char **usage_list;
   int ret;
@@ -908,14 +915,13 @@ char *mu_format_help_man_string(const char *prog_name,
   if (!first)
     return NULL;
 
-  usage_list = create_usage_list(usage);
+  usage_list = create_usage_list(context->usage);
   if (!usage_list)
     return NULL;
 
   /* Format the help message. */
-  ret = format_help_man(prog_name, usage_list, short_desc, desc,
-			notes, section, sect_name, pkg_str, date,
-			options, format_help_str_callback, &last);
+  ret = format_help_man(context, usage_list,
+			format_help_str_callback, &last);
   free_string_array(usage_list);
   if (ret) {
     free_string_list(first, last);
@@ -952,6 +958,29 @@ static void switch_args(char **argv, int a, int b) {
     old_arg = argv[a];
     argv[a++] = tmp;
   }
+}
+
+/*
+ * Free all callback data that needs to be freed. Returns zero on
+ * success or nonzero if any of the destructor callbacks returned
+ * nonzero. `data' will be passed to each destructor as the second
+ * argument. All destructors will be called, even if one or more fail.
+ */
+static int free_opts(const MU_OPT *options, int subopts) {
+  int ret = 0;
+
+  for (const MU_OPT *opt = options;
+       !ANYOPT_END(opt, subopts); opt++) {
+    if (HAS_SUBOPTS(opt)) {
+      if (subopts)
+	mu_die(-1, "suboptions cannot have suboptions");
+      ret = free_opts(opt->subopts, 1) || ret;
+    }
+    else if (opt->cb_data && opt->cb_data_destructor)
+      ret = opt->cb_data_destructor(opt->cb_data) || ret;
+  }
+
+  return ret;
 }
 
 /*
@@ -1288,38 +1317,35 @@ static const char *enum_type_name(const void *e, void *d) {
 /*
  * Try to parse an option as a short option, and if that doesn't work,
  * try parsing it as a long option instead. Returns 0 on success if
- * `argument' wasn't used, 1 on success if `argument' was used, 2 if
- * it's not an option, and an error code if a fatal error occured (in
- * which case an error message will be printed to
- * `stderr'). `argument' and `optstr' must be writable because we
- * might pass them to parse_subopts().
+ * `arg' wasn't used, 1 on success if `arg' was used, 2 if it's not an
+ * option, and an error code if a fatal error occured (in which case
+ * an error message will be printed to `stderr'). `arg' and `optstr'
+ * must be writable because we might pass them to parse_subopts().
  */
-static int parse_opt(const char *prog_name, char *optstr,
-		     char *argument, const MU_OPT *options,
-		     int flags) {
+static int parse_opt(const MU_OPT_CONTEXT *context,
+		     char *optstr, char *arg) {
   int ret;
 
   /* Try to parse it as a short option. */
-  ret = parse_short_opt(prog_name, optstr, argument, options,
-			!(flags & MU_OPT_BUNDLE), flags);
+  ret = parse_short_opt(context, optstr, arg,
+			!(context->flags & MU_OPT_BUNDLE));
 
   if (ret == 4) {
     /* Long options should take precedence, but we should still parse
        it as a short option if no long option was found. */
-    ret = parse_long_opt(prog_name, optstr, argument, options, 1, flags);
+    ret = parse_long_opt(context, optstr, arg, 1);
     if (ret == 2)
-      ret = parse_short_opt(prog_name, optstr, argument,
-			    options, 0, flags);
+      ret = parse_short_opt(context, optstr, arg, 0);
   }
   else if (ret == 2) {
     /* Didn't work? Try to parse it as a long option. */
-    ret = parse_long_opt(prog_name, optstr, argument, options, 0, flags);
+    ret = parse_long_opt(context, optstr, arg, 0);
   }
 
   if (ret == 3) {
     /* 3 means that MU_OPT_ALLOW_INVALID was passed in flags, so we
        should treat invalid options as positional arguments. */
-    assert(flags & MU_OPT_ALLOW_INVALID);
+    assert(context->flags & MU_OPT_ALLOW_INVALID);
     ret = 2;
   }
 
@@ -1327,23 +1353,22 @@ static int parse_opt(const char *prog_name, char *optstr,
 }
 
 /*
- * Parse a short option, returning 0 on sucess if `argument' wasn't
- * used, 1 on success if `argument' was used, 2 if it's not a short
- * option, 3 if it's an invalid option and MU_OPT_ALLOW_INVALID was
- * passed in `flags', and an error code if a fatal error occured (in
- * which case an error message will be printed to `stderr').
- * `argument' and `optstr' must be writable because we might pass them
- * to parse_subopts().
+ * Parse a short option, returning 0 on sucess if `arg' wasn't used, 1
+ * on success if `arg' was used, 2 if it's not a short option, 3 if
+ * it's an invalid option and MU_OPT_ALLOW_INVALID was present in
+ * 'context->flags', and an error code if a fatal error occured (in
+ * which case an error message will be printed to `stderr').  `arg'
+ * and `optstr' must be writable because we might pass them to
+ * parse_subopts().
  *
  * If `check_req' is nonzero, then parse_short_opt() will return 4 if
  * it matched a short option with a required argument, but it will not
  * call handle_option(). This is used by parse_opt() to determine
  * whether short or long options should take precedence when
- * MU_OPT_BUNDLE is not passed in `flags'.
+ * MU_OPT_BUNDLE is not present in 'context->flags'.
  */
-static int parse_short_opt(const char *prog_name, char *optstr,
-			   char *argument, const MU_OPT *options,
-			   int check_req, int flags) {
+static int parse_short_opt(const MU_OPT_CONTEXT *context,
+			   char *optstr, char *arg, int check_req) {
   int used_arg = 0, negate = 0;
 
   if (*optstr == '+')
@@ -1360,7 +1385,7 @@ static int parse_short_opt(const char *prog_name, char *optstr,
     int ret;
 
     /* Find the short option. */
-    for (opt = options; !OPT_END(opt); opt++) {
+    for (opt = context->options; !OPT_END(opt); opt++) {
       if ((opt)->category || (negate && !NEGATABLE(opt)))
 	continue;
       if (opt->short_opt && strchr(opt->short_opt, c))
@@ -1368,13 +1393,13 @@ static int parse_short_opt(const char *prog_name, char *optstr,
     }
 
     if (OPT_END(opt)) {
-      if (!(flags & MU_OPT_BUNDLE))
+      if (!(context->flags & MU_OPT_BUNDLE))
 	return 2;		/* It could still be a long option. */
 
-      if (flags & MU_OPT_ALLOW_INVALID)
+      if (context->flags & MU_OPT_ALLOW_INVALID)
 	return 3;
       fprintf(stderr, "%s: '%c%c': invalid option\n",
-	      prog_name, negate ? '+' : '-', c);
+	      context->argv[0], negate ? '+' : '-', c);
       return MU_OPT_ERR_PARSE;
     }
 
@@ -1388,20 +1413,20 @@ static int parse_short_opt(const char *prog_name, char *optstr,
     if (optstr[1]) {
       if (opt->has_arg)
 	argstr = optstr + 1;
-      else if (!(flags & MU_OPT_BUNDLE))
+      else if (!(context->flags & MU_OPT_BUNDLE))
 	return 2;
     }
     else if (opt->has_arg == MU_OPT_REQUIRED) {
-      argstr = argument;
+      argstr = arg;
       used_arg = 1;
     }
 
-    ret = handle_option(prog_name, OPT_TYPE_SHORT,
+    ret = handle_option(context->argv[0], OPT_TYPE_SHORT,
 			&c, opt, negate, argstr);
     if (MU_OPT_ERR(ret))
       return ret;
 
-    if (!(flags & MU_OPT_BUNDLE) || opt->has_arg)
+    if (!(context->flags & MU_OPT_BUNDLE) || opt->has_arg)
       break;
   }
 
@@ -1409,18 +1434,18 @@ static int parse_short_opt(const char *prog_name, char *optstr,
 }
 
 /*
- * Parse a long option, returning 0 on sucess if `argument' wasn't
- * used, 1 on success if `argument' was used, 2 if it's not a long
- * option, 3 if it's an invalid option and MU_OPT_ALLOW_INVALID was
- * passed in `flags', and an error code if a fatal error occured (in
- * which case an error message will be printed to
- * `stderr'). `argument' must be writable because we might pass it to
+ * Parse a long option, returning 0 on sucess if `arg' wasn't used, 1
+ * on success if `arg' was used, 2 if it's not a long option, 3 if
+ * it's an invalid option and MU_OPT_ALLOW_INVALID was present in
+ * 'context->flags', and an error code if a fatal error occured (in
+ * which case an error message will be printed to `stderr'). `arg'
+ * must be writable because we might pass it to
  * parse_subopts(). `could_be_short' should be nonzero if the option
  * might actually be a short option.
  */
-static int parse_long_opt(const char *prog_name, const char *optstr,
-			  char *argument, const MU_OPT *options,
-			  int could_be_short, int flags) {
+static int parse_long_opt(const MU_OPT_CONTEXT *context,
+			  const char *optstr, char *arg,
+			  int could_be_short) {
   int used_arg = 0, ret;
   struct match *matches;
   size_t n_matches;
@@ -1440,7 +1465,7 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
     dash = "--";
     could_be_short = 0;
   }
-  else if (flags & MU_OPT_BUNDLE)
+  else if (context->flags & MU_OPT_BUNDLE)
     return 2;
   else
     dash = "-";
@@ -1453,39 +1478,39 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
     /* Don't check if MU_OPT_ALLOW_INVALID is in `flags', because
        ARG_SEPARATOR should *never* appear in a long option. */
     fprintf(stderr, "%s: '%s%s': invalid option\n",
-	    prog_name, dash, optstr);
+	    context->argv[0], dash, optstr);
     return MU_OPT_ERR_PARSE;
   }
 
   /* Search for the option. */
-  n_matches =
-    find_opt(&matches, &exact_match, options, optstr, OPT_TYPE_LONG);
+  n_matches = find_opt(&matches, &exact_match,
+		       context->options, optstr, OPT_TYPE_LONG);
   if (could_be_short && !exact_match) {
     /* It didn't match exactly, so treat it as a short option. */
     free(matches);
     return 2;
   }
   if (n_matches != 1) {
-    if (flags & MU_OPT_ALLOW_INVALID) {
+    if (context->flags & MU_OPT_ALLOW_INVALID) {
       free(matches);
       return 3;
     }
 
     if (n_matches) {
-      fprintf(stderr, "%s: '%s%s': option is ambiguous; possibilities:\n",
-	      prog_name, dash, optstr);
+      fprintf(stderr, "%s: '%s%s': option is ambiguous; "
+	      "possibilities:\n", context->argv[0], dash, optstr);
       print_matches(stderr, dash, matches, n_matches);
     }
     else
       fprintf(stderr, "%s: '%s%s': invalid option\n",
-	      prog_name, dash, optstr);
+	      context->argv[0], dash, optstr);
 
     free(matches);		/* Come get them while they last! */
 
     return MU_OPT_ERR_PARSE;
   }
 
-  opt = options + matches->index;
+  opt = context->options + matches->index;
   name = matches->name;
   negate = !!matches->no_prefix;
 
@@ -1495,11 +1520,11 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
   if (argstr)
     argstr++;
   else if (opt->has_arg == MU_OPT_REQUIRED) {
-    argstr = argument;
+    argstr = arg;
     used_arg = 1;
   }
 
-  ret = handle_option(prog_name, OPT_TYPE_LONG,
+  ret = handle_option(context->argv[0], OPT_TYPE_LONG,
 		      name, opt, negate, argstr, dash);
   return MU_OPT_ERR(ret) ? ret : used_arg;
 }
@@ -1511,17 +1536,16 @@ static int parse_long_opt(const char *prog_name, const char *optstr,
  * abbreviation is not allowed. Returns zero on success, or an error
  * code on error.
  */
-static int parse_env_vars(const char *prog_name, char **env,
-			  const MU_OPT *options) {
+static int parse_env_vars(const MU_OPT_CONTEXT *context) {
   /* Search for environment variables. */
-  for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
-    int ret = search_env_var(prog_name, opt, env);
+  for (const MU_OPT *opt = context->options; !OPT_END(opt); opt++) {
+    int ret = search_env_var(context, opt);
     if (ret)
       return MU_OPT_ERR(ret) ? ret : 0;
     if (HAS_SUBOPTS(opt)) {
       for (const MU_OPT *subopt = opt->subopts;
 	   !SUBOPT_END(subopt); subopt++) {
-	ret = search_env_var(prog_name, subopt, env);
+	ret = search_env_var(context, subopt);
 	if (ret)
 	  return MU_OPT_ERR(ret) ? ret : 0;
       }
@@ -1534,12 +1558,12 @@ static int parse_env_vars(const char *prog_name, char **env,
 
 /*
  * Search for environment variables specified by `opt' in `env', and
- * call handle_option() if found. Returs zero if no match was found, a
- * positive number if it does match, or an error code if an error
+ * call handle_option() if found. Returns zero if no match was found,
+ * a positive number if it does match, or an error code if an error
  * occured.
  */
-static int search_env_var(const char *prog_name,
-			  const MU_OPT *opt, char **env) {
+static int search_env_var(const MU_OPT_CONTEXT *context,
+			  const MU_OPT *opt) {
   const char *match, *arg;
   char *arg_copy;
   int ret;
@@ -1554,7 +1578,7 @@ static int search_env_var(const char *prog_name,
   match = NULL;
   for (const char *alias = opt->env_var;
        !match && alias; NEXT_ALIAS(alias)) {
-    for (char **var = env; !match && *var; var++) {
+    for (char **var = context->env; !match && *var; var++) {
       const size_t alias_len = get_alias_len(alias, '\0');
       const size_t var_len = strchrnul(*var, ARG_SEPARATOR) - *var;
       if (alias_len == var_len && !memcmp(alias, *var, alias_len))
@@ -1569,7 +1593,7 @@ static int search_env_var(const char *prog_name,
   arg = strchr(match, ARG_SEPARATOR);
   if (!arg || arg == match) {
     fprintf(stderr, "%s: '%s': invalid environment variable\n",
-	    prog_name, match);
+	    context->argv[0], match);
     return MU_OPT_ERR_PARSE;
   }
   if (*++arg) {
@@ -1585,7 +1609,7 @@ static int search_env_var(const char *prog_name,
   }
   else
     arg_copy = NULL;
-  ret = handle_option(prog_name, OPT_TYPE_ENV,
+  ret = handle_option(context->argv[0], OPT_TYPE_ENV,
 		      match, opt, 0, arg_copy);
   if (arg_copy && arg_copy != arg)
     free(arg_copy);
@@ -1959,8 +1983,8 @@ static int handle_option(const char *prog_name, enum opt_type type,
  * must be writable, because we overwrite commas in `arg'. Returns 0
  * on success, or an error code on error.
  */
-static int parse_subopts(const char *prog_name,
-			 char *suboptstr, MU_OPT *subopts) {
+static int parse_subopts(const char *prog_name, char *suboptstr,
+			 const MU_OPT *subopts) {
   int ret = 0;
   char *next;
   const MU_OPT *subopt;
@@ -2685,20 +2709,20 @@ static int free_opt_arg(const char *prog_name, const MU_OPT *opt) {
 }
 
 /*
- * Call free_opt_arg() for each option in `options'. Returns the
- * number of failures.
+ * Call free_opt_arg() for each option in 'context->options'. Returns
+ * the number of failures.
  */
-static int free_opt_args(const char *prog_name, const MU_OPT *options) {
+static int free_opt_args(const MU_OPT_CONTEXT *context) {
   int ret = 0;
 
-  for (const MU_OPT *opt = options; !OPT_END(opt); opt++) {
+  for (const MU_OPT *opt = context->options; !OPT_END(opt); opt++) {
     if (HAS_SUBOPTS(opt)) {
       for (const MU_OPT *subopt = opt->subopts;
 	   !SUBOPT_END(subopt); subopt++)
-	ret += free_opt_arg(prog_name, subopt);
+	ret += free_opt_arg(context->argv[0], subopt);
     }
     else
-      ret += free_opt_arg(prog_name, opt);
+      ret += free_opt_arg(context->argv[0], opt);
   }
 
   return ret;
@@ -2710,9 +2734,8 @@ static int free_opt_args(const char *prog_name, const MU_OPT *options) {
  * argument. Returns zero on success or nonzero on error, in which
  * case `errno' will be set to indicate the error.
  */
-static int format_help_plain(const char *prog_name, char **usage,
-			     const char *desc, const char *notes,
-			     const MU_OPT *options,
+static int format_help_plain(const MU_OPT_CONTEXT *context,
+			     char **usage,
 			     FORMAT_HELP_CALLBACK format, void *data,
 			     unsigned short goal,
 			     unsigned short width) {
@@ -2743,22 +2766,20 @@ static int format_help_plain(const char *prog_name, char **usage,
     }
   }
 
-  assert(prog_name);
-
   /* Format the usage(s). */
   assert(*usage);
   for (first = 1; *usage; usage++, first = 0) {
     if (format(data, &cur_col, 0, 0, 0, 0, 1, "%s %s%s%s\n",
-	       first ? "Usage:" : "  or: ",
-	       prog_name, **usage ? " " : "", *usage)) {
+	       first ? "Usage:" : "  or: ", context->argv[0],
+	       **usage ? " " : "", *usage)) {
       return 1;
     }
   }
 
-  if ((desc && format(data, &cur_col, goal, width,
-		      0, 0, 1, "%s\n", desc)) ||
+  if ((context->desc && format(data, &cur_col, goal, width,
+			      0, 0, 1, "%s\n", context->desc)) ||
       format(data, &cur_col, goal, width, 0, 0, 1, "%s",
-	     OPT_END(options) ? "" : "\n"))
+	     OPT_END(context->options) ? "" : "\n"))
     return 1;
 
  /*
@@ -2767,7 +2788,7 @@ static int format_help_plain(const char *prog_name, char **usage,
   * options and environment variables at all.
   */
   short_opts = env_vars = print_mandatory_args_msg = 0;
-  for (opt = options; !OPT_END(opt); opt++) {
+  for (opt = context->options; !OPT_END(opt); opt++) {
     if (opt->short_opt) {
       short_opts = 1;
       if (opt->long_opt && opt->has_arg == MU_OPT_REQUIRED)
@@ -2792,7 +2813,7 @@ static int format_help_plain(const char *prog_name, char **usage,
 
   /* Get the amount we should indent. */
   indent = 0;
-  for (opt = options; !OPT_END(opt); opt++) {
+  for (opt = context->options; !OPT_END(opt); opt++) {
     unsigned short opt_len, max_opt_len = 0;
 
     if (opt->short_opt || opt->long_opt) {
@@ -2847,7 +2868,7 @@ static int format_help_plain(const char *prog_name, char **usage,
 
   /* Print the help for each option. */
   category_newline = print_mandatory_args_msg;
-  for (opt = options; !OPT_END(opt); opt++) {
+  for (opt = context->options; !OPT_END(opt); opt++) {
     if (format_opt_help(opt, OPT_TYPE_LONG, short_opts,
 			&category_newline, format, data,
 			&cur_col, goal, width, indent, offset)) {
@@ -2857,7 +2878,7 @@ static int format_help_plain(const char *prog_name, char **usage,
 
   /* Print suboption help after regular options. */
   category_newline = 1;
-  for (opt = options; !OPT_END(opt); opt++) {
+  for (opt = context->options; !OPT_END(opt); opt++) {
     if (HAS_SUBOPTS(opt)) {
       if (print_subopts_header(opt, "\n", ":\n", "-",
 			       format, data, &cur_col, goal, width))
@@ -2880,7 +2901,7 @@ static int format_help_plain(const char *prog_name, char **usage,
 	       "\nENVIRONMENT\n\n"))
       return 1;
 
-    for (opt = options; !OPT_END(opt); opt++) {
+    for (opt = context->options; !OPT_END(opt); opt++) {
       if (format_opt_help(opt, OPT_TYPE_ENV, 0,
 			  &category_newline, format, data,
 			  &cur_col, goal, width, indent, offset)) {
@@ -2890,7 +2911,7 @@ static int format_help_plain(const char *prog_name, char **usage,
 
     /* Print environment variables for suboptions as well (after
        environment variables for regular options). */
-    for (opt = options; !OPT_END(opt); opt++) {
+    for (opt = context->options; !OPT_END(opt); opt++) {
       if (HAS_SUBOPTS(opt)) {
 	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	  if (format_opt_help(subopt, OPT_TYPE_ENV, 0,
@@ -2904,8 +2925,8 @@ static int format_help_plain(const char *prog_name, char **usage,
     }
   }
 
-  if (notes &&
-      format(data, &cur_col, goal, width, 0, 0, 1, "\n%s\n", notes))
+  if (context->notes && format(data, &cur_col, goal, width, 0, 0, 1,
+			       "\n%s\n", context->notes))
     return 1;
 
   return 0;
@@ -2916,11 +2937,8 @@ static int format_help_plain(const char *prog_name, char **usage,
  * format. Returns zero on success or nonzero on error, in which case
  * `errno' will be set to indicate the error.
  */
-static int format_help_man(const char *prog_name, char **usage,
-			   const char *short_desc, const char *desc,
-			   const char *notes, const char *section,
-			   const char *sect_name, const char *pkg_str,
-			   const char *date, const MU_OPT *options,
+static int format_help_man(const MU_OPT_CONTEXT *context,
+			   char **usage,
 			   FORMAT_HELP_CALLBACK format, void *data) {
   unsigned short cur_col = 0;
   int env_vars, print_mandatory_args_msg;
@@ -2953,11 +2971,14 @@ static int format_help_man(const char *prog_name, char **usage,
     "Kernel Routines"		/* 9 */
   };
   int return_value = 1;
+  /* We might need to change these. */
+  const char *sect_name = context->sect_name,
+    *date = context->date, *pkg_str = context->pkg_str;
 
   if (!sect_name) {
     int sect_index;
 
-    sect_index = atoi(section);
+    sect_index = atoi(context->section);
     if (sect_index < 0 ||
 	sect_index >= sizeof(sect_table) / sizeof(*sect_table)) {
       errno = ERANGE;
@@ -3001,7 +3022,7 @@ static int format_help_man(const char *prog_name, char **usage,
    * environment variables.
    */
   env_vars = print_mandatory_args_msg = 0;
-  for (opt = options; !OPT_END(opt); opt++) {
+  for (opt = context->options; !OPT_END(opt); opt++) {
     if (opt->short_opt && opt->long_opt &&
 	opt->has_arg == MU_OPT_REQUIRED)
       print_mandatory_args_msg = 1;
@@ -3027,9 +3048,9 @@ static int format_help_man(const char *prog_name, char **usage,
 	     PACKAGE_STRING))
     goto error;
 
-  /* Get the basename of `prog_name'. Make a copy because basename(3)
-     is allowed to modify its argument. */
-  tmp = strdup(prog_name);
+  /* Get the basename of 'context->argv[0]'. Make a copy because
+     basename(3) is allowed to modify its argument. */
+  tmp = strdup(context->argv[0]);
   if (!tmp)
     goto error;
   name = strdup(basename(tmp));
@@ -3042,7 +3063,7 @@ static int format_help_man(const char *prog_name, char **usage,
   /* Get the option and usage strings. Note that `name' will now be
      part of `opt_strings' and will be freed when we free
      `opt_strings', so we don't need to explicitly free `name'. */
-  opt_strings = get_opt_strings(name, options);
+  opt_strings = get_opt_strings(name, context->options);
   if (!opt_strings)
     goto error;
   usage_strings = get_multiple_usage_strings(usage);
@@ -3063,7 +3084,8 @@ static int format_help_man(const char *prog_name, char **usage,
   /* Print the title. */
   ret = format(data, &cur_col, 0, 0, 0, 0, 0,
 	       ".TH %s \"%s\" \"%s\" \"%s\" \"%s\"\n",
-	       title_name, section, date, pkg_str, sect_name);
+	       title_name, context->section,
+	       date, pkg_str, sect_name);
   errno_save = errno;
   free(title_name);
   if (ret) {
@@ -3071,8 +3093,8 @@ static int format_help_man(const char *prog_name, char **usage,
     goto error;
   }
 
-  if (short_desc)
-    tmp = strdup(short_desc);
+  if (context->short_desc)
+    tmp = strdup(context->short_desc);
   else if (asprintf(&tmp, "manual page for %s", pkg_str) < 0)
     tmp = NULL;
   if (!tmp)
@@ -3111,8 +3133,9 @@ static int format_help_man(const char *prog_name, char **usage,
   if (format(data, &cur_col, 0, 0, 0, 0, 0, ".SH DESCRIPTION\n"))
     goto error;
 
-  if (desc) {
-    tmp = format_man_str(desc, opt_strings, usage_strings, NULL, 0);
+  if (context->desc) {
+    tmp = format_man_str(context->desc, opt_strings,
+			 usage_strings, NULL, 0);
     if (!tmp)
       goto error;
 
@@ -3134,7 +3157,7 @@ static int format_help_man(const char *prog_name, char **usage,
   }
 
   /* Print the help for each option. */
-  for (opt = options; !OPT_END(opt); opt++) {
+  for (opt = context->options; !OPT_END(opt); opt++) {
     if (format_opt_help_man(opt, OPT_TYPE_LONG, opt_strings,
 			    usage_strings, format, data, &cur_col)) {
       goto error;
@@ -3142,7 +3165,7 @@ static int format_help_man(const char *prog_name, char **usage,
   }
 
   /* Print suboption help after regular options. */
-  for (opt = options; !OPT_END(opt); opt++) {
+  for (opt = context->options; !OPT_END(opt); opt++) {
     if (HAS_SUBOPTS(opt)) {
       if (print_subopts_header(opt, ".SS \"", "\"\n", "\\-",
 			       format, data, &cur_col, 0, 0))
@@ -3162,7 +3185,7 @@ static int format_help_man(const char *prog_name, char **usage,
     if (format(data, &cur_col, 0, 0, 0, 0, 0, ".SH ENVIRONMENT\n"))
       goto error;
 
-    for (opt = options; !OPT_END(opt); opt++) {
+    for (opt = context->options; !OPT_END(opt); opt++) {
       if (format_opt_help_man(opt, OPT_TYPE_ENV, opt_strings,
 			      usage_strings, format, data, &cur_col))
 	goto error;
@@ -3170,7 +3193,7 @@ static int format_help_man(const char *prog_name, char **usage,
 
     /* Print environment variables for suboptions as well (after
        environment variables for regular options). */
-    for (opt = options; !OPT_END(opt); opt++) {
+    for (opt = context->options; !OPT_END(opt); opt++) {
       if (HAS_SUBOPTS(opt)) {
 	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	  if (format_opt_help_man(subopt, OPT_TYPE_ENV,
@@ -3182,14 +3205,15 @@ static int format_help_man(const char *prog_name, char **usage,
     }
   }
 
-  if (notes) {
-    tmp = format_man_str(notes, opt_strings, usage_strings, NULL, 0);
+  if (context->notes) {
+    tmp = format_man_str(context->notes, opt_strings,
+			 usage_strings, NULL, 0);
     if (!tmp)
       goto error;
 
     /* Print the notes. */
     ret = format(data, &cur_col, 0, 0, 0, 0, 0,
-		 ".SH NOTES\n%s\n", notes);
+		 ".SH NOTES\n%s\n", context->notes);
     errno_save = errno;
     free(tmp);
     if (ret) {
@@ -4493,18 +4517,16 @@ static void free_string_list(struct string_list *first,
  */
 static int help_option_callback(int has_arg, int arg,
 				void *data, char *err) {
-  struct help_callback_data *d = data;
+  MU_OPT_CONTEXT *context = data;
 
   if (!has_arg)
-    arg = d->default_format;
+    arg = context->default_format;
 
   if (arg == HELP_TYPE_MAN)
     return man_option_callback(data, err);
 
   assert(arg == HELP_TYPE_PLAIN);
-  if (mu_format_help(stdout, d->prog_name, d->usage,
-		     d->desc, d->notes, d->options) ||
-      fflush(stdout) == EOF) {
+  if (mu_format_help(stdout, context) || fflush(stdout) == EOF) {
     snprintf(err, MU_OPT_ERR_MAX,
 	     "cannot print help message: %s", strerror(errno));
     return 1;
@@ -4512,7 +4534,7 @@ static int help_option_callback(int has_arg, int arg,
 
   /* We don't really need to do this since we're about to exit(), but
      it makes valgrind happy. */
-  mu_free_opts(d->options);
+  mu_opt_context_free(context);
 
   exit(0);
 }
@@ -4522,7 +4544,7 @@ static int help_option_callback(int has_arg, int arg,
  * on success.
  */
 static int man_option_callback(void *data, char *err) {
-  struct help_callback_data *d = data;
+  MU_OPT_CONTEXT *context = data;
   FILE *output = stdout;
 #ifdef USE_MAN_PIPE
   int do_man_pipe = 0;
@@ -4538,7 +4560,7 @@ static int man_option_callback(void *data, char *err) {
     /* An error occured while setting up the pipe. Print a warning and
        don't pipe to man after all. */
     fprintf(stderr, "%s: warning: cannot set up pipe: %s\n",
-	    d->prog_name, strerror(errno));
+	    context->argv[0], strerror(errno));
     do_man_pipe = 0;
   }
 
@@ -4548,7 +4570,7 @@ static int man_option_callback(void *data, char *err) {
       /* An error occured. Print a warning and don't pipe to man after
 	 all. */
       fprintf(stderr, "%s: warning: cannot fork: %s\n",
-	      d->prog_name, strerror(errno));
+	      context->argv[0], strerror(errno));
       do_man_pipe = 0;
     }
   }
@@ -4603,7 +4625,8 @@ static int man_option_callback(void *data, char *err) {
 
     if (chld_err) {
       /* An error occured. Print a warning message. */
-      fprintf(stderr, "%s: warning: %s\n", d->prog_name, chld_err);
+      fprintf(stderr, "%s: warning: %s\n",
+	      context->argv[0], chld_err);
       free(chld_err);
 
       /* Wait for the child... */
@@ -4636,11 +4659,7 @@ static int man_option_callback(void *data, char *err) {
 #endif /* USE_MAN_PIPE */
 
   /* Format the help text. */
-  if (mu_format_help_man(output, d->prog_name, d->usage,
-			 d->short_desc, d->desc, d->notes,
-			 d->section, d->sect_name,
-			 d->pkg_str, d->date, d->options) ||
-      fflush(output) == EOF) {
+  if (mu_format_help_man(output, context) || fflush(output) == EOF) {
     snprintf(err, MU_OPT_ERR_MAX,
 	     "cannot print man page: %s", strerror(errno));
 #ifdef USE_MAN_PIPE
@@ -4714,7 +4733,7 @@ static int man_option_callback(void *data, char *err) {
 
   /* We don't really need to do this since we're about to exit(), but
      it makes valgrind happy. */
-  mu_free_opts(d->options);
+  mu_opt_context_free(context);
 
   exit(0);
 
@@ -4756,16 +4775,6 @@ static int man_option_callback(void *data, char *err) {
     return 1;
   }
 #endif /* USE_MAN_PIPE */
-}
-
-/*
- * Decrement `data''s `ref_count' and free it if it reaches 0.
- */
-static int free_help_callback_data(void *data) {
-  struct help_callback_data *d = data;
-  if (!--(d->ref_count))
-    free(d);
-  return 0;
 }
 
 #ifdef USE_MAN_PIPE

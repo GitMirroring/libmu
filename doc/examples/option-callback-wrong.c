@@ -32,6 +32,7 @@
 #include <string.h>
 #include <errno.h>
 #include <mu/options.h>
+#include <mu/safe.h>            /* For mu_opt_context_x{new,free} */
 
 int file_callback(int has_arg, const char *filename,
                   FILE *file, void *data, char *err) {
@@ -53,7 +54,7 @@ int main(int argc, char **argv) {
   char buf[256];
   size_t size;
   int ret;
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt     = "f",
      .long_opt      = "file",
@@ -63,11 +64,14 @@ int main(int argc, char **argv) {
      .callback_file = file_callback,
      .cb_data       = &file
     },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
+  MU_OPT_CONTEXT *context;
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
+  context = mu_opt_context_xnew(argc, argv, options, MU_OPT_PERMUTE);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
 

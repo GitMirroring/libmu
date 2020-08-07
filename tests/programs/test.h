@@ -62,72 +62,28 @@ typedef unsigned long ullong_t;
 # endif
 #endif
 
-/* This must be the last "option" to appear in the option list. */
-#define TEST_OPT_END						\
-  _test_name_opt, _test_version_opt, { 0 }, { 0 }, { 0 }, { 0 }
-
-#define _TEST_DESC_START				\
-  "Test " TEST_SUBJECT ". This program is part of the "	\
+#define _TEST_DESC_START(subject)			\
+  "Test " subject ". This program is part of the "	\
   PACKAGE_STRING " test suite."
 
-#ifdef TEST_DESC
-# define _TEST_FULL_DESC _TEST_DESC_START "\n\n" TEST_DESC
-#else
-# define _TEST_FULL_DESC _TEST_DESC_START
-#endif
+/* Call test_init() with the appropriate arguments. */
+#define TEST_NEW_CONTEXT(flags, name, usage, subject, desc)	\
+  test_new_context(argc, argv, options, flags,			\
+		   name, usage, "test " subject,		\
+		   _TEST_DESC_START(subject) "\n\n" desc)
 
-#define _TEST_NOTES						\
-  "Report bugs and test failures to " PACKAGE_BUGREPORT "."
+/* Like TEST_NEW_CONTEXT(), but without a description. */
+#define TEST_NEW_CONTEXT_NODESC(flags, name, usage, subject)	\
+  test_new_context(argc, argv, options, flags, name, usage,	\
+		   "test " subject, _TEST_DESC_START(subject))
 
-#ifndef TEST_USAGE
-# define TEST_USAGE NULL
-#endif
-
-/* A convenience macro to create a help option. */
-#define test_create_help_option(options)			\
-  mu_create_help_option(options, argv[0], TEST_USAGE, "test "	\
-			TEST_SUBJECT, _TEST_FULL_DESC,		\
-			_TEST_NOTES, "1", NULL,			\
-			PACKAGE_STRING " Test Suite",		\
-			NULL, MU_HELP_ALL)
-
-/* Like the above, but format the help directly instead of creating an
-   option for it. */
-#define test_format_help(stream, options)		\
-  mu_format_help(stream, argv[0], TEST_USAGE,		\
-		 _TEST_FULL_DESC, _TEST_NOTES, options)
-
-int _test_print_name(void *, char *);
-int _test_print_version(void *, char *);
 void test_init(int, char **);
+MU_OPT_CONTEXT *test_new_context(int, char **, const MU_OPT *, int,
+				 const char *, const char *,
+				 const char *, const char *);
 int get_int_str(int *, const char **, const char *, char *);
 int get_str_char(char **, char *, const char *, char *);
 int get_size_1(size_t *, const char *, char *);
 int get_size_2(size_t *, size_t *, const char *, char *);
-
-#ifdef TEST_NAME
-/*
- * An option to print out the name of the program.
- */
-static const MU_OPT _test_name_opt = {
-  .long_opt	= "name",
-  .has_arg	= MU_OPT_NONE,
-  .callback_none = _test_print_name,
-  .help		= "print the name of this program and exit"
-};
-
-/*
- * An option to print version information. This is used by
- * ../testsuite.
- */
-static const MU_OPT _test_version_opt = {
-  .short_opt	= "v",
-  .long_opt	= "version",
-  .has_arg	= MU_OPT_NONE,
-  .callback_none = _test_print_version,
-  .cb_data	= TEST_NAME,
-  .help		= "print version information and exit"
-};
-#endif /* TEST_NAME */
 
 #endif /* !_TEST_H */

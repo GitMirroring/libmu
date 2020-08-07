@@ -30,6 +30,7 @@
 
 #include <stdio.h>
 #include <mu/options.h>
+#include <mu/safe.h>            /* For mu_opt_context_x{new,free} */
 
 /* Callbacks to print a message when we find an option. */
 
@@ -44,7 +45,7 @@ int print_another(void *data, char *err) {
 }
 
 int main(int argc, char **argv) {
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt     = "e",
      .long_opt      = "example",
@@ -57,19 +58,16 @@ int main(int argc, char **argv) {
      .has_arg       = MU_OPT_NONE,
      .callback_none = print_another
     },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
-  MU_OPT_DATA data;
+  MU_OPT_CONTEXT *context;
 
-  /* Initialize `data' once before calling mu_parse_opts(). */
-  mu_opt_data_init(&data);
-
+  context = mu_opt_context_xnew(argc, argv, options, MU_OPT_CONTINUE);
   while (argc > 1) {
     int ret;
 
     /* Parse options. */
-    ret = mu_parse_opts(argc, argv, options,
-                        MU_OPT_CONTINUE, &data);
+    ret = mu_parse_opts(context);
     if (MU_OPT_ERR(ret))
       return 1;
 
@@ -86,10 +84,7 @@ int main(int argc, char **argv) {
       mu_shift_args(&argc, &argv, 1);
     }
   }
-
-  /* We need to call this since we passed the MU_OPT_CONTINUE flag to
-     `mu_parse_opts'. */
-  mu_free_opts(options);
+  mu_opt_context_xfree(context);
 
   return 0;
 }

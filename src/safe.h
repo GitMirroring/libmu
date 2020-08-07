@@ -91,26 +91,27 @@ char *_MU_SAFE_DECL(mu_xvformat_string,
 		    unsigned short *, unsigned short, unsigned short,
 		    unsigned short, unsigned short, const char *, va_list)
   __attribute__((_mu_safe_format_attr(printf, 6, 0), malloc));
-void _MU_SAFE_DECL(mu_xformat_help,
-		   FILE *, const char *, const char *,
-		   const char *, const char *, const MU_OPT *);
+MU_OPT_CONTEXT *_MU_SAFE_DECL(mu_opt_context_xnew,
+			      int, char **, const MU_OPT *, int);
+MU_OPT_CONTEXT *_MU_SAFE_DECL(mu_opt_context_xnew_with_env,
+			      int, char **, char **,
+			      const MU_OPT *, int);
+void _MU_SAFE_DECL(mu_opt_context_xfree, MU_OPT_CONTEXT *);
+void _MU_SAFE_DECL(mu_xfree_subopts, const MU_OPT *);
+void _MU_SAFE_DECL(mu_opt_context_xadd_options,
+		   MU_OPT_CONTEXT *, const MU_OPT *,
+		   enum MU_OPT_WHERE);
+void _MU_SAFE_DECL(mu_opt_context_xadd_help_options,
+		   MU_OPT_CONTEXT *, int);
+void _MU_SAFE_DECL(mu_xformat_help, FILE *, const MU_OPT_CONTEXT *);
 char *_MU_SAFE_DECL(mu_xformat_help_string,
-		    const char *, const char *, const char *,
-		    const char *, const MU_OPT *,
+		    const MU_OPT_CONTEXT *,
 		    unsigned short, unsigned short)
   __attribute__((malloc));
 void _MU_SAFE_DECL(mu_xformat_help_man,
-		   FILE *, const char *, const char *, const char *,
-		   const char *, const char *, const char *,
-		   const char *, const char *, const char *,
-		   const MU_OPT *);
+		   FILE *, const MU_OPT_CONTEXT *);
 char *_MU_SAFE_DECL(mu_xformat_help_man_string,
-		    const char *, const char *, const char *,
-		    const char *, const char *, const char *,
-		    const char *, const char *, const char *,
-		    const MU_OPT *)
+		    const MU_OPT_CONTEXT *)
   __attribute__((malloc));
-size_t _MU_SAFE_DECL(mu_xconcat_opts,
-		     MU_OPT **, const MU_OPT *, const MU_OPT *, size_t);
 
 #endif /* !_MU_SAFE_H */

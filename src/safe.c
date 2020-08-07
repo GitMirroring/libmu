@@ -120,7 +120,7 @@ int _MU_SAFE_DECL(mu_vwarn, const char *fmt, va_list ap) {
  */
 
 void *_MU_SAFE_DECL(mu_xmalloc, size_t size) {
-  void *ptr = malloc(size);
+  void *const ptr = malloc(size);
 
   if (ptr)
     return ptr;
@@ -130,7 +130,7 @@ void *_MU_SAFE_DECL(mu_xmalloc, size_t size) {
 }
 
 void *_MU_SAFE_DECL(mu_xcalloc, size_t nmemb, size_t size) {
-  void *ptr = calloc(nmemb, size);
+  void *const ptr = calloc(nmemb, size);
 
   if (ptr)
     return ptr;
@@ -141,7 +141,7 @@ void *_MU_SAFE_DECL(mu_xcalloc, size_t nmemb, size_t size) {
 }
 
 void *_MU_SAFE_DECL(mu_xrealloc, void *ptr, size_t size) {
-  void *res = realloc(ptr, size);
+  void *const res = realloc(ptr, size);
 
   if (res)
     return res;
@@ -151,7 +151,7 @@ void *_MU_SAFE_DECL(mu_xrealloc, void *ptr, size_t size) {
 }
 
 void *_MU_SAFE_DECL(mu_xreallocarray, void *ptr, size_t nmemb, size_t size) {
-  void *res = reallocarray(ptr, nmemb, size);
+  void *const res = reallocarray(ptr, nmemb, size);
 
   if (res)
     return res;
@@ -162,18 +162,18 @@ void *_MU_SAFE_DECL(mu_xreallocarray, void *ptr, size_t nmemb, size_t size) {
 }
 
 char *_MU_SAFE_DECL(mu_xstrdup, const char *str) {
-  char *newstr = strdup(str);
+  char *const newstr = strdup(str);
 
   if (newstr)
     return newstr;
 
   /* If we're here, we failed to allocate memory. */
-  SAFE_DIE("failed to allocate memory for a string of length %zu, \"%s\"",
-	   strlen(str), str);
+  SAFE_DIE("failed to allocate memory for a string "
+	   "of length %zu, \"%s\"", strlen(str), str);
 }
 
 char *_MU_SAFE_DECL(mu_xstrndup, const char *str, size_t max) {
-  char *newstr = strndup(str, max);
+  char *const newstr = strndup(str, max);
   size_t len;
 
   if (newstr)
@@ -204,7 +204,7 @@ unsigned _MU_SAFE_DECL(mu_xasprintf, char **strp, const char *fmt, ...) {
 
 unsigned _MU_SAFE_DECL(mu_xvasprintf,
 		       char **strp, const char *fmt, va_list ap) {
-  int ret = vasprintf(strp, fmt, ap);
+  const int ret = vasprintf(strp, fmt, ap);
   if (ret < 0)
     SAFE_DIE("failed to allocate for a string with format \"%s\"", fmt);
   return ret;
@@ -246,8 +246,10 @@ void _MU_SAFE_DECL(mu_xvformat,
 		   unsigned short goal, unsigned short width,
 		   unsigned short indent, unsigned short subindent,
 		   const char *fmt, va_list ap) {
-  if (mu_vformat(stream, col, goal, width, indent, subindent, fmt, ap))
-    SAFE_DIE("failed to format a string with format \"%s\" to a file", fmt);
+  if (mu_vformat(stream, col, goal, width,
+		 indent, subindent, fmt, ap))
+    SAFE_DIE("failed to format a string with "
+	     "format \"%s\" to a file", fmt);
 }
 
 char *_MU_SAFE_DECL(mu_xvformat_string,
@@ -255,67 +257,85 @@ char *_MU_SAFE_DECL(mu_xvformat_string,
 		    unsigned short goal, unsigned short width,
 		    unsigned short indent, unsigned short subindent,
 		    const char *fmt, va_list ap) {
-  char *ret = mu_vformat_string(col, goal, width, indent, subindent, fmt, ap);
+  char *const ret =
+    mu_vformat_string(col, goal, width, indent, subindent, fmt, ap);
   if (!ret)
-    SAFE_DIE("failed to format a string with format \"%s\" to a string", fmt);
+    SAFE_DIE("failed to format a string with "
+	     "format \"%s\" to a string", fmt);
   return ret;
 }
 
+MU_OPT_CONTEXT *_MU_SAFE_DECL(mu_opt_context_xnew,
+			      int argc, char **argv,
+			      const MU_OPT *options, int flags) {
+  MU_OPT_CONTEXT *const context =
+    mu_opt_context_new(argc, argv, options, flags);
+  if (!context)
+    SAFE_DIE_NOARGS("cannot create a new option context");
+  return context;
+}
+
+MU_OPT_CONTEXT *_MU_SAFE_DECL(mu_opt_context_xnew_with_env,
+			      int argc, char **argv, char **env,
+			      const MU_OPT *options, int flags) {
+  MU_OPT_CONTEXT *const context =
+    mu_opt_context_new_with_env(argc, argv, env, options, flags);
+  if (!context)
+    SAFE_DIE_NOARGS("cannot create a new option context");
+  return context;
+}
+
+void _MU_SAFE_DECL(mu_opt_context_xfree, MU_OPT_CONTEXT *context) {
+  if (mu_opt_context_free(context))
+    SAFE_DIE_NOARGS("cannot free an option context");
+}
+
+void _MU_SAFE_DECL(mu_xfree_subopts, const MU_OPT *subopts) {
+  if (mu_free_subopts(subopts))
+    SAFE_DIE_NOARGS("cannot free callback data in suboptions");
+}
+
+void _MU_SAFE_DECL(mu_opt_context_xadd_options,
+		   MU_OPT_CONTEXT *context, const MU_OPT *options,
+		   enum MU_OPT_WHERE where) {
+  if (mu_opt_context_add_options(context, options, where))
+    SAFE_DIE_NOARGS("cannot add new options to an option context");
+}
+
+void _MU_SAFE_DECL(mu_opt_context_xadd_help_options,
+		   MU_OPT_CONTEXT *context, int flags) {
+  if (mu_opt_context_add_help_options(context, flags))
+    SAFE_DIE("cannot add help options (%d) to an option context",
+	     flags);
+}
+
 void _MU_SAFE_DECL(mu_xformat_help,
-		   FILE *stream, const char *prog_name,
-		   const char *usage, const char *desc,
-		   const char *notes, const MU_OPT *options) {
-  if (mu_format_help(stream, prog_name, usage, desc, notes, options))
+		   FILE *stream, const MU_OPT_CONTEXT *context) {
+  if (mu_format_help(stream, context))
     SAFE_DIE_NOARGS("cannot print help message");
 }
 
 char *_MU_SAFE_DECL(mu_xformat_help_string,
-		    const char *prog_name, const char *usage,
-		    const char *desc, const char *notes,
-		    const MU_OPT *options,
+		    const MU_OPT_CONTEXT *context,
 		    unsigned short goal, unsigned short width) {
-  char *str = mu_format_help_string(prog_name, usage, desc, notes,
-				    options, goal, width);
+  char *const str = mu_format_help_string(context, goal, width);
   if (!str)
     SAFE_DIE_NOARGS("cannot format help message");
   return str;
 }
 
 void _MU_SAFE_DECL(mu_xformat_help_man,
-		   FILE *stream, const char *prog_name,
-		   const char *usage, const char *short_desc,
-		   const char *desc, const char *notes,
-		   const char *section, const char *sect_name,
-		   const char *pkg_str, const char *date,
-		   const MU_OPT *options) {
-  if (mu_format_help_man(stream, prog_name, usage,
-			 short_desc, desc, notes, section,
-			 sect_name, pkg_str, date, options))
+		   FILE *stream, const MU_OPT_CONTEXT *context) {
+  if (mu_format_help_man(stream, context))
     SAFE_DIE_NOARGS("cannot print roff-formatted help message");
 }
 
 char *_MU_SAFE_DECL(mu_xformat_help_man_string,
-		    const char *prog_name, const char *usage,
-		    const char *short_desc, const char *desc,
-		    const char *notes, const char *section,
-		    const char *sect_name, const char *pkg_str,
-		    const char *date, const MU_OPT *options) {
-  char *str =
-    mu_format_help_man_string(prog_name, usage, short_desc,
-			      desc, notes, section, sect_name,
-			      pkg_str, date, options);
+		    const MU_OPT_CONTEXT *context) {
+  char *const str = mu_format_help_man_string(context);
   if (!str)
     SAFE_DIE_NOARGS("cannot format roff-formatted help message");
   return str;
-}
-
-size_t _MU_SAFE_DECL(mu_xconcat_opts,
-		     MU_OPT **res, const MU_OPT *a,
-		     const MU_OPT *b, size_t extra) {
-  size_t ret = mu_concat_opts(res, a, b, extra);
-  if (!ret)
-    SAFE_DIE("failed to concatenate two option lists: %p and %p", a, b);
-  return ret;
 }
 
 /***************************\

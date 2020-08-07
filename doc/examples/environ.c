@@ -30,6 +30,7 @@
 
 #include <stdio.h>
 #include <mu/options.h>
+#include <mu/safe.h>            /* For mu_opt_context_x* */
 
 /* Print a message when an option is found. */
 int print_opt(int has_arg, const char *arg,
@@ -44,7 +45,7 @@ int print_opt(int has_arg, const char *arg,
 
 int main(int argc, char **argv) {
   int ret;
-  MU_OPT suboptions[] = {
+  const MU_OPT suboptions[] = {
     {
      .subopt_name     = "subopt",
      /* Suboptions can have environment variables as well. */
@@ -56,9 +57,9 @@ int main(int argc, char **argv) {
      .help            =
      "a suboption with an equivalent environment variable"
     },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt       = "a",
      .long_opt        = "an-option",
@@ -92,19 +93,21 @@ int main(int argc, char **argv) {
      "an environment variable (which takes "
      "suboptions) without an equivalent option"
     },
-    /* So mu_create_help_option knows where to insert the help
-       option. */
-    { 0 },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
+  MU_OPT_CONTEXT *context;
 
-  /* Insert the help option. */
-  mu_create_help_option(options, argv[0], NULL, NULL,
-                        "Parse options and environment variables.",
-                        NULL, "1", NULL, NULL, NULL, MU_HELP_BOTH);
+  context = mu_opt_context_xnew(argc, argv, options, MU_OPT_PERMUTE);
+
+  /* Add the help option. */
+  mu_opt_context_add_help(context, NULL, NULL,
+                          "Parse options and environment variables.",
+                          NULL, "1", NULL, NULL, NULL);
+  mu_opt_context_xadd_help_options(context, MU_HELP_BOTH);
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
 

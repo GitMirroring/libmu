@@ -36,17 +36,6 @@
 #include <format.h>
 #include <safe.h>
 
-/* The name of this test, what it tests, a description of the command
-   line options and arguments, and a short usage description. */
-#define TEST_NAME	"Format"
-#define TEST_SUBJECT	"text formatting"
-#define TEST_USAGE				\
-  "[OPTION]... TEXT\n"				\
-  "[OPTION]... < FILE\n"			\
-  "[OPTION]... -f FILE"
-#define TEST_DESC					\
-  "Format TEXT or standard input if not specified."
-
 #include "test.h"
 
 struct buf_list {
@@ -57,8 +46,8 @@ struct buf_list {
 /*
  * Static helper functions
  */
-static char *get_text(int, char **, FILE *,
-		      const char *, const MU_OPT *);
+static char *get_text(int, char **, FILE *, const char *,
+		      const MU_OPT_CONTEXT *);
 static char *get_text_args(int, char **);
 static char *get_text_file(FILE *, const char *, const char *);
 
@@ -67,7 +56,7 @@ int main(int argc, char **argv) {
   int subindent_given, do_string;
   FILE *file;
   const char *filename;
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt	= "g",
      .long_opt	= "goal",
@@ -147,18 +136,25 @@ int main(int argc, char **argv) {
      "the width at which tabs should stop when being expanded "
      "into spaces (default " XSTR(MU_FORMAT_TAB_STOP) ")"
     },
-    TEST_OPT_END
+    { 0 }
   };
   int ret, err;
   char *text;
   unsigned short col;
+  MU_OPT_CONTEXT *context;
 
   test_init(argc, argv);
 
-  test_create_help_option(options);
+  context =
+    TEST_NEW_CONTEXT(MU_OPT_PERMUTE | MU_OPT_BUNDLE, "Format",
+		     "[OPTION]... TEXT\n"
+		     "[OPTION]... < FILE\n"
+		     "[OPTION]... -f FILE", "text formatting",
+		     "Format TEXT or standard "
+		     "input if not specified.");
 
-  ret = mu_parse_opts(argc, argv, options,
-		      MU_OPT_PERMUTE | MU_OPT_BUNDLE);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
   mu_shift_args(&argc, &argv, ret);
@@ -169,7 +165,7 @@ int main(int argc, char **argv) {
     subindent = indent;
 
   /* Get the text to format. */
-  text = get_text(argc, argv, file, filename, options);
+  text = get_text(argc, argv, file, filename, context);
 
   if (file && fclose(file))
     mu_die(1, "%s: cannot close %s: %s\n",
@@ -211,11 +207,12 @@ int main(int argc, char **argv) {
  * Decide whether to call get_text_args() or get_text_file(), and then
  * call it and return the result.
  */
-static char *get_text(int argc, char **argv, FILE *stream,
-		      const char *name, const MU_OPT *options) {
+static char *get_text(int argc, char **argv,
+		      FILE *stream, const char *name,
+		      const MU_OPT_CONTEXT *context) {
   if (stream) {
     if (argc > 1) {
-      test_format_help(stderr, options);
+      mu_format_help(stderr, context);
       exit(1);
     }
     return get_text_file(stream, name, argv[0]);

@@ -32,13 +32,7 @@
 #include <stdlib.h>
 #include <mu/options.h>
 #include <mu/compat.h>          /* For __attribute__() */
-
-/* These are messages to output in the help text. */
-#define USAGE "[OPTION]..."
-#define DESCRIPTION                                             \
-  "Do stuff. If this text is really long, it will be wrapped. " \
-  "Some more text to make this text long enough to be wrapped."
-#define NOTES "Report bugs to <libmu-bug@nongnu.org>."
+#include <mu/safe.h>            /* For mu_opt_context_x* */
 
 __attribute__((noreturn))
 int print_version(void *data, char *err) {
@@ -48,7 +42,7 @@ int print_version(void *data, char *err) {
 
 int main(int argc, char **argv) {
   int ret;
-  MU_OPT options[] = {
+  const MU_OPT opts_start[] = {
     {
      .short_opt = "n",
      .long_opt  = "none",
@@ -73,36 +67,49 @@ int main(int argc, char **argv) {
      .help      = "an option which requires an argument"
     },
     { .category = "Help options and environment variables" },
-    /* So mu_create_help_option knows where to insert the help
-       options and environment variable. */
-    { 0 }, { 0 }, { 0 },
+    { 0 }
+  };
+  /* Options to add after the help options. */
+  const MU_OPT opts_end[] = {
     { .category = "Version information" },
     {
-     /* Options can appear after the help option. */
      .short_opt = "v",
      .long_opt  = "version",
      .has_arg   = MU_OPT_NONE,
      .callback_none = print_version,
      .help      = "print version information and exit"
     },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
+  MU_OPT_CONTEXT *context;
 
-  /* Create the help option. MU_HELP_BOTH indicates that we want
-     both a short help option (-h) and a long one (--help). */
-  mu_create_help_option(options, argv[0], USAGE, "do stuff",
-                        DESCRIPTION, NOTES, "1", NULL,
-                        "Mu Examples", NULL, MU_HELP_ALL);
+  context = mu_opt_context_xnew(argc, argv, opts_start,
+                                MU_OPT_BUNDLE | MU_OPT_PERMUTE);
+
+  /* Add the help data. */
+  mu_opt_context_add_help(context, "[OPTION]...", "do stuff",
+                          "Do stuff. If this text is really long, it "
+                          "will be wrapped. Some more text to make "
+                          "this text long enough to be wrapped.",
+                          "Report bugs to <libmu-bug@nongnu.org>.",
+                          "1", NULL, "Mu Examples", NULL);
+  /* Create the help option. MU_HELP_ALL is equivalent to
+     MU_HELP_SHORT | MU_HELP_LONG | MU_HELP_MAN_SHORT |
+     MU_HELP_MAN_LONG | MU_HELP_ENV, so it will create the options
+     '-h', '--help', '-m', and '--man', and it will create the
+     environment variable 'MU_HELP_FORMAT'. */
+  mu_opt_context_xadd_help_options(context, MU_HELP_ALL);
+  /* Add the other options. */
+  mu_opt_context_xadd_options(context, opts_end, MU_OPT_APPEND);
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, options,
-                      MU_OPT_BUNDLE | MU_OPT_PERMUTE);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret)) {
     /* Error! If the error was an option parsing error, print a
        usage message so the user knows how to use us properly. */
     if (ret == MU_OPT_ERR_PARSE)
-      mu_format_help(stderr, argv[0], USAGE,
-                     DESCRIPTION, NOTES, options);
+      mu_format_help(stderr, context);
     return 1;
   }
 

@@ -348,6 +348,29 @@ CHECK_OPTIONS([10], [],
 
 AT_CLEANUP
 
+SETUP([Adding Options])
+PROG_NAMES([options])
+
+# Make sure that --extra is not normally an option.
+CHECK_OPTIONS([10], [],
+[$options_name: 'OPT': invalid option
+], [], [--extra])
+
+# Check that the --extra option is present when the ADD_EXTRA_OPT
+# environment variable is set.
+
+AT_CHECK([options ADD_EXTRA_OPT=prepend --extra], [0],
+[Prepending the extra option.
+Found option: 'extra'
+])
+
+AT_CHECK([options ADD_EXTRA_OPT=append --extra], [0],
+[Appending the extra option.
+Found option: 'extra'
+])
+
+AT_CLEANUP
+
 SETUP([Suboptions])
 PROG_NAMES([options])
 

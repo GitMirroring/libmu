@@ -30,6 +30,7 @@
 
 #include <stdio.h>
 #include <mu/options.h>
+#include <mu/safe.h>            /* For mu_opt_context_x* */
 
 int subopt_none(void *data, char *err) {
   puts("suboption found: none");
@@ -57,7 +58,7 @@ int main(int argc, char **argv) {
      that `subopt_name' is used instead of `long_opt' or
      `short_opt', and they may not have suboptions of their
      own. */
-  MU_OPT suboptions[] = {
+  const MU_OPT suboptions[] = {
     {
      .subopt_name     = "none",
      .has_arg         = MU_OPT_NONE,
@@ -78,9 +79,9 @@ int main(int argc, char **argv) {
      .callback_string = subopt_req,
      .help            = "a suboption taking a required argument"
     },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt = "o",
      .long_opt  = "options",
@@ -89,19 +90,20 @@ int main(int argc, char **argv) {
      .subopts   = suboptions,
      .help      = "a regular option which takes suboptions"
     },
-    /* So mu_create_help_option knows where to insert the help
-       option. */
-    { 0 },
-    { 0 }       /* So `mu_parse_opts' knows where to stop */
+    { 0 }
   };
+  MU_OPT_CONTEXT *context;
 
-  /* Insert the help option. */
-  mu_create_help_option(options, argv[0], NULL, NULL,
-                        "Parse suboptions.", NULL, "1",
-                        NULL, NULL, NULL, MU_HELP_BOTH);
+  context = mu_opt_context_xnew(argc, argv, options, MU_OPT_PERMUTE);
+
+  /* Add the help option. */
+  mu_opt_context_add_help(context, NULL, NULL, "Parse suboptions.",
+                          NULL, "1", NULL, NULL, NULL);
+  mu_opt_context_xadd_help_options(context, MU_HELP_BOTH);
 
   /* Parse the options. */
-  ret = mu_parse_opts(argc, argv, options, MU_OPT_PERMUTE);
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
 

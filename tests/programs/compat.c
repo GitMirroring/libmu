@@ -38,10 +38,6 @@
 #include <safe.h>
 #include <compat.h>
 
-/* The name of this test and what it tests. */
-#define TEST_NAME	"Compatibility"
-#define TEST_SUBJECT	"compatibility functions"
-
 #include "test.h"
 
 /*
@@ -52,7 +48,7 @@ static int strchrnul_callback(int, const char *, void *, char *);
 static int reallocarray_callback(int, const char *, void *, char *);
 
 int main(int argc, char **argv) {
-  MU_OPT options[] = {
+  const MU_OPT options[] = {
     {
      .short_opt	= "a",
      .long_opt	= "asprintf",
@@ -80,19 +76,23 @@ int main(int argc, char **argv) {
      .arg_help	= "COUNT,ELTSIZE",
      .help	= "call reallocarray(mu_xmalloc(1), COUNT, ELTSIZE)"
     },
-    TEST_OPT_END
+    { 0 }
   };
   int ret;
+  MU_OPT_CONTEXT *context;
 
   test_init(argc, argv);
 
-  test_create_help_option(options);
-  ret = mu_parse_opts(argc, argv, options, 0);
+  context = TEST_NEW_CONTEXT_NODESC(0, "Compatibility", NULL,
+				    "compatibility functions");
+
+  ret = mu_parse_opts(context);
+  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
   mu_shift_args(&argc, &argv, ret);
   if (argc > 1) {
-    test_format_help(stderr, options);
+    mu_format_help(stderr, context);
     return 1;
   }
   return 0;
