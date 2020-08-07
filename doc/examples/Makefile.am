@@ -32,7 +32,7 @@ $(top_builddir)/src/libmu.la:
 	cd $(top_builddir)/src && $(MAKE) $(AM_MAKEFLAGS)
 
 # Build all examples.
-examples-local: $(EXAMPLES)
+examples-local: $(LDADD) $(EXAMPLES)
 
 # Generate Texinfo files from the C source for the example programs
 # (shamelessly stolen from GNU Libc (well most of the sed part
