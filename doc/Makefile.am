@@ -49,3 +49,6 @@ web-manual-local: manual
 
 # Generate output from the examples.
 @EXAMPLE_RULES_DOC@
+
+$(srcdir)/examples/run-example.sh.in: $(srcdir)/examples/run-example.as
+	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
