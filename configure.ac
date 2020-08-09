@@ -108,6 +108,65 @@ AX_GNU_AUTOTEST([tests])
 m4_popdef([AC_CONFIG_TESTDIR])
 m4_undefine([TMP_AC_CONFIG_TESTDIR])
 
+# Generate example rules. We can't simply use implicit rules in the
+# Makefile.am, because those are a GNU extension.
+
+# First, parse doc/examples/Makefile.am for the examples.
+examples_makefile=$srcdir/doc/examples/Makefile.am
+exec 3<"$examples_makefile"
+while read line <&3; do
+    stop=yes
+    for var in EXAMPLES_OUT EXAMPLES_NOOUT; do
+	eval value=\$$var
+	AS_IF([test "x$value" = x],
+	 [value=`AS_ECHO(["$line"]) | $SED "s/^$var[ \t]*=[ \t]*//"`
+	  AS_IF([test "x$value" != "x$line"],
+	   [eval "$var=\$value"],
+	   [stop=no])],
+	 [continue])
+    done
+    AS_IF([test "x$stop" = xyes], [break])
+done
+exec 3<&-
+
+AS_IF([test "x$EXAMPLES_OUT" = x] || [test "x$EXAMPLES_NOOUT" = x],
+ [AC_MSG_ERROR([cannot parse $examples_makefile])])
+
+for example in $EXAMPLES_OUT; do
+    # We depend on the *.c files and run-example.sh.in, because we
+    # wan't to avoid rebuilding these if we don't need to. Since
+    # run-example.sh is produced by configure, if we depended on that,
+    # we would rebuild these every time we are configured, which is
+    # not what we want. So depend on run-example.sh.in instead.
+    EXAMPLE_RULES_DOC="$EXAMPLE_RULES_DOC
+examples/$example.output.texi: examples/$example.run "\
+"examples/$example.c examples/run-example.sh.in
+"'	cd examples && $(MAKE) $(AM_MAKEFLAGS) '$example.output.texi
+
+    EXAMPLE_RULES_EXAMPLES="$EXAMPLE_RULES_EXAMPLES
+$example.output.texi: $example.run $example "\
+'run-example.sh
+	$(AM_V_GEN)./run-example.sh '"$example.run $example.output.texi"
+done
+
+AC_SUBST([EXAMPLE_RULES_DOC])
+AC_SUBST([EXAMPLE_RULES_EXAMPLES])
+AM_SUBST_NOTMAKE([EXAMPLE_RULES_DOC])
+AM_SUBST_NOTMAKE([EXAMPLE_RULES_EXAMPLES])
+
+# Generate the example variables.
+for example in $EXAMPLES_OUT $EXAMPLES_NOOUT; do
+    EXAMPLE_TEXIS="$EXAMPLE_TEXIS $example.c.texi"
+    EXAMPLE_CS="$EXAMPLE_CS $example.c"
+done
+for example in $EXAMPLES_OUT; do
+    EXAMPLE_TEXIS="$EXAMPLE_TEXIS $example.output.texi"
+    EXAMPLE_RUNS="$EXAMPLE_RUNS $example.run"
+done
+AC_SUBST([EXAMPLE_TEXIS])
+AC_SUBST([EXAMPLE_CS])
+AC_SUBST([EXAMPLE_RUNS])
+
 # Debugging support (to actually debug Mu, not the program using it)
 AC_ARG_ENABLE([debug],
 	      [AS_HELP_STRING([--enable-debug@<:@=ARG@:>@],

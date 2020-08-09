@@ -18,7 +18,14 @@
 # along with Mu.  If not, see <https://www.gnu.org/licenses/>.       #
 ######################################################################
 
-include examples.mk
+# We can't use substituted variables for EXTRA_PROGRAMS, so we define
+# EXAMPLES here. 'configure' also parses the definitions of
+# EXAMPLES_OUT and EXAMPLES_NOOUT in order to generate rules and
+# variables for building Texinfo files from examples.
+EXAMPLES_OUT = option-callback option-ordered option-help	\
+	       option-enum option-negatable subopts environ format
+EXAMPLES_NOOUT = option-callback-wrong
+EXAMPLES = $(EXAMPLES_OUT) $(EXAMPLES_NOOUT)
 
 # These aren't built by default, but they're built by the 'examples'
 # recursive target.
@@ -49,25 +56,8 @@ SUFFIXES = .c.texi
 	    $< > $@.new
 	$(AM_V_at)mv -f $@.new $@
 
-# Generate output from the examples. Unfortunately, since implicit
-# rules are a GNU extension, we have to use separate regular rules
-# here. :-(
-option-callback.output.texi: option-callback.run option-callback run-example.sh
-	$(AM_V_GEN)./run-example.sh $< $@
-option-ordered.output.texi: option-ordered.run option-ordered run-example.sh
-	$(AM_V_GEN)./run-example.sh $< $@
-option-help.output.texi: option-help.run option-help run-example.sh
-	$(AM_V_GEN)./run-example.sh $< $@
-option-enum.output.texi: option-enum.run option-enum run-example.sh
-	$(AM_V_GEN)./run-example.sh $< $@
-option-negatable.output.texi: option-negatable.run option-negatable run-example.sh
-	$(AM_V_GEN)./run-example.sh $< $@
-subopts.output.texi: subopts.run subopts run-example.sh
-	$(AM_V_GEN)./run-example.sh $< $@
-environ.output.texi: environ.run environ run-example.sh
-	$(AM_V_GEN)./run-example.sh $< $@
-format.output.texi: format.run format run-example.sh
-	$(AM_V_GEN)./run-example.sh $< $@
+# Generate output from the examples.
+@EXAMPLE_RULES_EXAMPLES@
 
 EXTRA_DIST = run-example.as $(EXAMPLE_RUNS) mu
 

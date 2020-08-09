@@ -18,8 +18,6 @@
 # along with Mu.  If not, see <https://www.gnu.org/licenses/>.       #
 ######################################################################
 
-include examples/examples.mk
-
 SUBDIRS = examples
 
 EXTRA_DIST = gendocs_template
@@ -49,26 +47,5 @@ clean-local:
 
 web-manual-local: manual
 
-# Unfortunately, since implicit rules are a GNU extension, we have to
-# use separate regular rules here. :-( We depend on the *.c files and
-# run-example.sh.in, because we wan't to avoid rebuilding these if we
-# don't need to. Since run-example.sh is produced by configure, if we
-# depended on that, we would rebuild these every time we are
-# configured, which is not what we want. So depend on
-# run-example.sh.in instead.
-examples/option-callback.output.texi: examples/option-callback.run examples/option-callback.c examples/run-example.sh.in
-	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
-examples/option-ordered.output.texi: examples/option-ordered.run examples/option-ordered.c examples/run-example.sh.in
-	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
-examples/option-help.output.texi: examples/option-help.run examples/option-help.c examples/run-example.sh.in
-	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
-examples/option-enum.output.texi: examples/option-enum.run examples/option-enum.c examples/run-example.sh.in
-	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
-examples/option-negatable.output.texi: examples/option-negatable.run examples/option-negatable.c examples/run-example.sh.in
-	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
-examples/subopts.output.texi: examples/subopts.run examples/subopts.c examples/run-example.sh.in
-	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
-examples/environ.output.texi: examples/environ.run examples/environ.c examples/run-example.sh.in
-	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
-examples/format.output.texi: examples/format.run examples/format.c examples/run-example.sh.in
-	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+# Generate output from the examples.
+@EXAMPLE_RULES_DOC@
