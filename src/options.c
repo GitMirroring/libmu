@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <stdarg.h>
 #include <string.h>
 #include <ctype.h>
@@ -112,10 +113,10 @@
 
 /* Internal flags for parsing options. Note: these must not conflict
    with the user-visible flags in options.h. */
-#define FLAG_STOP_PARSING	0b00010000
-#define FLAG_FIRST		0b00100000
-#define FLAG_POSIXLY_CORRECT	0b01000000
-#define FLAG_FREE_OPTS		0b10000000
+#define FLAG_STOP_PARSING	0b0000000000100000
+#define FLAG_FIRST		0b0000000001000000
+#define FLAG_POSIXLY_CORRECT	0b0000000010000000
+#define FLAG_FREE_OPTS		0b0000000100000000
 
 /* Flags for format_man_str(). */
 #define ARG_HELP		0b00000001
@@ -143,7 +144,7 @@ struct _mu_opt_context {
   char **argv;
   char **env;
   const MU_OPT *options;
-  unsigned char flags;
+  uint16_t flags;
   int index;
 
   /* Help data: */
@@ -415,7 +416,13 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
   context->flags	= flags | FLAG_FIRST;
   context->index	= 1; /* Start at 'argv[1]' */
 
-  if (env) {
+  if (!(flags & MU_OPT_IGNORE_POSIX)) {
+    if (!env) {
+      /* Search the program environment instead. */
+      extern char **environ;
+      env = environ;
+    }
+
     /* Search for the POSIXLY_CORRECT environment variable in `env',
        and set the FLAG_POSIXLY_CORRECT flag if it's set. */
     while (*env) {
@@ -503,7 +510,13 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
       }
     }
   }
-  else if (!(context->flags & MU_OPT_CONTINUE))
+  else if (context->flags & MU_OPT_CONTINUE) {
+    /* Treat all arguments after the first non-option argument as
+       non-option arguments as well if POSIXLY_CORRECT. */
+    if (context->flags & FLAG_POSIXLY_CORRECT)
+      return 0;
+  }
+  else
     mu_die(-1, "%s: %s() was called more than once without the "
 	   "MU_OPT_CONTINUE flag\n", context->argv[0], __func__);
 

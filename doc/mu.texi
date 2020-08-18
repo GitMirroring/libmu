@@ -1485,6 +1485,16 @@ There are several flags which affect option parsing in different
 ways. These flags are passed in the @var{flags} parameter to
 @code{mu_opt_context_new} (@pxref{Parsing Options and Environment}).
 
+@c This note is used in the flags affected by POSIXLY_CORRECT.
+@macro posixlycorrectnote
+Note that @env{POSIXLY_CORRECT} is searched for in the @var{env}
+parameter given to @code{mu_opt_context_new_with_env}, or in the program
+environment if no @var{env} parameter is given or if
+@code{mu_opt_context_new} was used to create the option parsing
+context. If you want to ignore @env{POSIXLY_CORRECT} entirely, use the
+@code{MU_OPT_IGNORE_POSIX} flag.
+@end macro
+
 @defvr Constant MU_OPT_PERMUTE
 This flag indicates that @code{mu_parse_opts} should rearrange
 @var{argv} so that the options are at the beginning, and positional
@@ -1499,11 +1509,9 @@ will be treated as an option, i.e., it will be counted in the return
 value of @code{mu_parse_opts} and, if this flag is set, it will be moved
 before all the other positional arguments in @var{argv}.
 
-If the environment variable @env{POSIXLY_CORRECT} is set (either in the
-program environment for @code{mu_opt_context_new} or in the
-@var{environment} parameter to @code{mu_opt_context_new_with_env}),
+If the environment variable @env{POSIXLY_CORRECT} is set,
 @code{mu_parse_opts} will act as though this flag were not given even if
-it was.
+it was. @posixlycorrectnote
 @end defvr
 
 @defvr Constant MU_OPT_BUNDLE
@@ -1567,6 +1575,10 @@ dashes like so: @samp{-o @var{arg} --option}.
 This flag should be used if you are going to call @code{mu_parse_opts}
 more than once. @xref{Ordered Option Parsing} for more information on
 how to use this flag correctly.
+
+If the @env{POSIXLY_CORRECT} environment variable is set, all arguments
+after the first non-option arguments will be treated as non-option
+arguments as well. @posixlycorrectnote
 @end defvr
 
 @defvr Constant MU_OPT_ALLOW_INVALID
@@ -1586,6 +1598,14 @@ like that described above, you may wish instead to make your function
 take an option context as a parameter, and then add some standard ones
 using @code{mu_opt_context_add_options} (@pxref{Parsing Options and
 Environment}).
+@end defvr
+
+@defvr Constant MU_OPT_IGNORE_POSIX
+Ignore the @env{POSIXLY_CORRECT} environment variable even if it is
+set. This flag can be used for programs for which it would not make
+sense to parse options in a POSIXly correct way. For example, you might
+have an option which acts on the last positional argument given before
+it.
 @end defvr
 
 @node Ordered Option Parsing

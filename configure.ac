@@ -273,11 +273,13 @@ AC_CHECK_HEADERS([fcntl.h])
 AC_TYPE_PID_T
 AC_TYPE_SIZE_T
 AC_TYPE_SSIZE_T
+AC_TYPE_UINT16_T
 
 # Checks for library functions.
 AC_FUNC_FORK
-AC_CHECK_FUNCS([clock_gettime memset strchr strdup strerror \
-		strncasecmp strndup strtod strtol vsnprintf], [],
+AC_CHECK_FUNCS([clock_gettime memset strcasecmp strchr strdup	\
+		strerror strncasecmp strndup strtod strtol	\
+		vsnprintf], [],
 	       [AC_MSG_ERROR([required library function not found])])
 AC_CHECK_FUNCS([dup2 reallocarray setenv strchrnul \
 		strtoul strtoull vasprintf])
