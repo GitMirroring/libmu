@@ -144,7 +144,7 @@ struct _mu_opt_context {
   char **env;
   const MU_OPT *options;
   unsigned char flags;
-  size_t index;
+  int index;
 
   /* Help data: */
   enum help_type default_format;
@@ -397,7 +397,14 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
 					    char **env,
 					    const MU_OPT *options,
 					    int flags) {
-  MU_OPT_CONTEXT *const context = calloc(1, sizeof(*context));
+  MU_OPT_CONTEXT *context;
+
+  if (argc < 1 || !argv || !options) {
+    errno = EINVAL;
+    return NULL;
+  }
+
+  context = calloc(1, sizeof(*context));
   if (!context)
     return NULL;
 
@@ -477,6 +484,9 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
   const int permute = context->flags & MU_OPT_PERMUTE &&
     !(context->flags & FLAG_POSIXLY_CORRECT);
 
+  if (context->flags & FLAG_STOP_PARSING)
+    return 0;
+
   if (context->flags & FLAG_FIRST) {
     /* Initialize the options. */
     init_opts(context->argv[0], context->options, 0);
@@ -510,8 +520,9 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
 	 going to get called again with a different set of
 	 options. And when we are, we want to see this "--" again so
 	 we don't continue parsing options. */
-      if (!(context->flags & MU_OPT_ALLOW_INVALID))
+      if (permute && !(context->flags & MU_OPT_ALLOW_INVALID))
 	switch_args(context->argv, nonopt_index++, i);
+      i++;
       args_parsed++;
 
       /* Remember to stop parsing options in case we're going to be
@@ -555,7 +566,7 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
   /* Remember that the next call is no longer our first call and
      update the index. */
   context->flags &= ~FLAG_FIRST;
-  context->index = i + 1;
+  context->index = i;
 
   return args_parsed;
 }
@@ -584,9 +595,38 @@ int mu_free_subopts(const MU_OPT *subopts) {
  * Shift arguments while keeping argv[0] in place.
  */
 void mu_shift_args(int *argc, char ***argv, int amount) {
+  /* We can't shift arguments by a negative amount, since we update
+     '(*argv)[0]'. */
+  assert(amount >= 0);
   *argc -= amount;
   *argv += amount;
   (*argv)[0] = (*argv)[-amount];
+}
+
+/*
+ * Change 'context->index' by `amount', while making sure we stay in
+ * range. If the new index is out of range, set it to the closest
+ * value. Returns the difference between the new index and the sum of
+ * the old index and `amount'. On success, this will be zero.
+ */
+int mu_opt_context_shift(MU_OPT_CONTEXT *context, int amount) {
+  int ret;
+
+  /* Perform the range check in this slightly complicated way to avoid
+     overflow. */
+  if (amount == INT_MIN || -amount >= context->index) {
+    ret = context->index + amount + 1;
+    context->index = 1;
+    return ret;
+  }
+  if (amount >= context->argc - context->index) {
+    ret = amount - context->argc + context->index + 1;
+    context->index = context->argc - 1;
+    return ret;
+  }
+
+  context->index += amount;
+  return 0;
 }
 
 /*

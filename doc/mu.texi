@@ -1614,6 +1614,24 @@ All the environment variables will be parsed on the first call of
 @code{mu_parse_opts}. They will not be parsed again in subsequent
 calls. @xref{Parsing the Environment} for more information.
 
+After you parse each non-option argument, you must call
+@code{mu_opt_context_shift} on the option context in order to ensure
+that @code{mu_parse_opts} will not stop at the argument you just parsed.
+
+@deftypefun int mu_opt_context_shift @
+  (MU_OPT_CONTEXT *@var{context}, int @var{amount})
+Update the internal index of @var{context} by @var{amount}. @var{amount}
+may be negative.
+
+Normally, this function returns zero. However, in the case that the new
+index would be less that 1, the new index will instead be set to 1 and
+the amount that could not be shifted will be returned. And in the case
+that the new index would be greater than or equal to the number of
+arguments in @var{context}, the new index will instead be set to the
+number of arguments minus one, and again, the amount that could not be
+shifted is returned.
+@end deftypefun
+
 Here is an example illustrating how to parse options and positional
 arguments while preserving the order:
 

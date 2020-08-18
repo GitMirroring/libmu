@@ -185,6 +185,7 @@ int mu_parse_opts(MU_OPT_CONTEXT *);
 int mu_parse_subopts(const char *, char *, const MU_OPT *);
 int mu_free_subopts(const MU_OPT *);
 void mu_shift_args(int *, char ***, int);
+int mu_opt_context_shift(MU_OPT_CONTEXT *, int);
 int mu_opt_context_add_options(MU_OPT_CONTEXT *, const MU_OPT *,
 			       enum MU_OPT_WHERE);
 void mu_opt_context_add_help(MU_OPT_CONTEXT *, const char *,

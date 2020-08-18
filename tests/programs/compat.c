@@ -87,14 +87,13 @@ int main(int argc, char **argv) {
 				    "compatibility functions");
 
   ret = mu_parse_opts(context);
-  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
-  mu_shift_args(&argc, &argv, ret);
-  if (argc > 1) {
+  if (argc - ret > 1) {
     mu_format_help(stderr, context);
     return 1;
   }
+  mu_opt_context_xfree(context);
   return 0;
 }
 

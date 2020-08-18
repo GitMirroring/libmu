@@ -154,7 +154,6 @@ int main(int argc, char **argv) {
 		     "input if not specified.");
 
   ret = mu_parse_opts(context);
-  mu_opt_context_xfree(context);
   if (MU_OPT_ERR(ret))
     return 1;
   mu_shift_args(&argc, &argv, ret);
@@ -166,6 +165,7 @@ int main(int argc, char **argv) {
 
   /* Get the text to format. */
   text = get_text(argc, argv, file, filename, context);
+  mu_opt_context_xfree(context);
 
   if (file && fclose(file))
     mu_die(1, "%s: cannot close %s: %s\n",

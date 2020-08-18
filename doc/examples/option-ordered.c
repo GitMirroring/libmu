@@ -82,6 +82,7 @@ int main(int argc, char **argv) {
       printf("Argument found: %s\n", argv[1]);
       /* Shift away this argument. */
       mu_shift_args(&argc, &argv, 1);
+      mu_opt_context_shift(context, 1);
     }
   }
   mu_opt_context_xfree(context);

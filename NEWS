@@ -47,6 +47,9 @@ Release info for Mu:
 
     + mu_shift_args: Shift the given arguments by the given amount.
 
+    + mu_opt_context_shift: Update the internal index of an option
+      parsing context.
+
     + mu_create_help_option: Create an option that will print a help
       message and exit. Supports '-h', '--help', '-m', and '--man', as
       well as a 'MU_HELP_FORMAT' environment variable.
