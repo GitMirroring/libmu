@@ -291,10 +291,10 @@ the callbacks modify it (@pxref{Option Callbacks}).
 
 Normally, all arguments will be parsed at once when @code{mu_parse_opts}
 is called, and the context returned by these functions should only be
-passed to @code{mu_parse_opts} once. However, you can use the
-@code{MU_OPT_CONTINUE} flag if you care about the order in which options
-and arguments appear on the command line (@pxref{Ordered Option
-Parsing}).
+passed to @code{mu_parse_opts} once. However, you can use
+@code{mu_opt_context_set_arg_callback} or the @code{MU_OPT_CONTINUE}
+flag if you care about the order in which options and arguments appear
+on the command line (@pxref{Ordered Option Parsing}).
 
 @var{options} is the list of options and environment variables that can
 occur in @var{argv} and @var{environment} (or the program
@@ -334,6 +334,22 @@ context. On success, the number of arguments parsed is returned. You can
 pass this value to @code{mu_shift_args} (see below). On error, an error
 code is returned, which can be detected by @code{MU_OPT_ERR}
 (@pxref{Option Parsing Errors}).
+
+Note that if @code{mu_opt_context_set_arg_callback} was called on
+@var{context}, the number of @emph{positional} arguments will be
+included in the return value as well, if neither the
+@code{MU_OPT_PERMUTE} nor @code{MU_OPT_STOP_AT_ARG} flags are
+used. However, if either of these flags are used, the return value will
+@emph{not} include the number of positional arguments parsed, even if
+@code{mu_opt_context_set_arg_callback} was called. This is so that you
+can shift the arguments by the return value and the remaining arguments
+will be the non-option positional arguments. Note that this would not be
+useful if neither the @code{MU_OPT_PERMUTE} flag nor the
+@code{MU_OPT_STOP_AT_ARG} flag was passed, because it would not be
+guaranteed that all the arguments left after shifting actually
+@emph{were} the non-option positional arguments. For this reason,
+positional arguments are included in the return value when neither of
+these flags are passed. @xref{Ordered Option Parsing}.
 @end deftypefun
 
 @deftp {Enumerated Type} enum MU_OPT_WHERE
@@ -1058,6 +1074,10 @@ also callbacks for options which don't take arguments:
 Options}). All callback names mentioned are members of the @code{MU_OPT}
 structure.
 
+For a callback that is called when a @emph{positional} argument is seen,
+use @code{mu_opt_context_set_arg_callback} (@pxref{Ordered Option
+Parsing}).
+
 The callback names and prototypes for each argument type are listed
 below (although @code{MU_OPT_NONE} is not a type, and should be passed
 in the @code{has_arg} field of the @code{MU_OPT} structure, not the
@@ -1165,9 +1185,10 @@ to do this is to @emph{not} use the @code{cb_data} field, and instead
 set the @code{arg} field to @code{&file}. This way, @code{mu_parse_opts}
 will not close the file or directory after the callback returns.
 
-@cindex returning error from callbacks
-@cindex callbacks, returning error
+@cindex indicating error in callbacks
+@cindex callbacks, indicating error
 @vindex MU_OPT_ERR_MAX
+@anchor{callback error indication}
 If a callback needs to indicate an error (if its argument is in the
 wrong format, for example), it should return nonzero. Otherwise, on
 success, it should return @code{0}. If a callback returns nonzero, you
@@ -1509,9 +1530,9 @@ will be treated as an option, i.e., it will be counted in the return
 value of @code{mu_parse_opts} and, if this flag is set, it will be moved
 before all the other positional arguments in @var{argv}.
 
-If the environment variable @env{POSIXLY_CORRECT} is set,
-@code{mu_parse_opts} will act as though this flag were not given even if
-it was. @posixlycorrectnote
+If the environment variable @env{POSIXLY_CORRECT} is set, or the
+@code{MU_OPT_STOP_AT_ARG} flag is used, @code{mu_parse_opts} will act as
+though this flag were not given even if it was. @posixlycorrectnote
 @end defvr
 
 @defvr Constant MU_OPT_BUNDLE
@@ -1576,9 +1597,10 @@ This flag should be used if you are going to call @code{mu_parse_opts}
 more than once. @xref{Ordered Option Parsing} for more information on
 how to use this flag correctly.
 
-If the @env{POSIXLY_CORRECT} environment variable is set, all arguments
-after the first non-option arguments will be treated as non-option
-arguments as well. @posixlycorrectnote
+If the @env{POSIXLY_CORRECT} environment variable is set, or the
+@code{MU_OPT_STOP_AT_ARG} flag is passed, all arguments after the first
+non-option arguments will be treated as non-option arguments as
+well. @posixlycorrectnote
 @end defvr
 
 @defvr Constant MU_OPT_ALLOW_INVALID
@@ -1608,6 +1630,16 @@ have an option which acts on the last positional argument given before
 it.
 @end defvr
 
+@defvr Constant MU_OPT_STOP_AT_ARG
+Stop parsing options after the first positional argument. I.e., act as
+though the @env{POSIXLY_CORRECT} environment variable were set. If this
+flag is used, @code{MU_OPT_IGNORE_POSIX} has no effect.
+
+Note that this behavior is the default, unless the @code{MU_OPT_PERMUTE}
+flag is used, the @code{MU_OPT_CONTINUE} flag is used, and/or an
+argument callback is used (@pxref{Ordered Option Parsing}).
+@end defvr
+
 @node Ordered Option Parsing
 @section Ordered Option Parsing
 @cindex option parsing, ordered
@@ -1617,18 +1649,96 @@ Sometimes it is useful to know where options appear on the command
 line. You can tell in which order @emph{options} (and suboptions) appear
 by taking advantage of the fact that callbacks (@pxref{Option
 Callbacks}) are called in the same order that the corresponding options
-appear on the command line. However, if you use the
-@code{MU_OPT_PERMUTE} flag (@pxref{Option Parsing Flags}), you cannot
-use this method to determine the ordering of non-option @emph{positional
-arguments} as well as options.
+appear on the command line. However, if you want to determine the
+ordering of non-option @emph{positional arguments} as well as options,
+you must instead use an @dfn{argument callback}, or use the
+@code{MU_OPT_CONTINUE} flag (@pxref{Option Parsing Flags}).
 
-In order to determine the order in which options @emph{and} positional
-arguments appear, you must not use the @code{MU_OPT_PERMUTE}
-flag. Instead, you should parse options (maybe using callbacks if you
-care about the order of the options themselves), then parse positional
-arguments, and then options again until all arguments are used
-up. However, you must not call @code{mu_parse_opts} more than once
-unless you pass the @code{MU_OPT_CONTINUE} flag
+To use an argument callback, you must use the
+@code{mu_opt_context_set_arg_callback} function.
+
+@deftypefun void mu_opt_context_set_arg_callback @
+  (MU_OPT_CONTEXT *@var{context}, int @var{callback} @
+  (const char *@var{arg}, void *@var{data}, char *@var{err}), @
+  void *@var{data}, int @var{destructor} (void *@var{data}))
+This function sets an argument callback in @var{context}. @var{context}
+must not have been created with the @code{MU_OPT_CONTINUE} flag
+(@pxref{Option Parsing Flags}), and it must never have been passed to
+@code{mu_parse_opts} (@pxref{Parsing Options and Environment}).
+
+@var{callback} will be called for each positional argument found when
+@code{mu_parse_opts} is called. @var{callback} may not be
+@code{NULL}. @var{data} will be passed to @var{callback} as the
+@var{data} argument. When @var{context} is destroyed using
+@code{mu_opt_context_free}, @var{destructor} will be called with
+@var{data} passed as its @var{data} argument.
+
+@var{callback} should indicate success by returning zero. If
+@var{callback} fails, it should return nonzero and copy an error string
+to @var{err} (not exceeding @code{MU_OPT_ERR_MAX}). @xref{callback error
+indication} for more information.
+@end deftypefun
+
+Note that if either of the flags @code{MU_OPT_PERMUTE} or
+@code{MU_OPT_STOP_AT_ARG} are used when the option parsing context is
+created (@pxref{Option Parsing Flags}), then the successful return value
+of @code{mu_parse_opts} will @emph{not} include the positional arguments
+parsed (@pxref{Parsing Options and Environment}). This is so that, after
+shifting the arguments by the return value of @code{mu_parse_opts} with
+@code{mu_shift_args}, the remaining arguments will be the positional
+arguments.
+
+Normally, however, when using an argument callback, you shouldn't need
+the return value of @code{mu_parse_opts} except to check for errors.
+
+If neither of the flags @code{MU_OPT_PERMUTE} nor
+@code{MU_OPT_STOP_AT_ARG} are given, then the return value of
+@code{mu_parse_opts} @emph{will} include the positional arguments (i.e.,
+a successful return from @code{mu_parse_opts} will always return the
+total number of arguments, options or otherwise). This is because, if
+neither @code{MU_OPT_PERMUTE} nor @code{MU_OPT_STOP_AT_ARG} are given,
+it cannot be guaranteed that all positional arguments will appear after
+all options. Thus, the return value of @code{mu_parse_opts} should not
+be used to shift the arguments, and should only be used to check for
+errors.
+
+Here is an example of how to use argument callbacks:
+
+@cindex ordered option parsing example
+@cindex example, option parsing, ordered
+@cindex argument callback example
+@cindex example, argument callback
+@anchor{argument callback example}
+@smallexample
+@include examples/option-ordered-callback.c.texi
+@end smallexample
+
+Here is the output of the example program:
+
+@cindex ordered option parsing example, output
+@cindex example, option parsing, ordered, output
+@cindex argument callback example, output
+@cindex example, argument callback, output
+@smallexample
+@include examples/option-ordered-callback.output.texi
+@end smallexample
+
+Alternatively, you can also determine the order in which options and
+positional arguments appear using the @code{MU_OPT_CONTINUE} flag. If
+you use this flag, you should not use the @code{MU_OPT_PERMUTE} flag
+(otherwise, all options will be parsed at once and the
+@code{MU_OPT_CONTINUE} flag is rendered useless). The
+@code{MU_OPT_STOP_AT_ARG} is also useless if you use
+@code{MU_OPT_CONTINUE}, because if you use @code{MU_OPT_STOP_AT_ARG},
+you might as well just parse the options once and then parse the rest of
+the arguments, which will only be positional arguments.
+
+Using the @code{MU_OPT_CONTINUE} flag, you should parse options (maybe
+using callbacks if you care about the order of the options themselves),
+then parse positional arguments, and then options again until all
+arguments are used up. Note, however, that normally you must not call
+@code{mu_parse_opts} more than once, unless you pass the
+@code{MU_OPT_CONTINUE} flag
 
 All the environment variables will be parsed on the first call of
 @code{mu_parse_opts}. They will not be parsed again in subsequent
@@ -1653,21 +1763,16 @@ shifted is returned.
 @end deftypefun
 
 Here is an example illustrating how to parse options and positional
-arguments while preserving the order:
+arguments while preserving the order, without using argument callbacks:
 
-@cindex ordered option parsing example
-@cindex example, option parsing, ordered
+@cindex ordered option parsing example, without argument callbacks
+@cindex example, option parsing, ordered, without argument callbacks
 @smallexample
 @include examples/option-ordered.c.texi
 @end smallexample
 
-Here is the output of the example program:
-
-@cindex ordered option parsing example, output
-@cindex example, option parsing, ordered, output
-@smallexample
-@include examples/option-ordered.output.texi
-@end smallexample
+The behavior of the above program is identical to the one using argument
+callbacks (@pxref{argument callback example}).
 
 @node Formatting Help
 @section Formatting Help

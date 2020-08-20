@@ -39,6 +39,7 @@
 #define MU_OPT_CONTINUE		0b00000100
 #define MU_OPT_ALLOW_INVALID	0b00001000
 #define MU_OPT_IGNORE_POSIX	0b00010000
+#define MU_OPT_STOP_AT_ARG	0b00100000
 
 #define MU_HELP_SHORT		0b00000001
 #define MU_HELP_LONG		0b00000010
@@ -182,6 +183,10 @@ MU_OPT_CONTEXT *mu_opt_context_new(int, char **, const MU_OPT *, int);
 MU_OPT_CONTEXT *mu_opt_context_new_with_env(int, char **, char **,
 					    const MU_OPT *, int);
 int mu_opt_context_free(MU_OPT_CONTEXT *);
+void mu_opt_context_set_arg_callback(MU_OPT_CONTEXT *,
+				     int (const char *,
+					  void *, char *),
+				     void *, int (void *));
 int mu_parse_opts(MU_OPT_CONTEXT *);
 int mu_parse_subopts(const char *, char *, const MU_OPT *);
 int mu_free_subopts(const MU_OPT *);

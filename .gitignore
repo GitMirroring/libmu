@@ -94,6 +94,7 @@ Makefile.in
 /doc/examples/option-callback
 /doc/examples/option-callback-wrong
 /doc/examples/option-ordered
+/doc/examples/option-ordered-callback
 /doc/examples/option-help
 /doc/examples/option-enum
 /doc/examples/option-negatable

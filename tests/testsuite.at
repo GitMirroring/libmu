@@ -341,6 +341,30 @@ CHECK_OPTIONS([10],
 [$options_name: 'tring': invalid suboption
 ], [], [-string foo])
 
+# Test positional argument callbacks.
+AT_CHECK([options ARG-CALLBACK foo -a bar baz -a qux quux -- -a quuux],
+[0],
+[Found a positional argument: 'foo' (data is 'hello')
+Found a string argument: 'bar'
+Found a positional argument: 'baz' (data is 'hello')
+Found a string argument: 'qux'
+Found a positional argument: 'quux' (data is 'hello')
+Found a positional argument: '-a' (data is 'hello')
+Found a positional argument: 'quuux' (data is 'hello')
+])
+
+AT_CHECK([options ARG-CALLBACK PERMUTE foo -a bar baz -a qux quux -- -a quuux],
+[0],
+[Found a positional argument: 'foo' (data is 'hello')
+Found a string argument: 'bar'
+Found a positional argument: 'baz' (data is 'hello')
+Found a string argument: 'qux'
+Found a positional argument: 'quux' (data is 'hello')
+Found a positional argument: '-a' (data is 'hello')
+Found a positional argument: 'quuux' (data is 'hello')
+5 remaining arguments: {'foo', 'baz', 'quux', '-a', 'quuux'}
+])
+
 # Make sure option parsing fails if a callback fails.
 CHECK_OPTIONS([10], [],
 [$options_name: an error occurred

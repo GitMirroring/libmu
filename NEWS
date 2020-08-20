@@ -21,6 +21,9 @@ Release info for Mu:
     + mu_opt_context_add_options: Add extra options to an option
       parsing context.
 
+    + mu_opt_context_set_arg_callback: Set a positional argument
+      callback for an option parsing context.
+
     + mu_parse_opts: Parse options and environment variables. Intended
       to be a replacement for GNU getopt_long() and
       getopt_long_only(). Supports both long and short options.
@@ -103,8 +106,8 @@ Release info for Mu:
       error string argument passed to option callbacks.
 
     + MU_OPT_PERMUTE, MU_OPT_BUNDLE, MU_OPT_CONTINUE,
-      MU_OPT_ALLOW_INVALID, MU_OPT_IGNORE_POSIX: Flags to be passed to
-      mu_opt_context_new().
+      MU_OPT_ALLOW_INVALID, MU_OPT_IGNORE_POSIX, MU_OPT_STOP_AT_ARG:
+      Flags to be passed to mu_opt_context_new().
 
     + MU_HELP_SHORT, MU_HELP_LONG, MU_HELP_QUESTION_MARK,
       MU_HELP_MAN_SHORT, MU_HELP_MAN_LONG, MU_HELP_ENV: Flags to be

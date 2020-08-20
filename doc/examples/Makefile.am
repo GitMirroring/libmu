@@ -22,9 +22,9 @@
 # EXAMPLES here. 'configure' also parses the definitions of
 # EXAMPLES_OUT and EXAMPLES_NOOUT in order to generate rules and
 # variables for building Texinfo files from examples.
-EXAMPLES_OUT = option-callback option-ordered option-help	\
+EXAMPLES_OUT = option-callback option-ordered-callback option-help \
 	       option-enum option-negatable subopts environ format
-EXAMPLES_NOOUT = option-callback-wrong
+EXAMPLES_NOOUT = option-callback-wrong option-ordered
 EXAMPLES = $(EXAMPLES_OUT) $(EXAMPLES_NOOUT)
 
 # These aren't built by default, but they're built by the 'examples'

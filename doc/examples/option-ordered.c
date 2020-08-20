@@ -34,12 +34,12 @@
 
 /* Callbacks to print a message when we find an option. */
 
-int print_example(void *data, char *err) {
+static int print_example(void *data, char *err) {
   puts("Option found: example");
   return 0;
 }
 
-int print_another(void *data, char *err) {
+static int print_another(void *data, char *err) {
   puts("Option found: another");
   return 0;
 }

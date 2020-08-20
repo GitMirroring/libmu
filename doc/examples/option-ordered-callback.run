@@ -20,7 +20,8 @@
 # along with Mu.  If not, see <https://www.gnu.org/licenses/>.       #
 ######################################################################
 
-# option-ordered.run -- output specification for option-ordered.c
+# option-ordered-callback.run -- output specification for
+# option-ordered-callback.c
 
-./option-ordered foo -e bar --another baz
-./option-ordered -a foo bar --example
+./option-ordered-callback foo -e bar --another baz
+./option-ordered-callback -a foo bar --example

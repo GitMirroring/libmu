@@ -113,10 +113,10 @@
 
 /* Internal flags for parsing options. Note: these must not conflict
    with the user-visible flags in options.h. */
-#define FLAG_STOP_PARSING	0b0000000000100000
-#define FLAG_FIRST		0b0000000001000000
-#define FLAG_POSIXLY_CORRECT	0b0000000010000000
-#define FLAG_FREE_OPTS		0b0000000100000000
+#define FLAG_STOP_PARSING	0b0000000001000000
+#define FLAG_FIRST		0b0000000010000000
+#define FLAG_POSIXLY_CORRECT	0b0000000100000000
+#define FLAG_FREE_OPTS		0b0000001000000000
 
 /* Flags for format_man_str(). */
 #define ARG_HELP		0b00000001
@@ -146,6 +146,9 @@ struct _mu_opt_context {
   const MU_OPT *options;
   uint16_t flags;
   int index;
+  int (*arg_callback)(const char *, void *, char *);
+  void *arg_cb_data;
+  int (*arg_cb_data_destructor)(void *);
 
   /* Help data: */
   enum help_type default_format;
@@ -416,7 +419,9 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
   context->flags	= flags | FLAG_FIRST;
   context->index	= 1; /* Start at 'argv[1]' */
 
-  if (!(flags & MU_OPT_IGNORE_POSIX)) {
+  if (flags & MU_OPT_STOP_AT_ARG)
+    context->flags |= FLAG_POSIXLY_CORRECT;
+  else if (!(flags & MU_OPT_IGNORE_POSIX)) {
     if (!env) {
       /* Search the program environment instead. */
       extern char **environ;
@@ -454,16 +459,51 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
  * success, or nonzero if we couldn't free the options.
  */
 int mu_opt_context_free(MU_OPT_CONTEXT *context) {
-  int ret, errno_save;
-  ret = free_opts(context->options, 0);
-  errno_save = errno;
+  int ret = 0, errno_save = 0;
+
+  if (free_opts(context->options, 0)) {
+    ret = 1;
+    errno_save = errno;
+  }
+  if (context->arg_cb_data && context->arg_cb_data_destructor &&
+      context->arg_cb_data_destructor(context->arg_cb_data)) {
+    ret = 1;
+    errno_save = errno;
+  }
+
   if (context->flags & FLAG_FREE_OPTS)
     /* We can safely perform this cast, because 'context->options' is
        not actually const if 'context->flags & FLAG_FREE_OPTS'. */
     free((MU_OPT *)context->options);
   free(context);
-  errno = errno_save;
+
+  if (ret)
+    errno = errno_save;
   return ret;
+}
+
+/*
+ * Set the argument callback for `context'. `callback' is the
+ * callback, `data' is data that will be passed to the callback, and
+ * `destructor' is the destructor for `data', or NULL. `callback' must
+ * not be NULL.
+ *
+ * Note that the MU_OPT_CONTINUE flag must not be present in
+ * `context', and mu_parse_opts() must never have been called on
+ * `context'.
+ */
+void mu_opt_context_set_arg_callback(MU_OPT_CONTEXT *context,
+				     int callback(const char *,
+						  void *, char *),
+				     void *data,
+				     int destructor(void *)) {
+  assert(callback);
+  assert(!(context->flags & MU_OPT_CONTINUE));
+  assert(context->flags & FLAG_FIRST);
+
+  context->arg_callback			= callback;
+  context->arg_cb_data			= data;
+  context->arg_cb_data_destructor	= destructor;
 }
 
 /*
@@ -480,19 +520,19 @@ int mu_opt_context_free(MU_OPT_CONTEXT *context) {
  * performed.
  *
  * Returns the number of arguments parsed (options and arguments to
- * those options) on success. You should pass this value to
- * mu_shift_args(). On error, an error code is returned and an error
- * message will be printed to `stderr'. The last element of
- * 'context->options' must satisfy OPT_END().
+ * those options) on success. You can pass this value to
+ * mu_shift_args(). Note that if 'context->arg_callback' is non-NULL,
+ * positional arguments will be counted in the return value except
+ * when MU_OPT_PERMUTE is also present in 'context->flags'. On error,
+ * an error code is returned and an error message will be printed to
+ * `stderr'. The last element of 'context->options' must satisfy
+ * OPT_END().
  */
 int mu_parse_opts(MU_OPT_CONTEXT *context) {
   int ret = 0, nonopt_index = 1, args_parsed = 0;
   size_t i = context->index;
   const int permute = context->flags & MU_OPT_PERMUTE &&
     !(context->flags & FLAG_POSIXLY_CORRECT);
-
-  if (context->flags & FLAG_STOP_PARSING)
-    return 0;
 
   if (context->flags & FLAG_FIRST) {
     /* Initialize the options. */
@@ -513,6 +553,7 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
   else if (context->flags & MU_OPT_CONTINUE) {
     /* Treat all arguments after the first non-option argument as
        non-option arguments as well if POSIXLY_CORRECT. */
+    assert(!context->arg_callback);
     if (context->flags & FLAG_POSIXLY_CORRECT)
       return 0;
   }
@@ -526,7 +567,8 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
     char *arg = (i + 1 < context->argc) ? context->argv[i + 1] : NULL;
 
     /* Stop if we see "--". */
-    if (!strcmp(optstr, "--")) {
+    if (!(context->flags & FLAG_STOP_PARSING) &&
+	!strcmp(optstr, "--")) {
       /* Move "--" back with the other options, but only if
 	 MU_OPT_ALLOW_INVALID is *not* passed in `flags'. This is
 	 because if MU_OPT_ALLOW_INVALID is passed, we are probably
@@ -535,43 +577,69 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
 	 we don't continue parsing options. */
       if (permute && !(context->flags & MU_OPT_ALLOW_INVALID))
 	switch_args(context->argv, nonopt_index++, i);
-      i++;
       args_parsed++;
 
       /* Remember to stop parsing options in case we're going to be
 	 called again. */
       context->flags |= FLAG_STOP_PARSING;
-
-      break;
     }
+    else {
+      if (context->flags & FLAG_STOP_PARSING)
+	ret = 2;
+      else
+	/* Parse the option. */
+	ret = parse_opt(context, optstr, arg);
 
-    /* Parse the option. */
-    ret = parse_opt(context, optstr, arg);
+      if (ret == 2) {
+	/* It's not an option. */
+	if (context->flags & FLAG_POSIXLY_CORRECT)
+	  context->flags |= FLAG_STOP_PARSING;
 
-    if (ret == 2) {
-      /* It's not an option. */
-      if (!permute)
+	if (context->arg_callback) {
+	  char err[MU_OPT_ERR_MAX + 1] = { 0 };
+
+	  if (!context->arg_callback)
+	    break;
+
+	  /* Parse it as a non-option argument. */
+	  ret =
+	    context->arg_callback(optstr, context->arg_cb_data, err);
+	  if (!(context->flags &
+		(MU_OPT_PERMUTE | MU_OPT_STOP_AT_ARG)))
+	    args_parsed++;
+	  if (ret) {
+	    fprintf(stderr, "%s: %s\n", context->argv[0], err);
+	    free_opt_args(context);
+	    args_parsed = MU_OPT_ERR_CALLBACK;
+	    break;
+	  }
+	}
+
+	if (permute || context->arg_callback)
+	  continue;
+	else
+	  break;
+      }
+
+      args_parsed++;
+
+      if (MU_OPT_ERR(ret)) {
+	/* Error! */
+	free_opt_args(context);
+	args_parsed = ret;
 	break;
-    }
-    else
-      args_parsed++;
+      }
 
-    if (MU_OPT_ERR(ret)) {
-      /* Error! */
-      free_opt_args(context);
-      args_parsed = ret;
-      break;
-    }
-
-    if (ret != 2 && permute)
-      switch_args(context->argv, nonopt_index++, i);
-
-    if (ret == 1) {
-      /* For the argument to the option. */
-      i++;
-      args_parsed++;
       if (permute)
 	switch_args(context->argv, nonopt_index++, i);
+
+      if (ret == 1) {
+	/* For the argument to the option. */
+	i++;
+	args_parsed++;
+	if (permute)
+	  switch_args(context->argv, nonopt_index++, i);
+      }
     }
   }
 
@@ -1020,19 +1088,27 @@ static void switch_args(char **argv, int a, int b) {
  * argument. All destructors will be called, even if one or more fail.
  */
 static int free_opts(const MU_OPT *options, int subopts) {
-  int ret = 0;
+  int ret = 0, errno_save = 0;
 
   for (const MU_OPT *opt = options;
        !ANYOPT_END(opt, subopts); opt++) {
     if (HAS_SUBOPTS(opt)) {
       if (subopts)
 	mu_die(-1, "suboptions cannot have suboptions");
-      ret = free_opts(opt->subopts, 1) || ret;
+      if (free_opts(opt->subopts, 1)) {
+	ret = 1;
+	errno_save = errno;
+      }
     }
-    else if (opt->cb_data && opt->cb_data_destructor)
-      ret = opt->cb_data_destructor(opt->cb_data) || ret;
+    else if (opt->cb_data && opt->cb_data_destructor &&
+	     opt->cb_data_destructor(opt->cb_data)) {
+      ret = 1;
+      errno_save = errno;
+    }
   }
 
+  if (ret)
+    errno = errno_save;
   return ret;
 }
 

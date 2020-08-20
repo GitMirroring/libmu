@@ -79,6 +79,8 @@ static int print_opt_negatable(int, void *, char *);
 static int print_opt_subopt(int, void *, char *);
 static int subopt_no_arg(void *, char *);
 static int subopt_arg(int, const char *, void *, char *);
+static int print_argument(const char *, void *, char *);
+static int free_and_succeed(void *);
 static int read_and_print(FILE *);
 
 int main(int argc, char **argv) {
@@ -394,7 +396,7 @@ int main(int argc, char **argv) {
     { 0 }
   };
   int ret;
-  int flags = 0;
+  int flags = 0, do_arg_callback = 0;
   MU_OPT_CONTEXT *context;
   const char *add_extra_opt;
 
@@ -411,6 +413,10 @@ int main(int argc, char **argv) {
       flags |= MU_OPT_BUNDLE;
     else if (!strcmp(arg, "ALLOW-INVALID"))
       flags |= MU_OPT_ALLOW_INVALID;
+    else if (!strcmp(arg, "STOP-AT-ARG"))
+      flags |= MU_OPT_STOP_AT_ARG;
+    else if (!strcmp(arg, "ARG-CALLBACK"))
+      do_arg_callback = 1;
     else if (*arg != '-') {
 #ifdef HAVE_SETENV
       char *var, *val;
@@ -445,6 +451,11 @@ int main(int argc, char **argv) {
 		     "(and including) the first non-flag argument "
 		     "are options and positional arguments (which "
 		     "will be printed).");
+
+  if (do_arg_callback)
+    mu_opt_context_set_arg_callback(context, print_argument,
+				    mu_xstrdup("hello"),
+				    free_and_succeed);
 
   /* Add the extra option if the ADD_EXTRA_OPT environment variable is
      set. */
@@ -752,6 +763,28 @@ static int subopt_arg(int has_arg, const char *arg,
 	     "cannot write to standard output: %s", strerror(errno));
     return 1;
   }
+  return 0;
+}
+
+/*
+ * Print a message when we recieve a non-option positional argument.
+ */
+static int print_argument(const char *arg, void *data, char *err) {
+  const char *const str = data;
+  if (printf("Found a positional argument: '%s' "
+	     "(data is '%s')\n", arg, str) < 0) {
+    snprintf(err, MU_OPT_ERR_MAX,
+	     "cannot write to standard output: %s", strerror(errno));
+    return 1;
+  }
+  return 0;
+}
+
+/*
+ * Call free() and return 0.
+ */
+static int free_and_succeed(void *data) {
+  free(data);
   return 0;
 }
 
