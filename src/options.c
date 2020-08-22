@@ -112,7 +112,11 @@
 #define USAGE_DEFAULT_WIDTH 80
 
 /* Internal flags for parsing options. Note: these must not conflict
-   with the user-visible flags in options.h. */
+   with the user-visible flags in options.h. USER_FLAG_MASK is a mask
+   which includes all flags which may be specified by users. It is
+   used by mu_opt_context_new_with_env() to ensure that no bogus flags
+   are given. */
+#define USER_FLAG_MASK		0b0000000000111111
 #define FLAG_STOP_PARSING	0b0000000001000000
 #define FLAG_FIRST		0b0000000010000000
 #define FLAG_POSIXLY_CORRECT	0b0000000100000000
@@ -403,7 +407,7 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
 					    int flags) {
   MU_OPT_CONTEXT *context;
 
-  if (argc < 1 || !argv || !options) {
+  if (argc < 1 || !argv || !options || flags & ~USER_FLAG_MASK) {
     errno = EINVAL;
     return NULL;
   }
