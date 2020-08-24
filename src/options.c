@@ -4086,7 +4086,7 @@ static int opt_is_documented(const MU_OPT *opt,
     break;
   }
 
-  return !!(negate ? opt->negated_help : opt->help);
+  return opt->help || (negate && opt->negated_help);
 }
 
 /*
