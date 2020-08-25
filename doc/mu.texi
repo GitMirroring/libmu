@@ -298,7 +298,14 @@ on the command line (@pxref{Ordered Option Parsing}).
 
 @var{options} is the list of options and environment variables that can
 occur in @var{argv} and @var{environment} (or the program
-environment). @xref{Option Structure}.
+environment). @xref{Option Structure}. Note that @var{options} is copied
+into the returned context, not used directly. Because of this, you need
+not worry about @var{options} going out of scope. For example, you might
+write a function which returns an option parsing context from a list of
+options which is local to that function's scope. Of course, you still
+need to ensure that no pointers referenced by any of the fields in
+@var{options} go out of scope (@code{cb_data} for example; @pxref{Option
+Structure}).
 
 @var{flags} is a bitmask of flags that effect how options are parsed
 (@pxref{Option Parsing Flags}).

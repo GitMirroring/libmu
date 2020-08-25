@@ -120,7 +120,6 @@
 #define FLAG_STOP_PARSING	0b0000000001000000
 #define FLAG_FIRST		0b0000000010000000
 #define FLAG_POSIXLY_CORRECT	0b0000000100000000
-#define FLAG_FREE_OPTS		0b0000001000000000
 
 /* Flags for format_man_str(). */
 #define ARG_HELP		0b00000001
@@ -147,7 +146,7 @@ struct _mu_opt_context {
   int argc;
   char **argv;
   char **env;
-  const MU_OPT *options;
+  MU_OPT *options;
   uint16_t flags;
   int index;
   int (*arg_callback)(const char *, void *, char *);
@@ -406,6 +405,7 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
 					    const MU_OPT *options,
 					    int flags) {
   MU_OPT_CONTEXT *context;
+  size_t size;
 
   if (argc < 1 || !argv || !options || flags & ~USER_FLAG_MASK) {
     errno = EINVAL;
@@ -416,10 +416,23 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
   if (!context)
     return NULL;
 
+  /* Copy `options' to 'context->options'. We make a copy so that the
+     caller doesn't have to worry about `options' going out of
+     scope. */
+  /* +1 for the terminating empty option. */
+  size = sizeof(*options) * (get_opts_len(options) + 1);
+  context->options = malloc(size);
+  if (!context->options) {
+    const int errno_save = errno;
+    free(context);
+    errno = errno_save;
+    return NULL;
+  }
+  memcpy(context->options, options, size);
+
   context->argc		= argc;
   context->argv		= argv;
   context->env		= env;
-  context->options	= options;
   context->flags	= flags | FLAG_FIRST;
   context->index	= 1; /* Start at 'argv[1]' */
 
@@ -475,10 +488,7 @@ int mu_opt_context_free(MU_OPT_CONTEXT *context) {
     errno_save = errno;
   }
 
-  if (context->flags & FLAG_FREE_OPTS)
-    /* We can safely perform this cast, because 'context->options' is
-       not actually const if 'context->flags & FLAG_FREE_OPTS'. */
-    free((MU_OPT *)context->options);
+  free(context->options);
   free(context);
 
   if (ret)
@@ -726,7 +736,6 @@ int mu_opt_context_add_options(MU_OPT_CONTEXT *context,
 			       enum MU_OPT_WHERE where) {
   MU_OPT *new;
   size_t new_len, old_len, add_len, new_size;
-  int is_realloced;
 
   if (where != MU_OPT_PREPEND && where != MU_OPT_APPEND) {
     errno = EINVAL;
@@ -741,39 +750,26 @@ int mu_opt_context_add_options(MU_OPT_CONTEXT *context,
   new_size = sizeof(*new) * (new_len + 1);
 
   /* Now allocate size for the new options. */
-  if (context->flags & FLAG_FREE_OPTS && where == MU_OPT_APPEND) {
-    /* We can safely perform this cast, because 'context->options' is
-       not actually const if 'context->flags & FLAG_FREE_OPTS'. */
-    new = realloc((MU_OPT *)context->options, new_size);
-    is_realloced = 1;
-  }
-  else {
-    new = malloc(new_size);
-    is_realloced = 0;
-  }
+  new = (where == MU_OPT_APPEND) ?
+    realloc(context->options, new_size) : malloc(new_size);
   if (!new)
     return 1;
 
   /* Copy over the new options. */
   switch (where) {
   case MU_OPT_PREPEND:
-    assert(!is_realloced);
     memcpy(new, options, sizeof(*new) * add_len);
     memcpy(new + add_len, context->options, sizeof(*new) * old_len);
+    free(context->options);
     break;
   case MU_OPT_APPEND:
-    if (!is_realloced)
-      memcpy(new, context->options, sizeof(*new) * old_len);
     memcpy(new + old_len, options, sizeof(*new) * add_len);
     break;
   }
   /* Terminate the list. */
   memset(new + new_len, 0, sizeof(*new));
 
-  if (!is_realloced && context->flags & FLAG_FREE_OPTS)
-    free((MU_OPT *)context->options);
   context->options = new;
-  context->flags |= FLAG_FREE_OPTS;
 
   return 0;
 }
