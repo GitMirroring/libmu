@@ -42,6 +42,15 @@ AM_EXTRA_RECURSIVE_TARGETS([examples check-no-valgrind
 			    check-valgrind installcheck-valgrind
 			    web-manual])
 
+# Reconfigure when doc/examples/Makefile.am changes. This is because
+# we parse doc/examples/Makefile.am when configuring (search for
+# "Makefile.am" later in this file).
+#
+# FIXME: Maybe we should parse doc/examples/Makefile.am at bootstrap
+# time and use CONFIGURE_DEPENDENCIES instead.
+AC_SUBST([CONFIG_STATUS_DEPENDENCIES],
+	 ['$(top_srcdir)/doc/examples/Makefile.am'])
+
 # Don't override user variables (CFLAGS, CPPFLAGS, etc.); instead, use
 # the AM_* variants.
 AC_SUBST([AM_CFLAGS])
