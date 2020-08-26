@@ -699,6 +699,67 @@ CHECK_OPTIONS([10], [],
   --name
 ], [], [--n])
 
+# Check alternative negation prefixes.
+
+CHECK_OPTIONS([0],
+[Negation prefixes: 'foo', 'bar'
+Using mu_opt_context_xset_no_prefix_array().
+Found a negatable option, and it was negated.
+Found a negatable option, and it was negated.
+], [], [no-prefixes=foo,bar], [--foonegatable --barnegatable])
+
+CHECK_OPTIONS([10],
+[Negation prefixes: 'foo', 'bar'
+Using mu_opt_context_xset_no_prefix_array().
+],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --no-negatable-not-really
+  --no-negatable-really-is
+  --no-negatable-really-is-again
+], [no-prefixes=foo,bar], [--no-negatable])
+
+CHECK_OPTIONS([10],
+[Negation prefixes: 'foo', 'bar'
+Using mu_opt_context_xset_no_prefix_array().
+],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --foonegatable
+  --foonegatable-again
+  --foono-negatable-really-is
+  --foono-negatable-really-is-again
+  --foobarbaz
+  --foobazbar
+  --foobarbazqux
+], [no-prefixes=foo,bar], [--foo])
+
+CHECK_OPTIONS([10],
+[Negation prefixes: 'foo', 'bar'
+Using mu_opt_context_xset_no_prefix_array().
+],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --barnegatable
+  --barnegatable-again
+  --barno-negatable-really-is
+  --barno-negatable-really-is-again
+], [no-prefixes=foo,bar], [--bar])
+
+CHECK_OPTIONS([0],
+[Negation prefixes: 'foo', 'bar', 'baz'
+Using mu_opt_context_xset_no_prefixes().
+Found a negatable option, and it was negated.
+], [], [no-prefixes=foo,bar,baz],
+[--foonegatable], [--barnegatable], [--baznegatable])
+
+CHECK_OPTIONS([10],
+[Negation prefixes: 'foo', 'bar', 'baz'
+Using mu_opt_context_xset_no_prefixes().
+],
+[$options_name: 'OPT': option is ambiguous; possibilities:
+  --no-negatable-not-really
+  --no-negatable-really-is
+  --no-negatable-really-is-again
+], [no-prefixes=foo,bar,baz], [--no-negatable])
+
 AT_CLEANUP
 
 SETUP([Option Aliases])

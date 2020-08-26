@@ -398,6 +398,7 @@ int main(int argc, char **argv) {
   int ret;
   int flags = 0, do_arg_callback = 0;
   MU_OPT_CONTEXT *context;
+  char **no_prefixes = NULL;
   const char *add_extra_opt;
 
   test_init(argc, argv);
@@ -417,24 +418,54 @@ int main(int argc, char **argv) {
       flags |= MU_OPT_STOP_AT_ARG;
     else if (!strcmp(arg, "ARG-CALLBACK"))
       do_arg_callback = 1;
-    else if (*arg != '-') {
-#ifdef HAVE_SETENV
-      char *var, *val;
-
-      val = strchr(arg, '=');
-      if (!val)
+    else if (*arg != '-' && *arg != '+') {
+      char *value = strchr(arg, '=');
+      if (!value)
 	break;
-      var = mu_xstrndup(arg, val - arg);
-      val++;
-      if (setenv(var, val, 1))
-	mu_die(1, "%s: cannot set environment variable '%s' to "
-	       "'%s': %s\n", argv[0], var, val, strerror(errno));
-      free(var);
-#else /* !HAVE_SETENV */
-      if (strchr(arg, '='))
-	exit(77);		/* Skip the test. */
-      break;
+      *(value++) = '\0';
+      if (strcmp(arg, "no-prefixes")) {
+#ifdef HAVE_SETENV
+	if (setenv(arg, value, 1))
+	  mu_die(1, "%s: cannot set environment variable '%s' to "
+		 "'%s': %s\n", argv[0], arg, value, strerror(errno));
+#else
+	exit(77); /* Skip the test. */
 #endif
+      }
+      else {
+	/* `value' is a list of comma-separated negation prefixes. */
+	size_t len, i;
+	/* Count the number of prefixes if the string's not
+	   empty. Otherwise, take an empty string to mean no negation
+	   prefixes. */
+	if (*value) {
+	  len = 1; /* The length is the number of commas plus one */
+	  for (char *p = value; *p; p++) {
+	    if (*p == ',') {
+	      *p = '\0';
+	      len++;
+	    }
+	  }
+	}
+	else
+	  len = 0;
+
+	/* Now build the list. Allocate +1 for the terminating
+	   NULL. */
+	no_prefixes = mu_xmalloc(sizeof(*no_prefixes) * (len + 1));
+	i = 0;
+	fputs("Negation prefixes: ", stdout);
+	while (1) {
+	  printf("%s'%s'", i ? ", " : "", value);
+	  no_prefixes[i] = value;
+	  if (++i < len)
+	    value += strlen(value) + 1;
+	  else
+	    break;
+	}
+	putchar('\n');
+	no_prefixes[len] = NULL;
+      }
     }
     else
       break;
@@ -444,18 +475,44 @@ int main(int argc, char **argv) {
 
   context =
     TEST_NEW_CONTEXT(flags, "Options",
-		     "[PERMUTE|BUNDLE|ALLOW-INVALID]... "
-		     "[ENV_VAR=VAL]... [OPTIONS]...", "option parsing",
-		     "The first arguments specified are the flags to "
-		     "pass to mu_parse_opts(). The arguments after "
-		     "(and including) the first non-flag argument "
-		     "are options and positional arguments (which "
-		     "will be printed).");
+		     "[FLAGS]... [ARG-CALLBACK] "
+		     "[no-prefixes=NO-PREFIXES] [ENV_VAR=VAL]... "
+		     "[OPTIONS]... [ARG]...", "option parsing", "\
+The first arguments must be specified before any options or \
+positional arguments. FLAGS are flags to use for option parsing. \
+ARG-CALLBACK (literally 'ARG-CALLBACK') causes an argument callback \
+to be used to parse positional arguments. NO-PREFIXES specifies \
+alternative negation prefixes (separated by commas) instead of \
+'no-'. Environment variables may be specified on the command line in \
+the form ENV_VAR=VAL. Arguments after these first special arguments \
+are options and positional arguments, which will be parsed as such.");
 
   if (do_arg_callback)
     mu_opt_context_set_arg_callback(context, print_argument,
 				    mu_xstrdup("hello"),
 				    free_and_succeed);
+
+  if (no_prefixes) {
+    int len;
+
+    /* If the length is exactly three, use
+       mu_parse_opts_with_prefixes() instead of
+       mu_parse_opts_with_prefix_array() so we can test that as
+       well. */
+    for (len = 0; len <= 3 && no_prefixes[len]; len++);
+    if (len == 3) {
+      puts("Using mu_opt_context_xset_no_prefixes().");
+      mu_opt_context_xset_no_prefixes(context, no_prefixes[0],
+				      no_prefixes[1],
+				      no_prefixes[2], NULL);
+    }
+    else {
+      puts("Using mu_opt_context_xset_no_prefix_array().");
+      mu_opt_context_xset_no_prefix_array(context, no_prefixes);
+    }
+
+    free(no_prefixes);
+  }
 
   /* Add the extra option if the ADD_EXTRA_OPT environment variable is
      set. */

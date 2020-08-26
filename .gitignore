@@ -98,6 +98,7 @@ Makefile.in
 /doc/examples/option-help
 /doc/examples/option-enum
 /doc/examples/option-negatable
+/doc/examples/negation-prefixes
 /doc/examples/subopts
 /doc/examples/environ
 /doc/examples/format

@@ -24,15 +24,22 @@ Release info for Mu:
     + mu_opt_context_set_arg_callback: Set a positional argument
       callback for an option parsing context.
 
+    + mu_opt_context_set_no_prefixes,
+      mu_opt_context_set_no_prefix_array: Set negation prefixes for an
+      option parsing context.
+
     + mu_parse_opts: Parse options and environment variables. Intended
       to be a replacement for GNU getopt_long() and
       getopt_long_only(). Supports both long and short options.
 
-    + mu_parse_subopts: Parse suboptions. Normally, you should not use
-      this directly.
+    + mu_subopt_context_new, mu_subopt_context_free: Create and free
+      suboption parsing contexts.
 
-    + mu_free_subopts: Free suboptions. Only use this with suboptions
-      that you pass to mu_parse_subopts().
+    + mu_subopt_context_set_no_prefixes,
+      mu_subopt_context_set_no_prefix_array: Set negation prefixes for
+      a suboption parsing context.
+
+    + mu_parse_subopts: Parse suboptions by themselves.
 
     + mu_opt_context_add_help: Add usage information to an option
       parsing context.
@@ -67,9 +74,13 @@ Release info for Mu:
       mu_xstrdup, mu_xstrndup, mu_xasprintf, mu_xvasprintf,
       mu_xformat, mu_xformat_string, mu_xvformat, mu_xvformat_string,
       mu_opt_context_xnew, mu_opt_context_xnew_with_env,
-      mu_opt_context_xfree, mu_xfree_subopts,
+      mu_opt_context_xfree, mu_opt_context_xset_no_prefixes,
+      mu_opt_context_xset_no_prefix_array,
       mu_opt_context_xadd_options, mu_opt_context_xadd_help_options,
-      mu_xformat_help, mu_xformat_help_string, mu_xformat_help_man,
+      mu_subopt_context_xnew, mu_subopt_context_xfree,
+      mu_subopt_context_xset_no_prefixes,
+      mu_subopt_context_xset_no_prefix_array, mu_xformat_help,
+      mu_xformat_help_string, mu_xformat_help_man,
       mu_xformat_help_man_string: Safe versions of their non-x
       equivalents. These functions terminate the program on error
       rather than returning.

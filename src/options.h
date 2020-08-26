@@ -178,6 +178,7 @@ typedef struct _mu_opt {
 } MU_OPT;
 
 typedef struct _mu_opt_context MU_OPT_CONTEXT;
+typedef struct _mu_subopt_context MU_SUBOPT_CONTEXT;
 
 MU_OPT_CONTEXT *mu_opt_context_new(int, char **, const MU_OPT *, int);
 MU_OPT_CONTEXT *mu_opt_context_new_with_env(int, char **, char **,
@@ -187,9 +188,16 @@ void mu_opt_context_set_arg_callback(MU_OPT_CONTEXT *,
 				     int (const char *,
 					  void *, char *),
 				     void *, int (void *));
+int mu_opt_context_set_no_prefixes(MU_OPT_CONTEXT *, ...);
+int mu_opt_context_set_no_prefix_array(MU_OPT_CONTEXT *, char **);
 int mu_parse_opts(MU_OPT_CONTEXT *);
-int mu_parse_subopts(const char *, char *, const MU_OPT *);
-int mu_free_subopts(const MU_OPT *);
+MU_SUBOPT_CONTEXT *mu_subopt_context_new(const char *, const char *,
+					 const MU_OPT *);
+int mu_subopt_context_free(MU_SUBOPT_CONTEXT *);
+int mu_subopt_context_set_no_prefixes(MU_SUBOPT_CONTEXT *, ...);
+int mu_subopt_context_set_no_prefix_array(MU_SUBOPT_CONTEXT *,
+					  char **);
+int mu_parse_subopts(MU_SUBOPT_CONTEXT *);
 void mu_shift_args(int *, char ***, int);
 int mu_opt_context_shift(MU_OPT_CONTEXT *, int);
 int mu_opt_context_add_options(MU_OPT_CONTEXT *, const MU_OPT *,

@@ -59,6 +59,7 @@
 #include "compat.h"
 #include "error.h"
 #include "options.h"
+#include "options-internal.h"
 
 #define MANDATORY_ARGS_MSG			\
   "Mandatory arguments to long options "	\
@@ -147,6 +148,7 @@ struct _mu_opt_context {
   char **argv;
   char **env;
   MU_OPT *options;
+  char **no_prefixes;
   uint16_t flags;
   int index;
   int (*arg_callback)(const char *, void *, char *);
@@ -159,6 +161,16 @@ struct _mu_opt_context {
     *section, *sect_name, *pkg_str, *date;
 };
 
+/* A structure that contains the data for parsing suboptions by
+   themselves. */
+struct _mu_subopt_context {
+  const char *prog_name;
+  char *string;
+  MU_OPT *subopts;
+  char **no_prefixes;
+  char first;
+};
+
 typedef union opt_arg {
   int arg_bool;
   long arg_int;
@@ -168,6 +180,19 @@ typedef union opt_arg {
   DIR *arg_directory;
   int arg_enum;
 } OPT_ARG;
+
+/* Data for mu_opt_context_set_no_prefixes() and
+   mu_opt_context_set_no_prefix_array() to pass to
+   get_no_prefixes(). */
+
+struct no_prefix_va_list_data {
+  va_list ap_start, ap;
+};
+
+struct no_prefix_array_data {
+  char **strings;
+  size_t index;
+};
 
 /* A callback to pass to the help formatting functions. It should
    return zero on success or nonzero on error, in which case `errno'
@@ -198,7 +223,7 @@ struct opt_or_enum_api {
   /* Whether this marks the end of the list. */
   int (*end)(const void *, void *);
   const char *(*name)(const void *, void *);
-  const char *(*no_prefix)(const void *, void *);
+  int (*negatable)(const void *, void *);
   const char *(*type_name)(const void *, void *);
   /* The size of a single item. */
   size_t size;
@@ -217,22 +242,29 @@ static const MU_ENUM_VALUE help_type_values[] = {
 static void switch_args(char **, int, int);
 static int free_opts(const MU_OPT *, int);
 static size_t get_opts_len(const MU_OPT *);
-static void init_opts(const char *, const MU_OPT *, int);
-static void check_opt_dups(const char *, const MU_OPT *,
+static void init_opts(const char *, char **, const MU_OPT *, int);
+static void check_opt_dups(const char *, char **, const MU_OPT *,
 			   const MU_OPT *, int);
 static void check_enum_dups(const char *, const MU_ENUM_VALUE *,
 			    const MU_ENUM_VALUE *, int);
-static void check_opt_internal_dups(const char *,
+static void check_opt_internal_dups(const char *, char **,
 				    const MU_OPT *, int);
 static void check_enum_internal_dups(const char *,
 				     const MU_ENUM_VALUE *, int);
-static void check_dups_generic(const char *, const void *,
+static void check_dups_generic(const char *, char **, const void *,
 			       const void *, int, int,
 			       const struct opt_or_enum_api *, void *);
 static const char *opt_full_type_name(const void *, void *)
   __attribute__((pure));
 static const char *enum_type_name(const void *, void *)
   __attribute__((pure));
+static int get_no_prefixes(char ***, void (void *),
+			   const char *(void *), void *);
+static void no_prefix_va_list_start(void *);
+static const char *no_prefix_va_list_iterate(void *);
+static void no_prefix_array_start(void *);
+static const char *no_prefix_array_iterate(void *);
+static void free_no_prefixes(char **);
 static int parse_opt(const MU_OPT_CONTEXT *, char *, char *);
 static int parse_short_opt(const MU_OPT_CONTEXT *,
 			   char *, char *, int);
@@ -241,26 +273,27 @@ static int parse_long_opt(const MU_OPT_CONTEXT *,
 static int parse_env_vars(const MU_OPT_CONTEXT *);
 static int search_env_var(const MU_OPT_CONTEXT *, const MU_OPT *);
 static int handle_option(const char *, enum opt_type, const char *,
-			 const MU_OPT *, int, char *, ...);
-static int parse_subopts(const char *, char *, const MU_OPT *);
+			 const MU_OPT *, char **, char *, ...);
+static int parse_subopts(const char *, char *,
+			 const MU_OPT *, char **);
 static size_t find_opt(struct match **, int *, const MU_OPT *,
-		       const char *, enum opt_type);
+		       const char *, char **, enum opt_type);
 static size_t find_enum(struct match **, int *,
 			const MU_OPT *, const char *);
 static int anyopt_end(const void *, void *);
 static const char *do_opt_name(const void *, void *);
-static const char *do_opt_no_prefix(const void *, void *);
+static int do_opt_has_no_prefix(const void *, void *);
 static int enum_end(const void *, void *);
 static const char *enum_name(const void *, void *);
-static const char *enum_no_prefix(const void *, void *);
+static int enum_negatable(const void *, void *);
 static size_t find_unambiguously(struct match **, int *, const void *,
-				 const char *, int, int,
+				 const char *, char **, int, int,
 				 const struct opt_or_enum_api *,
 				 void *);
 static int maybecasecmp(const char *, const char *, size_t, int);
 static const char *opt_name(const MU_OPT *, enum opt_type)
   __attribute__((pure));
-static const char *opt_no_prefix(const MU_OPT *, enum opt_type)
+static int opt_has_no_prefix(const MU_OPT *, enum opt_type)
   __attribute__((pure));
 static int print_matches(FILE *, const char *,
 			 struct match *, size_t);
@@ -277,7 +310,8 @@ static char *get_enum_arg_help(const MU_ENUM_VALUE *)
   __attribute__((malloc));
 static const char *get_arg_separator(const MU_OPT *, enum opt_type)
   __attribute__((pure));
-static size_t get_min_indent(const MU_OPT *, enum opt_type, int, int)
+static size_t get_min_indent(const MU_OPT *,
+			     enum opt_type, char **, int)
   __attribute__((pure));
 static int free_opt_arg(const char *, const MU_OPT *);
 static int free_opt_args(const MU_OPT_CONTEXT *);
@@ -286,9 +320,9 @@ static int format_help_plain(const MU_OPT_CONTEXT *, char **,
 			     unsigned short, unsigned short);
 static int format_help_man(const MU_OPT_CONTEXT *, char **,
 			   FORMAT_HELP_CALLBACK, void *);
-static char **get_opt_strings(char *, const MU_OPT *);
-static size_t write_opt_strings(char **, size_t, int *,
-				size_t, const MU_OPT *, int);
+static char **get_opt_strings(char *, const MU_OPT_CONTEXT *);
+static size_t write_opt_strings(char **, size_t, int *, size_t,
+				const MU_OPT *, char **, int);
 static size_t write_alias_strings(char **, size_t, int *,
 				  size_t, enum opt_type,
 				  const char *, const char *);
@@ -309,24 +343,24 @@ static int print_aliases(const char *, FORMAT_HELP_CALLBACK, void *,
 			 unsigned short, const char *, const char *,
 			 const char *, ...)
   __attribute__((format(printf, 11, 12)));
-static int format_opt_help(const MU_OPT *, enum opt_type, int, int *,
-			   FORMAT_HELP_CALLBACK, void *,
+static int format_opt_help(const MU_OPT *, enum opt_type, char **,
+			   int, int *, FORMAT_HELP_CALLBACK, void *,
 			   unsigned short *,
 			   unsigned short, unsigned short,
 			   unsigned short, unsigned short);
-static int format_opt_help_maybe_negate(const MU_OPT *,
-					enum opt_type, int, int,
-					int *, FORMAT_HELP_CALLBACK,
-					void *, unsigned short *,
+static int format_opt_help_maybe_negate(const MU_OPT *, enum opt_type,
+					char **, int, int *,
+					FORMAT_HELP_CALLBACK, void *,
+					unsigned short *,
 					unsigned short,
 					unsigned short,
 					unsigned short,
 					unsigned short);
-static int format_opt_help_man(const MU_OPT *, enum opt_type,
+static int format_opt_help_man(const MU_OPT *, enum opt_type, char **,
 			       char **, char **, FORMAT_HELP_CALLBACK,
 			       void *, unsigned short *);
 static int format_opt_help_man_maybe_negate(const MU_OPT *,
-					    enum opt_type, int,
+					    enum opt_type, char **,
 					    char **, char **,
 					    FORMAT_HELP_CALLBACK,
 					    void *, unsigned short *);
@@ -341,7 +375,7 @@ static int print_help_message(const MU_OPT *, enum opt_type, int, int,
 			      unsigned short, unsigned short,
 			      unsigned short, unsigned short);
 static int print_aliases_generic(const MU_OPT *, enum opt_type,
-				 int, int, int, const char *,
+				 char **, int, int, const char *,
 				 FORMAT_HELP_CALLBACK, void *,
 				 unsigned short *, unsigned short,
 				 unsigned short, unsigned short,
@@ -375,14 +409,17 @@ static char *get_err(int) __attribute__((malloc));
 #endif
 
 /* An API for option lists. */
-const struct opt_or_enum_api option_api =
-  { anyopt_end, do_opt_name, do_opt_no_prefix,
+static const struct opt_or_enum_api option_api =
+  { anyopt_end, do_opt_name, do_opt_has_no_prefix,
     opt_full_type_name, sizeof(MU_OPT) };
 
 /* And one for enumerated argument lists. */
-const struct opt_or_enum_api enum_api =
-  { enum_end, enum_name, enum_no_prefix,
+static const struct opt_or_enum_api enum_api =
+  { enum_end, enum_name, enum_negatable,
     enum_type_name, sizeof(MU_ENUM_VALUE) };
+
+/* Default negation prefixes. */
+static char *default_no_prefixes[] = { "no-", NULL };
 
 /*
  * Call mu_opt_context_new_with_env() with `environ' passed as the
@@ -433,6 +470,7 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
   context->argc		= argc;
   context->argv		= argv;
   context->env		= env;
+  context->no_prefixes	= default_no_prefixes;
   context->flags	= flags | FLAG_FIRST;
   context->index	= 1; /* Start at 'argv[1]' */
 
@@ -478,6 +516,8 @@ MU_OPT_CONTEXT *mu_opt_context_new_with_env(int argc, char **argv,
 int mu_opt_context_free(MU_OPT_CONTEXT *context) {
   int ret = 0, errno_save = 0;
 
+  free_no_prefixes(context->no_prefixes);
+
   if (free_opts(context->options, 0)) {
     ret = 1;
     errno_save = errno;
@@ -521,6 +561,53 @@ void mu_opt_context_set_arg_callback(MU_OPT_CONTEXT *context,
 }
 
 /*
+ * Set the negation prefixes for `context', which must never have been
+ * passed to mu_parse_opts(). Returns zero on success or nonzero on
+ * error, in which case `errno' will be set to indicate the
+ * error. Note that each argument is copied, not used directly.
+ */
+int mu_opt_context_set_no_prefixes(MU_OPT_CONTEXT *context, ...) {
+  va_list ap;
+  int ret;
+  va_start(ap, context);
+  ret = opt_context_vset_no_prefixes(context, ap);
+  va_end(ap);
+  return ret;
+}
+
+/*
+ * Exported for mu_opt_context_xset_no_prefixes() (in safe.c).
+ */
+int opt_context_vset_no_prefixes(MU_OPT_CONTEXT *context,
+				 va_list ap) {
+  struct no_prefix_va_list_data data;
+  int ret;
+  assert(context->flags & FLAG_FIRST);
+  va_copy(data.ap_start, ap);
+  ret = get_no_prefixes(&(context->no_prefixes),
+			no_prefix_va_list_start,
+			no_prefix_va_list_iterate, &data);
+  va_end(data.ap_start);
+  return ret;
+}
+
+/*
+ * Like mu_opt_context_set_no_prefixes(), but set them from an array
+ * rather than a variable argument list. Note that the array
+ * (including the strings in it) will be copied, rather than used
+ * directly.
+ */
+int mu_opt_context_set_no_prefix_array(MU_OPT_CONTEXT *context,
+				       char **strings) {
+  struct no_prefix_array_data data;
+  assert(context->flags & FLAG_FIRST);
+  data.strings = strings;
+  return get_no_prefixes(&(context->no_prefixes),
+			 no_prefix_array_start,
+			 no_prefix_array_iterate, &data);
+}
+
+/*
  * Parse options. If MU_OPT_PERMUTE is present in 'context->flags' and
  * FLAG_POSIXLY_CORRECT is not present, then '*(context->argv)' + the
  * return value will contain only non-option positional arguments
@@ -550,7 +637,8 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
 
   if (context->flags & FLAG_FIRST) {
     /* Initialize the options. */
-    init_opts(context->argv[0], context->options, 0);
+    init_opts(context->argv[0], context->no_prefixes,
+	      context->options, 0);
 
     /* Parse the environment first (because command line options
        should take precedence). */
@@ -667,23 +755,102 @@ int mu_parse_opts(MU_OPT_CONTEXT *context) {
 }
 
 /*
- * Initialize `subopts' and then call parse_subopts(). We export this
- * function in case the user has some strange option parsing needs
- * (for example, suboption-style options in a positional argument or
- * something).
+ * The following functions are like mu_opt_context_new() et al, but
+ * for suboptions. We export these functions in case the user has some
+ * strange option parsing needs (for example, suboption-style options
+ * in a positional argument or something).
  */
-int mu_parse_subopts(const char *prog_name, char *suboptstr,
-		     const MU_OPT *subopts) {
-  init_opts(prog_name, subopts, 1);
-  return parse_subopts(prog_name, suboptstr, subopts);
+
+MU_SUBOPT_CONTEXT *mu_subopt_context_new(const char *prog_name,
+					 const char *suboptstr,
+					 const MU_OPT *subopts) {
+  MU_SUBOPT_CONTEXT *context;
+  int errno_save;
+  size_t size;
+
+  context = malloc(sizeof(*context));
+  if (!context)
+    return NULL;
+
+  context->string = strdup(suboptstr);
+  if (!context->string) {
+    errno_save = errno;
+    free(context);
+    errno = errno_save;
+    return NULL;
+  }
+
+  /* +1 for the terminating empty option. */
+  size = sizeof(*subopts) * (get_opts_len(subopts) + 1);
+  context->subopts = malloc(size);
+  if (!context->subopts) {
+    errno_save = errno;
+    free(context);
+    free(context->string);
+    errno = errno_save;
+    return NULL;
+  }
+  memcpy(context->subopts, subopts, size);
+
+  context->prog_name	= prog_name;
+  context->no_prefixes	= default_no_prefixes;
+  context->first	= 1;
+
+  return context;
+}
+
+int mu_subopt_context_free(MU_SUBOPT_CONTEXT *context) {
+  const MU_OPT *const subopts = context->subopts;
+  free(context->string);
+  free(context);
+  return free_opts(subopts, 1);
+}
+
+int mu_subopt_context_set_no_prefixes(MU_SUBOPT_CONTEXT *context,
+				      ...) {
+  va_list ap;
+  int ret;
+  va_start(ap, context);
+  ret = subopt_context_vset_no_prefixes(context, ap);
+  va_end(ap);
+  return ret;
 }
 
 /*
- * Free suboptions. This should only be used if mu_parse_subopts() is
- * used.
+ * Exported for mu_subopt_context_xset_no_prefixes() (in safe.c).
  */
-int mu_free_subopts(const MU_OPT *subopts) {
-  return free_opts(subopts, 1);
+int subopt_context_vset_no_prefixes(MU_SUBOPT_CONTEXT *context,
+				    va_list ap) {
+  struct no_prefix_va_list_data data;
+  int ret;
+  assert(context->first);
+  va_copy(data.ap_start, ap);
+  ret = get_no_prefixes(&(context->no_prefixes),
+			no_prefix_va_list_start,
+			no_prefix_va_list_iterate, &data);
+  va_end(ap);
+  return ret;
+}
+
+int mu_subopt_context_set_no_prefix_array(MU_SUBOPT_CONTEXT *context,
+					  char **strings) {
+  struct no_prefix_array_data data;
+  assert(context->first);
+  data.strings = strings;
+  return get_no_prefixes(&(context->no_prefixes),
+			 no_prefix_array_start,
+			 no_prefix_array_iterate, &data);
+}
+
+int mu_parse_subopts(MU_SUBOPT_CONTEXT *context) {
+  if (!context->first)
+    mu_die(-1, "%s: %s() was called more than once\n",
+	   context->prog_name, __func__);
+  context->first = 0;
+  init_opts(context->prog_name, context->no_prefixes,
+	    context->subopts, 1);
+  return parse_subopts(context->prog_name, context->string,
+		       context->subopts, context->no_prefixes);
 }
 
 /*
@@ -1127,7 +1294,7 @@ static size_t get_opts_len(const MU_OPT *opts) {
  * zero and the `arg' fields to the default values. Also validate the
  * options.
  */
-static void init_opts(const char *prog_name,
+static void init_opts(const char *prog_name, char **no_prefixes,
 		      const MU_OPT *options, int subopts) {
   for (const MU_OPT *opt = options;
        !ANYOPT_END(opt, subopts); opt++) {
@@ -1140,12 +1307,12 @@ static void init_opts(const char *prog_name,
 	     prog_name, opt->env_var);
 
     /* Make sure there are no internal duplicates in this option. */
-    check_opt_internal_dups(prog_name, opt, subopts);
+    check_opt_internal_dups(prog_name, no_prefixes, opt, subopts);
 
     /* And no duplicates between options. */
     for (const MU_OPT *check_opt = opt + 1;
 	 !ANYOPT_END(check_opt, subopts); check_opt++)
-      check_opt_dups(prog_name, opt, check_opt, subopts);
+      check_opt_dups(prog_name, no_prefixes, opt, check_opt, subopts);
 
     if (opt->found_opt)
       *(opt->found_opt) = 0;
@@ -1194,7 +1361,7 @@ static void init_opts(const char *prog_name,
 	if (subopts)
 	  mu_die(-1, "%s: cannot have subsuboptions\n", prog_name);
 	else
-	  init_opts(prog_name, opt->subopts, 1);
+	  init_opts(prog_name, no_prefixes, opt->subopts, 1);
 	break;
 
       default:
@@ -1242,18 +1409,20 @@ static void init_opts(const char *prog_name,
  * Check for duplicates between options `a' and `b'. If they are
  * suboptions, `subopts' should be nonzero, zero otherwise.
  */
-static void check_opt_dups(const char *prog_name, const MU_OPT *a,
-			   const MU_OPT *b, int subopts) {
+static void check_opt_dups(const char *prog_name, char **no_prefixes,
+			   const MU_OPT *a, const MU_OPT *b,
+			   int subopts) {
   enum opt_type type;
 
   if (subopts) {
     type = OPT_TYPE_SUBOPT;
-    check_dups_generic(prog_name, a, b, 1, 0, &option_api, &type);
+    check_dups_generic(prog_name, no_prefixes, a, b,
+		       1, 0, &option_api, &type);
   }
   else {
     for (type = OPT_TYPE_SHORT; type <= OPT_TYPE_ENV; type++)
-      check_dups_generic(prog_name, a, b, 1, type == OPT_TYPE_SHORT,
-			 &option_api, &type);
+      check_dups_generic(prog_name, no_prefixes, a, b, 1,
+			 type == OPT_TYPE_SHORT, &option_api, &type);
   }
 }
 
@@ -1266,8 +1435,8 @@ static void check_enum_dups(const char *prog_name,
 			    const MU_ENUM_VALUE *a,
 			    const MU_ENUM_VALUE *b,
 			    int case_sensitive) {
-  check_dups_generic(prog_name, a, b, case_sensitive,
-		     0, &enum_api, NULL);
+  check_dups_generic(prog_name, NULL, a, b,
+		     case_sensitive, 0, &enum_api, NULL);
 }
 
 /*
@@ -1275,8 +1444,9 @@ static void check_enum_dups(const char *prog_name,
  * `subopts' should be nonzero, zero otherwise.
  */
 static void check_opt_internal_dups(const char *prog_name,
+				    char **no_prefixes,
 				    const MU_OPT *opt, int subopts) {
-  check_opt_dups(prog_name, opt, NULL, subopts);
+  check_opt_dups(prog_name, no_prefixes, opt, NULL, subopts);
 }
 
 /*
@@ -1298,13 +1468,14 @@ static void check_enum_internal_dups(const char *prog_name,
  * die with an appropriate message. Otherwise, return.
  */
 static void check_dups_generic(const char *prog_name,
+			       char **no_prefixes,
 			       const void *a_ptr, const void *b_ptr,
 			       int case_sensitive, int is_short,
 			       const struct opt_or_enum_api *api,
 			       void *data) {
-  const char *a, *b, *c, *d, *e, *a_no_prefix, *b_no_prefix;
-  size_t a_len, c_len, d_len, e_len, a_no_prefix_len, b_no_prefix_len;
-  int internal;
+  const char *a, *b, *c, *d, *e;
+  size_t a_len, c_len, d_len, e_len;
+  int internal, a_negatable, b_negatable;
   const void *empty_item;
   const char *empty_name, *empty_type;
 
@@ -1312,10 +1483,10 @@ static void check_dups_generic(const char *prog_name,
   a = api->name(a_ptr, data);
   if (!a)
     return;
-  a_no_prefix = api->no_prefix(a_ptr, data);
+  a_negatable = api->negatable(a_ptr, data);
   if (internal) {
     b = a;
-    b_no_prefix = a_no_prefix;
+    b_negatable = a_negatable;
     if (is_short) {
       if (*b)
 	b++;
@@ -1331,11 +1502,8 @@ static void check_dups_generic(const char *prog_name,
     b = api->name(b_ptr, data);
     if (!b)
       return;
-    b_no_prefix = api->no_prefix(b_ptr, data);
+    b_negatable = api->negatable(b_ptr, data);
   }
-
-  a_no_prefix_len = a_no_prefix ? strlen(a_no_prefix) : 0;
-  b_no_prefix_len = b_no_prefix ? strlen(b_no_prefix) : 0;
 
   for (; a && *a; is_short ? a++ : NEXT_ALIAS(a)) {
     a_len = is_short ? !!*a : strchrnul(a, ALIAS_SEPARATOR) - a;
@@ -1343,16 +1511,30 @@ static void check_dups_generic(const char *prog_name,
       empty_item = a_ptr;
       goto empty;
     }
-    /* `negate' is 1 to remove `b_no_prefix' from `a', 2 to remove
-       `a_no_prefix' from `b'. */
+    /* `negate' is 1 to remove negation prefixes from `a', 2 to remove
+       negation prefixes from `b'. */
     for (int negate = 0; negate < 3; negate++) {
+      int match;
+      size_t no_prefix_len;
+
       if (negate == 1) {
-	if (!b_no_prefix || a_len <= b_no_prefix_len ||
-	    maybecasecmp(a, b_no_prefix,
-			 b_no_prefix_len, case_sensitive))
+	if (!b_negatable)
 	  continue;
-	c = a + b_no_prefix_len;
-	c_len = a_len - b_no_prefix_len;
+
+	match = 0;
+	for (char **p = no_prefixes; *p; p++) {
+	  no_prefix_len = strlen(*p);
+	  if (a_len > no_prefix_len &&
+	      !maybecasecmp(a, *p, no_prefix_len, case_sensitive)) {
+	    match = 1;
+	    break;
+	  }
+	}
+	if (!match)
+	  continue;
+
+	c = a + no_prefix_len;
+	c_len = a_len - no_prefix_len;
       }
       else {
 	c = a;
@@ -1367,12 +1549,23 @@ static void check_dups_generic(const char *prog_name,
 	}
 
 	if (negate == 2) {
-	  if (!a_no_prefix || d_len <= a_no_prefix_len ||
-	      maybecasecmp(d, a_no_prefix,
-			   a_no_prefix_len, case_sensitive))
+	  if (!a_negatable)
 	    break;
-	  e = d + a_no_prefix_len;
-	  e_len = d_len - a_no_prefix_len;
+
+	  match = 0;
+	  for (char **p = no_prefixes; *p; p++) {
+	    no_prefix_len = strlen(*p);
+	    if (d_len > no_prefix_len &&
+		!maybecasecmp(d, *p, no_prefix_len, case_sensitive)) {
+	      match = 1;
+	      break;
+	    }
+	  }
+	  if (!match)
+	    break;
+
+	  e = d + no_prefix_len;
+	  e_len = d_len - no_prefix_len;
 	}
 	else {
 	  e = d;
@@ -1441,6 +1634,112 @@ static const char *opt_full_type_name(const void *opt, void *data) {
  */
 static const char *enum_type_name(const void *e, void *d) {
   return "enumerated argument";
+}
+
+/*
+ * Do the main work for mu_opt_context_set_no_prefixes(), etc. No
+ * prefixes will be set in '*no_prefixes_ptr', which will be freed if
+ * needed. Returns zero on success or nonzero on error, in which case
+ * `errno' will be set to indicate the error. On error,
+ * '*no_prefixes_ptr' is left alone.
+ */
+static int get_no_prefixes(char ***no_prefixes_ptr, void start(void *),
+			   const char *iterate(void *), void *data) {
+  size_t len, size, ptr_index, str_index;
+  const char *str;
+  char **no_prefixes;
+
+  /* First count the number of negation prefixes and get the size of
+     all the strings together (including the terminating null
+     bytes). */
+  start(data);
+  len = size = 0;
+  while ((str = iterate(data))) {
+    size += strlen(str) + 1;
+    len++;
+  }
+
+  /* Now allocate '*no_prefixes' (+1 for the terminating NULL). */
+  no_prefixes = malloc(sizeof(*no_prefixes) * (len + 1));
+  if (!no_prefixes)
+    return 1;
+  *no_prefixes = malloc(sizeof(**no_prefixes) * size);
+  if (!*no_prefixes) {
+    const int errno_save = errno;
+    free(no_prefixes);
+    errno = errno_save;
+    return 1;
+  }
+
+  /* Copy over the strings. */
+  ptr_index = str_index = 0;
+  start(data);
+  while ((str = iterate(data))) {
+    const size_t str_size = strlen(str) + 1;
+    assert(ptr_index < len);
+    assert(str_index + str_size <= size);
+    no_prefixes[ptr_index] = *no_prefixes + str_index;
+    memcpy(no_prefixes[ptr_index], str, str_size);
+    ptr_index++;
+    str_index += str_size;
+  }
+  assert(ptr_index == len);
+  assert(str_index == size);
+  no_prefixes[len] = NULL;
+
+  /* Make sure that there are no duplicates. */
+  for (char **p = no_prefixes; *p; p++) {
+    for (char **q = p + 1; *q; q++) {
+      if (!strcmp(*p, *q)) {
+	free_no_prefixes(no_prefixes);
+	errno = EINVAL;
+	return 1;
+      }
+    }
+  }
+
+  free_no_prefixes(*no_prefixes_ptr);
+  *no_prefixes_ptr = no_prefixes;
+  return 0;
+}
+
+/*
+ * An API for getting negation prefixes from a `va_list'.
+ */
+
+static void no_prefix_va_list_start(void *data) {
+  struct no_prefix_va_list_data *const d = data;
+  va_copy(d->ap, d->ap_start);
+}
+
+static const char *no_prefix_va_list_iterate(void *data) {
+  struct no_prefix_va_list_data *const d = data;
+  return va_arg(d->ap, const char *);
+}
+
+/*
+ * An API for getting negation prefixes from a NULL-terminated array
+ * of strings.
+ */
+
+static void no_prefix_array_start(void *data) {
+  struct no_prefix_array_data *const d = data;
+  d->index = 0;
+}
+
+static const char *no_prefix_array_iterate(void *data) {
+  struct no_prefix_array_data *const d = data;
+  return d->strings[d->index++];
+}
+
+/*
+ * Free a list of negation prefixes, unless it's the default.
+ */
+static void free_no_prefixes(char **no_prefixes) {
+  if (!no_prefixes || no_prefixes == default_no_prefixes)
+    return;
+  free(*no_prefixes);
+  free(no_prefixes);
 }
 
 /*
@@ -1550,8 +1849,8 @@ static int parse_short_opt(const MU_OPT_CONTEXT *context,
       used_arg = 1;
     }
 
-    ret = handle_option(context->argv[0], OPT_TYPE_SHORT,
-			&c, opt, negate, argstr);
+    ret = handle_option(context->argv[0], OPT_TYPE_SHORT, &c, opt,
+			negate ? context->no_prefixes : NULL, argstr);
     if (MU_OPT_ERR(ret))
       return ret;
 
@@ -1612,8 +1911,8 @@ static int parse_long_opt(const MU_OPT_CONTEXT *context,
   }
 
   /* Search for the option. */
-  n_matches = find_opt(&matches, &exact_match,
-		       context->options, optstr, OPT_TYPE_LONG);
+  n_matches = find_opt(&matches, &exact_match, context->options,
+		       optstr, context->no_prefixes, OPT_TYPE_LONG);
   if (could_be_short && !exact_match) {
     /* It didn't match exactly, so treat it as a short option. */
     free(matches);
@@ -1653,8 +1952,9 @@ static int parse_long_opt(const MU_OPT_CONTEXT *context,
     used_arg = 1;
   }
 
-  ret = handle_option(context->argv[0], OPT_TYPE_LONG,
-		      name, opt, negate, argstr, dash);
+  ret =
+    handle_option(context->argv[0], OPT_TYPE_LONG, name, opt,
+		  negate ? context->no_prefixes : NULL, argstr, dash);
   return MU_OPT_ERR(ret) ? ret : used_arg;
 }
 
@@ -1755,7 +2055,7 @@ static int search_env_var(const MU_OPT_CONTEXT *context,
  */
 static int handle_option(const char *prog_name, enum opt_type type,
 			 const char *name, const MU_OPT *opt,
-			 int negate, char *argstr, ...) {
+			 char **no_prefixes, char *argstr, ...) {
   OPT_ARG arg = { 0 };
   OPT_ARG *p_arg = opt->arg ? opt->arg : &arg;
   int ret, cb_ret;
@@ -2007,7 +2307,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
   }
 
   if (opt->found_opt)
-    *(opt->found_opt) = !negate;
+    *(opt->found_opt) = !no_prefixes;
   if (opt->has_arg && opt->found_arg)
     *(opt->found_arg) = !!argstr;
 
@@ -2024,7 +2324,8 @@ static int handle_option(const char *prog_name, enum opt_type type,
 
     if (opt->has_arg == MU_OPT_NONE) {
       if (NEGATABLE(opt))
-	cb_ret = opt->callback_negatable(!negate, opt->cb_data, err);
+	cb_ret = opt->callback_negatable(!no_prefixes,
+					 opt->cb_data, err);
       else
 	cb_ret = opt->callback_none(opt->cb_data, err);
     }
@@ -2081,7 +2382,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
 
     /* Now that we've called the callback for the option, we can parse
        the suboptions (possibly calling callbacks for those). */
-    ret = parse_subopts(prog_name, argstr, opt->subopts);
+    ret = parse_subopts(prog_name, argstr, opt->subopts, no_prefixes);
     if (ret)
       return ret;
   }
@@ -2113,7 +2414,7 @@ static int handle_option(const char *prog_name, enum opt_type type,
  * on success, or an error code on error.
  */
 static int parse_subopts(const char *prog_name, char *suboptstr,
-			 const MU_OPT *subopts) {
+			 const MU_OPT *subopts, char **no_prefixes) {
   int ret = 0;
   char *next;
   const MU_OPT *subopt;
@@ -2137,8 +2438,8 @@ static int parse_subopts(const char *prog_name, char *suboptstr,
     }
 
     /* Search for the suboption. */
-    n_matches =
-      find_opt(&matches, NULL, subopts, str, OPT_TYPE_SUBOPT);
+    n_matches = find_opt(&matches, NULL, subopts, str,
+			 no_prefixes, OPT_TYPE_SUBOPT);
     if (n_matches != 1) {
       if (n_matches) {
 	fprintf(stderr,
@@ -2166,8 +2467,8 @@ static int parse_subopts(const char *prog_name, char *suboptstr,
     if (argstr)
       argstr++;
 
-    ret = handle_option(prog_name, OPT_TYPE_SUBOPT,
-			name, subopt, negate, argstr);
+    ret = handle_option(prog_name, OPT_TYPE_SUBOPT, name, subopt,
+			negate ? no_prefixes : NULL, argstr);
     if (ret)
       break;
   }
@@ -2187,9 +2488,10 @@ static int parse_subopts(const char *prog_name, char *suboptstr,
  */
 static size_t find_opt(struct match **matches, int *exact_match,
 		       const MU_OPT *haystack, const char *needle,
-		       enum opt_type type) {
-  return find_unambiguously(matches, exact_match, haystack, needle,
-			    1, ARG_SEPARATOR, &option_api, &type);
+		       char **no_prefixes, enum opt_type type) {
+  return find_unambiguously(matches, exact_match, haystack,
+			    needle, no_prefixes, 1,
+			    ARG_SEPARATOR, &option_api, &type);
 }
 
 /*
@@ -2199,7 +2501,7 @@ static size_t find_opt(struct match **matches, int *exact_match,
 static size_t find_enum(struct match **matches, int *exact_match,
 			const MU_OPT *opt, const char *needle) {
   return find_unambiguously(matches, exact_match, opt->enum_values,
-			    needle, opt->enum_case_match,
+			    needle, NULL, opt->enum_case_match,
 			    '\0', &enum_api, NULL);
 }
 
@@ -2222,14 +2524,12 @@ static const char *do_opt_name(const void *option, void *data) {
 }
 
 /*
- * Call opt_no_prefix().
+ * Call opt_has_no_prefix().
  */
-static const char *do_opt_no_prefix(const void *option, void *data) {
-  const MU_OPT *opt = option;
-  const enum opt_type *type = data;
-  if (*type == OPT_TYPE_SHORT)
-    return NULL;
-  return opt_no_prefix(opt, *type);
+static int do_opt_has_no_prefix(const void *option, void *data) {
+  const MU_OPT *const opt = option;
+  const enum opt_type *const type = data;
+  return opt_has_no_prefix(opt, *type);
 }
 
 /*
@@ -2248,12 +2548,10 @@ static const char *enum_name(const void *enumerator, void *data) {
 }
 
 /*
- * Return NULL because 'no' prefixes are not allowed for enumerated
- * arguments.
+ * Return 0 because enumerated arguments cannot be negated.
  */
-static const char *enum_no_prefix(const void *enumerator,
-				  void *data) {
-  return NULL;
+static int enum_negatable(const void *enumerator, void *data) {
+  return 0;
 }
 
 /*
@@ -2275,24 +2573,36 @@ static size_t find_unambiguously(struct match **matches,
 				 int *exact_match,
 				 const void *haystack,
 				 const char *needle,
+				 char **no_prefixes,
 				 int case_sensitive, int terminator,
 				 const struct opt_or_enum_api *api,
 				 void *data) {
   size_t n_haystack, n_matches, index;
   size_t needle_size;
+  size_t n_no_prefixes;
   const void *item;
 
   if (exact_match)
     *exact_match = 0;
 
+  /* Count the number of negation prefixes. */
+  n_no_prefixes = 0;
+  if (no_prefixes) {
+    while (no_prefixes[n_no_prefixes])
+      n_no_prefixes++;
+  }
+
   /* Get the size of the matches and the haystack. */
   n_matches = 0;
   for (n_haystack = 0, item = haystack; !api->end(item, data);
        n_haystack++, INC_PTR(item, api->size)) {
-    /* Add one if it has a name, and another if it has a 'no'
-       prefix. */
-    if (api->name(item, data))
-      n_matches += 1 + !!api->no_prefix(item, data);
+    /* Add one if it has a name, and then add enough for all the
+       negation prefixes if it is negatable. */
+    if (api->name(item, data)) {
+      n_matches++;
+      if (api->negatable(item, data))
+	n_matches += n_no_prefixes;
+    }
   }
 
   /* Construct the matches. */
@@ -2301,17 +2611,16 @@ static size_t find_unambiguously(struct match **matches,
   for (size_t i = 0; i < n_haystack; i++) {
     item = (const char *)haystack + (api->size * i);
     if (api->name(item, data)) {
-      const char *no_prefix;
-
       assert(index < n_matches);
       (*matches)[index++].index = i;
 
-      no_prefix = api->no_prefix(item, data);
-      if (no_prefix) {
-	assert(index < n_matches);
-	(*matches)[index].index = i;
-	(*matches)[index].no_prefix = no_prefix;
-	index++;
+      if (no_prefixes && api->negatable(item, data)) {
+	for (char **p = no_prefixes; *p; p++) {
+	  assert(index < n_matches);
+	  (*matches)[index].index = i;
+	  (*matches)[index].no_prefix = *p;
+	  index++;
+	}
       }
     }
   }
@@ -2444,23 +2753,19 @@ static const char *opt_name(const MU_OPT *opt, enum opt_type type) {
 }
 
 /*
- * Return the prefix that causes `opt' to be negated, or NULL `opt'
- * cannot be negated.
+ * Return nonzero if `opt' can be negated, or zero if it can't be.
  */
-static const char *opt_no_prefix(const MU_OPT *opt,
-				 enum opt_type type) {
+static int opt_has_no_prefix(const MU_OPT *opt, enum opt_type type) {
   if (!NEGATABLE(opt))
-    return NULL;
+    return 0;
 
   switch (type) {
-  case OPT_TYPE_SHORT:
-    mu_die(-1, "short options cannot have a 'no' prefix");
   case OPT_TYPE_LONG:
   case OPT_TYPE_SUBOPT:
-    return "no-";
+    return 1;
+  case OPT_TYPE_SHORT:
   case OPT_TYPE_ENV:
-    /* Environment variables are not allowed to be negated. */
-    return NULL;
+    return 0;
   default:
     mu_die(-1, "invalid option type (type code %u)", type);
   }
@@ -2691,11 +2996,13 @@ static const char *get_arg_separator(const MU_OPT *opt,
  * short.
  */
 static size_t get_min_indent(const MU_OPT *opt, enum opt_type type,
-			     int negate, int has_short_opts) {
+			     char **no_prefixes, int has_short_opts) {
   size_t opt_len = 0;
   const char *names;
-  const char *const no_prefix = opt_no_prefix(opt, type);
-  size_t prefix = (negate && no_prefix) ? strlen(no_prefix) : 0;
+  int dashes = 0;
+
+  if (!opt_has_no_prefix(opt, type))
+    no_prefixes = NULL;
 
   switch (type) {
   case OPT_TYPE_SHORT:
@@ -2714,7 +3021,7 @@ static size_t get_min_indent(const MU_OPT *opt, enum opt_type type,
     else if (opt->long_opt && has_short_opts)
       opt_len += 4;		/* For "    " */
 
-    prefix += 2;		/* For "--" */
+    dashes = 2;			/* For "--" */
 
     break;
 
@@ -2731,12 +3038,22 @@ static size_t get_min_indent(const MU_OPT *opt, enum opt_type type,
   }
 
   if (names) {
-    opt_len += prefix;
-    for (; *names; names++) {
-      if (*names == ALIAS_SEPARATOR)
-	opt_len += 2 + prefix;
-      else
-	opt_len++;
+    char **no_prefix_ptr = no_prefixes;
+    while (1) {
+      size_t prefix = dashes;
+      if (no_prefix_ptr && *no_prefix_ptr)
+	prefix += strlen(*no_prefix_ptr);
+      opt_len += prefix;
+      for (const char *p = names; *p; p++) {
+	if (*p == ALIAS_SEPARATOR)
+	  opt_len += 2 + prefix;
+	else
+	  opt_len++;
+      }
+      if (!no_prefix_ptr || !*no_prefix_ptr)
+	break;
+      if (no_prefix_ptr)
+	no_prefix_ptr++;
     }
   }
 
@@ -2947,12 +3264,13 @@ static int format_help_plain(const MU_OPT_CONTEXT *context,
 
     if (opt->short_opt || opt->long_opt) {
       opt_len = get_min_indent(opt, OPT_TYPE_LONG,
-			       NEGATABLE(opt), short_opts);
+			       context->no_prefixes, short_opts);
       if (opt_len > max_opt_len)
 	max_opt_len = opt_len;
     }
     if (opt->env_var) {
-      opt_len = get_min_indent(opt, OPT_TYPE_ENV, NEGATABLE(opt), 0);
+      opt_len =
+	get_min_indent(opt, OPT_TYPE_ENV, context->no_prefixes, 0);
       if (opt_len > max_opt_len)
 	max_opt_len = opt_len;
     }
@@ -2965,12 +3283,12 @@ static int format_help_plain(const MU_OPT_CONTEXT *context,
       /* Don't forget the suboptions. */
       for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	opt_len = get_min_indent(subopt, OPT_TYPE_SUBOPT,
-				 NEGATABLE(subopt), 0);
+				 context->no_prefixes, 0);
 	if (opt_len > max_opt_len)
 	  max_opt_len = opt_len;
 	if (subopt->env_var) {
 	  opt_len = get_min_indent(subopt, OPT_TYPE_ENV,
-				   NEGATABLE(subopt), 0);
+				   context->no_prefixes, 0);
 	  if (opt_len > max_opt_len)
 	    max_opt_len = opt_len;
 	}
@@ -2998,8 +3316,8 @@ static int format_help_plain(const MU_OPT_CONTEXT *context,
   /* Print the help for each option. */
   category_newline = print_mandatory_args_msg;
   for (opt = context->options; !OPT_END(opt); opt++) {
-    if (format_opt_help(opt, OPT_TYPE_LONG, short_opts,
-			&category_newline, format, data,
+    if (format_opt_help(opt, OPT_TYPE_LONG, context->no_prefixes,
+			short_opts, &category_newline, format, data,
 			&cur_col, goal, width, indent, offset)) {
       return 1;
     }
@@ -3014,7 +3332,8 @@ static int format_help_plain(const MU_OPT_CONTEXT *context,
 	return 1;
 
       for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
-	if (format_opt_help(subopt, OPT_TYPE_SUBOPT, 0,
+	if (format_opt_help(subopt, OPT_TYPE_SUBOPT,
+			    context->no_prefixes, 0,
 			    &category_newline, format, data,
 			    &cur_col, goal, width, indent, offset)) {
 	  return 1;
@@ -3031,8 +3350,8 @@ static int format_help_plain(const MU_OPT_CONTEXT *context,
       return 1;
 
     for (opt = context->options; !OPT_END(opt); opt++) {
-      if (format_opt_help(opt, OPT_TYPE_ENV, 0,
-			  &category_newline, format, data,
+      if (format_opt_help(opt, OPT_TYPE_ENV, context->no_prefixes,
+			  0, &category_newline, format, data,
 			  &cur_col, goal, width, indent, offset)) {
 	return 1;
       }
@@ -3043,7 +3362,8 @@ static int format_help_plain(const MU_OPT_CONTEXT *context,
     for (opt = context->options; !OPT_END(opt); opt++) {
       if (HAS_SUBOPTS(opt)) {
 	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
-	  if (format_opt_help(subopt, OPT_TYPE_ENV, 0,
+	  if (format_opt_help(subopt, OPT_TYPE_ENV,
+			      context->no_prefixes, 0,
 			      &category_newline, format, data,
 			      &cur_col, goal, width,
 			      indent, offset)) {
@@ -3192,7 +3512,7 @@ static int format_help_man(const MU_OPT_CONTEXT *context,
   /* Get the option and usage strings. Note that `name' will now be
      part of `opt_strings' and will be freed when we free
      `opt_strings', so we don't need to explicitly free `name'. */
-  opt_strings = get_opt_strings(name, context->options);
+  opt_strings = get_opt_strings(name, context);
   if (!opt_strings)
     goto error;
   usage_strings = get_multiple_usage_strings(usage);
@@ -3287,8 +3607,9 @@ static int format_help_man(const MU_OPT_CONTEXT *context,
 
   /* Print the help for each option. */
   for (opt = context->options; !OPT_END(opt); opt++) {
-    if (format_opt_help_man(opt, OPT_TYPE_LONG, opt_strings,
-			    usage_strings, format, data, &cur_col)) {
+    if (format_opt_help_man(opt, OPT_TYPE_LONG, context->no_prefixes,
+			    opt_strings, usage_strings,
+			    format, data, &cur_col)) {
       goto error;
     }
   }
@@ -3302,6 +3623,7 @@ static int format_help_man(const MU_OPT_CONTEXT *context,
 
       for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	if (format_opt_help_man(subopt, OPT_TYPE_SUBOPT,
+				context->no_prefixes,
 				opt_strings, usage_strings,
 				format, data, &cur_col))
 	  goto error;
@@ -3315,8 +3637,9 @@ static int format_help_man(const MU_OPT_CONTEXT *context,
       goto error;
 
     for (opt = context->options; !OPT_END(opt); opt++) {
-      if (format_opt_help_man(opt, OPT_TYPE_ENV, opt_strings,
-			      usage_strings, format, data, &cur_col))
+      if (format_opt_help_man(opt, OPT_TYPE_ENV, context->no_prefixes,
+			      opt_strings, usage_strings,
+			      format, data, &cur_col))
 	goto error;
     }
 
@@ -3326,6 +3649,7 @@ static int format_help_man(const MU_OPT_CONTEXT *context,
       if (HAS_SUBOPTS(opt)) {
 	for (subopt = opt->subopts; !SUBOPT_END(subopt); subopt++) {
 	  if (format_opt_help_man(subopt, OPT_TYPE_ENV,
+				  context->no_prefixes,
 				  opt_strings, usage_strings,
 				  format, data, &cur_col))
 	    goto error;
@@ -3361,27 +3685,29 @@ static int format_help_man(const MU_OPT_CONTEXT *context,
 
 /*
  * Return a NULL-terminated list of strings that specify options in
- * `options'. In addition, `prog_name' will be included in the
- * list. Note that `prog_name' itself will be included, not a copy,
- * and will be freed when the returned list is freed. If an error
- * occurs, NULL will be returned, `errno' will be set to indicate the
- * error, and `prog_name' will be freed.
+ * 'context->options'. In addition, `prog_name' will be included in
+ * the list. Note that `prog_name' itself will be included, not a
+ * copy, and will be freed when the returned list is freed. If an
+ * error occurs, NULL will be returned, `errno' will be set to
+ * indicate the error, and `prog_name' will be freed.
  */
 static char **get_opt_strings(char *prog_name,
-			      const MU_OPT *options) {
+			      const MU_OPT_CONTEXT *context) {
   char **ret;
   size_t len, allocated;
   int err;
 
   /* Get the length and allocate `ret'. +1 for `prog_name'. */
-  len = write_opt_strings(NULL, 0, &err, 0, options, 0) + 1;
+  len = write_opt_strings(NULL, 0, &err, 0, context->options,
+			  context->no_prefixes, 0) + 1;
   assert(!err);
   /* +1 for terminating NULL. */
   ret = malloc(sizeof(*ret) * (len + 1));
 
   /* Write the strings. */
   ret[0] = prog_name;
-  allocated = write_opt_strings(ret, len, &err, 1, options, 0);
+  allocated = write_opt_strings(ret, len, &err, 1, context->options,
+				context->no_prefixes, 0);
   if (err) {
     while (allocated)
       free(ret[--allocated]);
@@ -3399,21 +3725,39 @@ static char **get_opt_strings(char *prog_name,
 /*
  * Write strings that specify options in `options' to `strs', which
  * must be at least of size `len' or NULL. If `strs' is NULL, then
- * don't write anything. Returns the number of strings that are
- * written or would be written. If an error occurs, `*err' will be set
- * to an errno(3) code, though the return value will still be the
- * number of strings written.
+ * don't write anything. Returns the new index after writing the
+ * strings. If an error occurs, `*err' will be set to an errno(3)
+ * code, though the return value will still be the new index.
  */
 static size_t write_opt_strings(char **strs, size_t len, int *err,
 				size_t index, const MU_OPT *options,
-				int subopts) {
+				char **no_prefixes, int subopts) {
+  char *prefix;
+  size_t prefix_size;
+
   *err = 0;
+
+  /* Get the maximum possible prefix size. */
+  prefix_size = 0;
+  for (char **p = no_prefixes; *p; p++) {
+    const size_t len = strlen(*p);
+    if (len > prefix_size)
+      prefix_size = len;
+  }
+  prefix_size += 3; /* For "--\0" */
+
+  prefix = malloc(prefix_size);
+  if (!prefix) {
+    *err = errno;
+    assert(*err);
+    return index;
+  }
 
   for (const MU_OPT *opt = options; !OPT_END(opt) && !*err; opt++) {
     if (HAS_SUBOPTS(opt)) {
       assert(!subopts);
-      index =
-	write_opt_strings(strs, len, err, index, opt->subopts, 1);
+      index = write_opt_strings(strs, len, err, index,
+				opt->subopts, no_prefixes, 1);
       continue;
     }
 
@@ -3422,19 +3766,20 @@ static size_t write_opt_strings(char **strs, size_t len, int *err,
     for (enum opt_type type = subopts ? OPT_TYPE_SUBOPT : 0;
 	 type < OPT_TYPE_SUBOPT + !!subopts && !*err; type++) {
       const char *const name = opt_name(opt, type);
+      int negate = 0;
+      size_t prefix_len = 0;
+
       if (!name)
 	continue;
 
-      for (int negate = 0;
-	   negate <= NEGATABLE(opt) && !*err; negate++) {
-	char prefix[6] = { 0 }; /* "--no-\0" */
-
+      while (!*err) {
 	switch (type) {
 	case OPT_TYPE_SHORT:
-	  prefix[0] = negate ? '+' : '-';
+	  prefix[prefix_len++] = negate ? '+' : '-';
 	  break;
 	case OPT_TYPE_LONG:
 	  prefix[0] = prefix[1] = '-';
+	  prefix_len = 2;
 	  break;
 	case OPT_TYPE_ENV:
 	case OPT_TYPE_SUBOPT:
@@ -3442,15 +3787,14 @@ static size_t write_opt_strings(char **strs, size_t len, int *err,
 	  break;
 	}
 
-	if (negate && type != OPT_TYPE_SHORT) {
-	  const char *const no_prefix = opt_no_prefix(opt, type);
-	  if (no_prefix) {
-	    const size_t no_prefix_len = strlen(no_prefix);
-	    const size_t prefix_len = strlen(prefix);
-	    assert(no_prefix_len < sizeof(prefix) - prefix_len);
-	    memcpy(prefix + prefix_len, no_prefix, no_prefix_len);
-	  }
+	if (type != OPT_TYPE_SHORT && *no_prefixes) {
+	  const size_t no_prefix_len = strlen(*no_prefixes);
+	  assert(no_prefix_len < prefix_size - prefix_len);
+	  memcpy(prefix + prefix_len, *no_prefixes, no_prefix_len);
+	  prefix_len += no_prefix_len;
 	}
+
+	prefix[prefix_len] = '\0';
 
 	index = write_alias_strings(strs, len, err, index,
 				    type, prefix, name);
@@ -3459,10 +3803,22 @@ static size_t write_opt_strings(char **strs, size_t len, int *err,
 	if (!*err && type == OPT_TYPE_LONG)
 	  index = write_alias_strings(strs, len, err, index,
 				      type, prefix + 1, name);
+
+	if (type == OPT_TYPE_SHORT) {
+	  if (negate)
+	    break;
+	  negate = 1;
+	}
+	else {
+	  if (!*no_prefixes)
+	    break;
+	  no_prefixes++;
+	}
       }
     }
   }
 
+  free(prefix);
   return index;
 }
 
@@ -3471,7 +3827,7 @@ static size_t write_opt_strings(char **strs, size_t len, int *err,
  * `prefix'. `strs' must be at least of size `len' or NULL. If `strs'
  * is NULL, then don't write anything. `index' is the number of
  * strings written so far. Returns the new index in `strs', or what
- * the new index would be. If an error occurs, `*err' will be set to
+ * the new index would be. If an error occurs, '*err' will be set to
  * an errno(3) code, though the return value will still be the same.
  */
 static size_t write_alias_strings(char **strs, size_t len, int *err,
@@ -3493,6 +3849,7 @@ static size_t write_alias_strings(char **strs, size_t len, int *err,
       strs[index] = malloc(prefix_len + alias_len + 1);
       if (!strs[index]) {
 	*err = errno;
+	assert(*err);
 	return index;
       }
 
@@ -3603,7 +3960,7 @@ static char **get_usage_strings(const char *usage) {
  * Write what appear to be matasyntactic variables in `usage' to
  * `strs', which must be at least of size `len' or NULL. If `strs' is
  * NULL, then don't write anything. Returns the number of strings that
- * are written or would be written. If an error occurs, `*err' will be
+ * are written or would be written. If an error occurs, '*err' will be
  * set to an errno(3) code, though the return value will still be the
  * number of strings written.
  */
@@ -3639,6 +3996,7 @@ static size_t write_usage_strings(char **strs, size_t len, int *err,
       strs[ret] = malloc(var_len + 1);
       if (!strs[ret]) {
 	*err = errno;
+	assert(*err);
 	return ret;
       }
 
@@ -3843,29 +4201,32 @@ static int print_aliases(const char *aliases,
  * on error, in which case `errno' will be set to indicate the error.
  */
 static int format_opt_help(const MU_OPT *opt, enum opt_type type,
-			   int has_short_opts, int *category_newline,
+			   char **no_prefixes, int has_short_opts,
+			   int *category_newline,
 			   FORMAT_HELP_CALLBACK format, void *data,
 			   unsigned short *col,
 			   unsigned short goal, unsigned short width,
 			   unsigned short indent,
 			   unsigned short offset) {
   return
-    format_opt_help_maybe_negate(opt, type, 0, has_short_opts,
+    format_opt_help_maybe_negate(opt, type, NULL, has_short_opts,
 				 category_newline, format, data, col,
 				 goal, width, indent, offset) ||
-    (NEGATABLE(opt) &&
-     format_opt_help_maybe_negate(opt, type, 1, has_short_opts,
-				  category_newline, format, data, col,
-				  goal, width, indent, offset));
+    (opt_has_no_prefix(opt, type) &&
+     format_opt_help_maybe_negate(opt, type, no_prefixes,
+				  has_short_opts, category_newline,
+				  format, data, col, goal, width,
+				  indent, offset));
 }
 
 /*
- * A helper function for format_opt_help(). `negate' should be nonzero
- * if the option should be negated, zero if it shouldn't be.
+ * A helper function for format_opt_help(). `no_prefixes' should be a
+ * list of negation prefixes if the option should be negated, zero if
+ * it shouldn't be.
  */
 static int format_opt_help_maybe_negate(const MU_OPT *opt,
 					enum opt_type type,
-					int negate,
+					char **no_prefixes,
 					int has_short_opts,
 					int *category_newline,
 					FORMAT_HELP_CALLBACK format,
@@ -3894,23 +4255,22 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
   }
 
   /* Make sure we're actually going to print something. */
-  if (!opt_is_documented(opt, type, negate))
+  if (!opt_is_documented(opt, type, !!no_prefixes))
     return 0;
 
   *category_newline = 1;
 
   /* Use 0 for the goal and width when printing the names, because we
      don't want to wrap them. */
-  ret = print_aliases_generic(opt, type, negate, 0, has_short_opts,
-			      "  ", format, data, col, 0, 0, 0, 0);
+  ret = print_aliases_generic(opt, type, no_prefixes, 0,
+			      has_short_opts, "  ", format, data,
+			      col, 0, 0, 0, 0);
   if (ret)
     return ret > 0;
 
   if (opt->has_arg) {
     int should_free;
     char *str;
-
-    assert(!negate);
 
     /* Print the argument/value. We don't want to wrap this either. */
     ret =
@@ -3930,9 +4290,9 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
   /* Put the help on a new line if there's no room on the current
      line. */
   return
-    (get_min_indent(opt, type, negate, has_short_opts) > indent &&
+    (get_min_indent(opt, type, no_prefixes, has_short_opts) > indent &&
      format(data, col, 0, 0, 0, 0, 1, "\n")) ||
-    print_help_message(opt, type, negate, 0, has_short_opts,
+    print_help_message(opt, type, !!no_prefixes, 0, has_short_opts,
 		       NULL, NULL, format, data, col,
 		       goal, width, indent, indent + offset);
 }
@@ -3943,27 +4303,28 @@ static int format_opt_help_maybe_negate(const MU_OPT *opt,
  * indicate the error.
  */
 static int format_opt_help_man(const MU_OPT *opt, enum opt_type type,
-			       char **opt_strings,
+			       char **no_prefixes, char **opt_strings,
 			       char **usage_strings,
 			       FORMAT_HELP_CALLBACK format,
 			       void *data, unsigned short *col) {
   return
-    format_opt_help_man_maybe_negate(opt, type, 0,
+    format_opt_help_man_maybe_negate(opt, type, NULL,
 				     opt_strings, usage_strings,
 				     format, data, col) ||
-    (NEGATABLE(opt) &&
-     format_opt_help_man_maybe_negate(opt, type, 1,
+    (opt_has_no_prefix(opt, type) &&
+     format_opt_help_man_maybe_negate(opt, type, no_prefixes,
 				      opt_strings, usage_strings,
 				      format, data, col));
 }
 
 /*
- * A helper function for format_opt_help_man(). `negate' should be
- * nonzero if the option should be negated, zero if it shouldn't be.
+ * A helper function for format_opt_help_man(). `no_prefixes' should
+ * be nonzero if the option should be negated, zero if it shouldn't
+ * be.
  */
 static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
 					    enum opt_type type,
-					    int negate,
+					    char **no_prefixes,
 					    char **opt_strings,
 					    char **usage_strings,
 					    FORMAT_HELP_CALLBACK format,
@@ -3992,14 +4353,14 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
   }
 
   /* Make sure we're actually going to print something. */
-  if (!opt_is_documented(opt, type, negate))
+  if (!opt_is_documented(opt, type, !!no_prefixes))
     return 0;
 
   if (format(data, col, 0, 0, 0, 0, 0, ".TP\n"))
     return 1;
 
   /* Print the option itself. */
-  ret = print_aliases_generic(opt, type, negate, 1, 0, "",
+  ret = print_aliases_generic(opt, type, no_prefixes, 1, 0, "",
 			      format, data, col, 0, 0, 0, 0);
   if (ret)
     return ret > 0;
@@ -4007,8 +4368,6 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
   if (opt->has_arg) {
     int should_free;
     char *help, *str;
-
-    assert(!negate);
 
     help = format_man_str(get_arg_help(&should_free, &str, opt),
 			  NULL, NULL, NULL, ARG_HELP);
@@ -4033,7 +4392,7 @@ static int format_opt_help_man_maybe_negate(const MU_OPT *opt,
   }
 
   return format(data, col, 0, 0, 0, 0, 0, "\n") ||
-    print_help_message(opt, type, negate, 1, 0, opt_strings,
+    print_help_message(opt, type, !!no_prefixes, 1, 0, opt_strings,
 		       usage_strings, format, data, col, 0, 0, 0, 0);
 }
 
@@ -4150,7 +4509,7 @@ static int print_help_message(const MU_OPT *opt, enum opt_type type,
     ret = format(data, col, goal, width, indent, subindent,
 		 !man, "%s\n", help.const_help);
   else {
-    ret = print_aliases_generic(opt, type, 0, man, 0, "negate ",
+    ret = print_aliases_generic(opt, type, NULL, man, 0, "negate ",
 				format, data, col,
 				goal, width, indent, subindent);
     assert(ret >= 0);
@@ -4174,7 +4533,7 @@ static int print_help_message(const MU_OPT *opt, enum opt_type type,
  */
 static int print_aliases_generic(const MU_OPT *opt,
 				 enum opt_type type,
-				 int negate, int man,
+				 char **no_prefixes, int man,
 				 int has_short_opts,
 				 const char *prefix,
 				 FORMAT_HELP_CALLBACK format,
@@ -4183,10 +4542,10 @@ static int print_aliases_generic(const MU_OPT *opt,
 				 unsigned short width,
 				 unsigned short indent,
 				 unsigned short subindent) {
-  const char *dash, *bold, *end, *comma, *no_prefix, *short_no_prefix;
+  const char *dash, *bold, *end, *comma;
   const char *name = NULL;
   char *start;
-  int ret, errno_save;
+  int ret = 0, errno_save;
 
   if (man) {
     assert(!has_short_opts);
@@ -4201,18 +4560,6 @@ static int print_aliases_generic(const MU_OPT *opt,
     comma = ", ";
   }
 
-  if (negate) {
-    no_prefix = opt_no_prefix(opt, (type == OPT_TYPE_SHORT) ?
-			      OPT_TYPE_LONG : type);
-    if (!no_prefix)
-      return -1;
-    short_no_prefix = "+";
-  }
-  else {
-    no_prefix = "";
-    short_no_prefix = dash;
-  }
-
   switch (type) {
   case OPT_TYPE_SHORT:
   case OPT_TYPE_LONG:
@@ -4220,13 +4567,13 @@ static int print_aliases_generic(const MU_OPT *opt,
 
     if (opt->short_opt) {
       const char *s = opt->short_opt;
+      const char *const no_prefix = no_prefixes ? "+" : dash;
       if (format(data, col, goal, width, indent, subindent, 1,
-		 "%s%s%s%c%s",
-		 prefix, bold, short_no_prefix, *s, end))
+		 "%s%s%s%c%s", prefix, bold, no_prefix, *s, end))
 	return 1;
       while (*++s) {
 	if (format(data, col, goal, width, indent, subindent, 1,
-		   ", %s%s%c%s", bold, short_no_prefix, *s, end))
+		   ", %s%s%c%s", bold, no_prefix, *s, end))
 	  return 1;
       }
     }
@@ -4240,10 +4587,23 @@ static int print_aliases_generic(const MU_OPT *opt,
       if (asprintf(&start, "%s%s",
 		   opt->short_opt ? ", " : prefix, bold) < 0)
 	return 1;
-      ret = print_aliases(opt->long_opt, format, data, col,
-			  goal, width, indent, subindent,
-			  start, comma, "%s%s%s",
-			  dash, dash, no_prefix);
+      if (no_prefixes) {
+	for (char **p = no_prefixes; *p && !ret; p++) {
+	  ret = print_aliases(opt->long_opt, format, data, col,
+			      goal, width, indent, subindent,
+			      start, comma, "%s%s%s", dash, dash, *p);
+	  if (p == no_prefixes && p[1] && !opt->short_opt) {
+	    /* Change `start' to a comma for the next time around. */
+	    free(start);
+	    if (asprintf(&start, ", %s", bold) < 0)
+	      return 1;
+	  }
+	}
+      }
+      else
+	ret = print_aliases(opt->long_opt, format, data, col,
+			    goal, width, indent, subindent,
+			    start, comma, "%s%s", dash, dash);
       errno_save = errno;
       free(start);
       errno = errno_save;
@@ -4266,8 +4626,22 @@ static int print_aliases_generic(const MU_OPT *opt,
 
     if (asprintf(&start, "%s%s", prefix, bold) < 0)
       return 1;
-    ret = print_aliases(name, format, data, col, goal, width, indent,
-			subindent, start, comma, "%s", no_prefix);
+    if (no_prefixes) {
+      for (char **p = no_prefixes; *p && !ret; p++) {
+	ret = print_aliases(name, format, data, col, goal,
+			    width, indent, subindent,
+			    start, comma, "%s", *p);
+	if (p == no_prefixes && p[1]) {
+	  /* Change `start' to a comma for the next time around. */
+	  free(start);
+	  if (asprintf(&start, ", %s", bold) < 0)
+	    return 1;
+	}
+      }
+    }
+    else
+      ret = print_aliases(name, format, data, col, goal, width,
+			  indent, subindent, start, comma, "%s", "");
     errno_save = errno;
     free(start);
     errno = errno_save;

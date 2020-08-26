@@ -38,6 +38,7 @@
 #include "compat.h"
 #include "format.h"
 #include "options.h"
+#include "options-internal.h"
 #include "safe.h"
 
 #define SAFE_DIE(fmt, ...)					     \
@@ -290,9 +291,23 @@ void _MU_SAFE_DECL(mu_opt_context_xfree, MU_OPT_CONTEXT *context) {
     SAFE_DIE_NOARGS("cannot free an option context");
 }
 
-void _MU_SAFE_DECL(mu_xfree_subopts, const MU_OPT *subopts) {
-  if (mu_free_subopts(subopts))
-    SAFE_DIE_NOARGS("cannot free callback data in suboptions");
+void _MU_SAFE_DECL(mu_opt_context_xset_no_prefixes,
+		   MU_OPT_CONTEXT *context, ...) {
+  va_list ap;
+  int ret;
+  va_start(ap, context);
+  ret = opt_context_vset_no_prefixes(context, ap);
+  va_end(ap);
+  if (ret)
+    SAFE_DIE_NOARGS("cannot add negation prefixes "
+		    "to an option context");
+}
+
+void _MU_SAFE_DECL(mu_opt_context_xset_no_prefix_array,
+		   MU_OPT_CONTEXT *context, char **strings) {
+  if (mu_opt_context_set_no_prefix_array(context, strings))
+    SAFE_DIE("cannot add an array of negation prefixes "
+	     "(%p) to an option context", strings);
 }
 
 void _MU_SAFE_DECL(mu_opt_context_xadd_options,
@@ -307,6 +322,42 @@ void _MU_SAFE_DECL(mu_opt_context_xadd_help_options,
   if (mu_opt_context_add_help_options(context, flags))
     SAFE_DIE("cannot add help options (%d) to an option context",
 	     flags);
+}
+
+MU_SUBOPT_CONTEXT *_MU_SAFE_DECL(mu_subopt_context_xnew,
+				 const char *prog_name,
+				 const char *suboptstr,
+				 const MU_OPT *subopts) {
+  MU_SUBOPT_CONTEXT *const context =
+    mu_subopt_context_new(prog_name, suboptstr, subopts);
+  if (!context)
+    SAFE_DIE_NOARGS("cannot create a new suboption context");
+  return context;
+}
+
+void _MU_SAFE_DECL(mu_subopt_context_xfree,
+		   MU_SUBOPT_CONTEXT *context) {
+  if (mu_subopt_context_free(context))
+    SAFE_DIE_NOARGS("cannot free a suboption context");
+}
+
+void _MU_SAFE_DECL(mu_subopt_context_xset_no_prefixes,
+		   MU_SUBOPT_CONTEXT *context, ...) {
+  va_list ap;
+  int ret;
+  va_start(ap, context);
+  ret = subopt_context_vset_no_prefixes(context, ap);
+  va_end(ap);
+  if (ret)
+    SAFE_DIE_NOARGS("cannot add negation prefixes "
+		    "to a suboption context");
+}
+
+void _MU_SAFE_DECL(mu_subopt_context_xset_no_prefix_array,
+		   MU_SUBOPT_CONTEXT *context, char **strings) {
+  if (mu_subopt_context_set_no_prefix_array(context, strings))
+    SAFE_DIE("cannot add an array of negation prefixes "
+	     "(%p) to a suboption context", strings);
 }
 
 void _MU_SAFE_DECL(mu_xformat_help,

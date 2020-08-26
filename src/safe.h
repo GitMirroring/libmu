@@ -97,12 +97,23 @@ MU_OPT_CONTEXT *_MU_SAFE_DECL(mu_opt_context_xnew_with_env,
 			      int, char **, char **,
 			      const MU_OPT *, int);
 void _MU_SAFE_DECL(mu_opt_context_xfree, MU_OPT_CONTEXT *);
-void _MU_SAFE_DECL(mu_xfree_subopts, const MU_OPT *);
+void _MU_SAFE_DECL(mu_opt_context_xset_no_prefixes,
+		   MU_OPT_CONTEXT *, ...);
+void _MU_SAFE_DECL(mu_opt_context_xset_no_prefix_array,
+		   MU_OPT_CONTEXT *, char **);
 void _MU_SAFE_DECL(mu_opt_context_xadd_options,
 		   MU_OPT_CONTEXT *, const MU_OPT *,
 		   enum MU_OPT_WHERE);
 void _MU_SAFE_DECL(mu_opt_context_xadd_help_options,
 		   MU_OPT_CONTEXT *, int);
+MU_SUBOPT_CONTEXT *_MU_SAFE_DECL(mu_subopt_context_xnew,
+				 const char *, const char *,
+				 const MU_OPT *);
+void _MU_SAFE_DECL(mu_subopt_context_xfree, MU_SUBOPT_CONTEXT *);
+void _MU_SAFE_DECL(mu_subopt_context_xset_no_prefixes,
+		   MU_SUBOPT_CONTEXT *, ...);
+void _MU_SAFE_DECL(mu_subopt_context_xset_no_prefix_array,
+		   MU_SUBOPT_CONTEXT *, char **);
 void _MU_SAFE_DECL(mu_xformat_help, FILE *, const MU_OPT_CONTEXT *);
 char *_MU_SAFE_DECL(mu_xformat_help_string,
 		    const MU_OPT_CONTEXT *,

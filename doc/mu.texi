@@ -325,8 +325,8 @@ terminates the program on error, use @code{mu_opt_context_xnew} and
 @deftypefun int mu_opt_context_free (MU_OPT_CONTEXT *@var{context})
 Free the option context, @var{context}. For the @code{cb_data} fields in
 each option, the @code{cb_data_destructor} field (if any) will be used
-to free that data (@pxref{Option Structure} and @ref{Freeing Callback
-Data}). If any of the destructors return nonzero,
+to free that data (@pxref{Option Structure} and @ref{Option
+Callbacks}). If any of the destructors return nonzero,
 @code{mu_opt_context_free} will return nonzero as well. Otherwise,
 @code{mu_opt_context_free} will return zero.
 
@@ -519,7 +519,8 @@ The type of the argument if @code{has_arg} is not
 @item int negatable
 If this is nonzero, the option may be negated. For short options, this
 means using @samp{+} instead of @samp{-}, and for long options and
-suboptions, it means prefixing the option with @samp{no-}. Environment
+suboptions, it means prefixing the option with @samp{no-} or the
+specified negation prefixes (@pxref{Negation Prefixes}). Environment
 variables may not be negated. @xref{Negatable Options} for more details.
 
 This field may only be used if @code{has_arg} is @code{MU_OPT_NONE}.
@@ -611,8 +612,6 @@ As a simple example, if @code{cb_data} was dynamically allocated but
 does not contain dynamically allocated data, you can set this to a
 function which will call @code{free(@var{data})} and return
 @code{0}.
-
-@xref{Freeing Callback Data} for more information.
 
 This field must not be used if @code{arg_type} is @code{MU_OPT_SUBOPT}
 (@pxref{Parsing Suboptions} and @ref{Option Argument Types}).
@@ -744,7 +743,8 @@ A @dfn{negatable} option is an option which can be specified later on
 the command line in a different form, to negate the effect of a previous
 specification. Short options are negated using @samp{+} rather than
 @samp{-} to specify the option. Long options and suboptions must be
-prefixed with @samp{no-}. For example,
+prefixed with @samp{no-} or the specified negation prefixes
+(@pxref{Negation Prefixes}). For example,
 
 @smallexample
 $ prog --foo --no-foo
@@ -812,6 +812,65 @@ Here is the output of the above program:
 
 @smallexample
 @include examples/option-negatable.output.texi
+@end smallexample
+
+@menu
+* Negation Prefixes::           Alternative negation prefixes may be given.
+@end menu
+
+@node Negation Prefixes
+@subsection Negation Prefixes
+@cindex alternative negation prefixes
+@cindex negation prefixes, alternative
+@cindex prefixes, negation, alternative
+
+By default, long options and suboptions are negated by prefixing them
+with @samp{no-} (@pxref{Negatable Options}). However, alternative
+negation prefixes may be specified as well. For example, you might want
+to parse options in a similar style to XBoard, with options negated by a
+single @samp{x} (@pxref{Options,,, xboard}).
+
+Negation prefixes, like regular options, are case sensitive. Thus, if
+you have a negation prefix of @samp{no-}, @samp{No-} will not be
+recognized (or will be treated as a separate option).
+
+@deftypefun int mu_opt_context_set_no_prefixes @
+  (MU_OPT_CONTEXT *@var{context}, @dots{})
+@deftypefunx int mu_opt_context_set_no_prefix_array @
+  (MU_OPT_CONTEXT *@var{context}, char **@var{strings})
+@deftypefunx int mu_subopt_context_set_no_prefixes @
+  (MU_SUBOPT_CONTEXT *@var{context}, @dots{})
+@deftypefunx int mu_subopt_context_set_no_prefix_array @
+  (MU_SUBOPT_CONTEXT *@var{context}, char **@var{strings})
+Set a list of negation prefixes in @var{context}. In the case of
+@code{mu_opt_context_set_no_prefixes} and
+@code{mu_subopt_context_set_no_prefixes}, the negation prefixes are
+specified in the variable arguments. In the case of
+@code{mu_opt_context_set_no_prefix_array} and
+@code{mu_subopt_context_set_no_prefix_array}, the negation prefixes are
+specified in @var{strings}. In both cases, the list of negation prefixes
+must be terminated by @code{NULL}.
+
+Duplicate negation prefixes are not allowed. If duplicates are present
+in @var{strings} or the variable arguments, @code{errno} will be set to
+@code{EINVAL} and these functions will return nonzero.
+
+Subsequent calls to these functions are allowed, but will overwrite
+negation prefixes set by previous calls. However, it is @strong{not}
+allowed to call these functions after @var{context} has been passed to
+@code{mu_parse_opts} or @code{mu_parse_subopts}.
+@end deftypefun
+
+Here is an example of how alternative negation prefixes may be used:
+
+@smallexample
+@include examples/negation-prefixes.c.texi
+@end smallexample
+
+And the output:
+
+@smallexample
+@include examples/negation-prefixes.output.texi
 @end smallexample
 
 @node Option Arguments
@@ -1167,8 +1226,18 @@ should @emph{not} free this parameter even if it is dynamically
 allocated. In the case that @code{cb_data} is dynamically allocated
 and/or contains dynamically allocated data, you should also set the
 @code{cb_data_destructor} field to a function which will free all
-dynamically allocated data in @code{cb_data}. @xref{Freeing Callback
-Data}.
+dynamically allocated data in @code{cb_data}.
+
+@cindex freeing callback data
+@cindex callback data, freeing
+@cindex data, callback, freeing
+When you call @code{mu_opt_context_free} (@pxref{Parsing Options and
+Environment}) or @code{mu_subopt_context_free} (@pxref{Parsing
+Suboptions}), each @code{cb_data_destructor} field is called with the
+corresponding @code{cb_data} in order to free that data. If an error
+occurs while freeing callback data (for example, an error closing a
+file), @code{cb_data_destructor} should return nonzero. Otherwise,
+@code{cb_data_destructor} should return zero.
 
 @cindex files in callbacks
 @cindex directories in callbacks
@@ -1223,42 +1292,6 @@ Here is what the output of the example program looks like:
 @smallexample
 @include examples/option-callback.output.texi
 @end smallexample
-
-@menu
-* Freeing Callback Data::       Freeing dynamically allocated callback data.
-@end menu
-
-@node Freeing Callback Data
-@subsection Freeing Callback Data
-@cindex freeing callback data
-@cindex callback data, freeing
-@cindex data, callback, freeing
-
-When you call @code{mu_opt_context_free} (@pxref{Parsing Options and
-Environment}), each @code{cb_data_destructor} field is called with the
-corresponding @code{cb_data} in order to free that data. This can be
-useful if any of the @code{cb_data} fields are dynamically allocated or
-contain dynamically allocated data.
-
-@cindex freeing suboption callback data
-@cindex suboption callback data, freeing
-@cindex callback data, suboption, freeing
-@cindex data, callback, suboption, freeing
-@deftypefun int mu_free_subopts (const MU_OPT *@var{subopts})
-If you are using @code{mu_parse_subopts}, then you should call this
-function in order to free callback data. This is not done automatically
-by @code{mu_parse_subopts}, because you may want to call
-@code{mu_parse_subopts} more than once before freeing callback
-data. Note, however, that you should @emph{not} call
-@code{mu_parse_subopts} more than once with the same @var{suboptstr}
-argument. @xref{Parsing Suboptions}
-
-Like @code{mu_opt_context_free}, if any of the destructors return
-nonzero, @code{mu_free_subopts} will return nonzero as well. Otherwise,
-@code{mu_free_subopts} will return zero. Also like
-@code{mu_opt_context_free}, all destructors are called even if one or
-more of them return nonzero.
-@end deftypefun
 
 @node Parsing Enums
 @section Parsing Enumerated Arguments to Options
@@ -1383,27 +1416,50 @@ will be used in the help message (@pxref{Formatting Help} and
 @ref{Option Structure}). Suboptions may also use the @code{arg_help}
 field if they take arguments (@pxref{Option Arguments}).
 
-@deftypefun int mu_parse_subopts (const char *@var{prog_name}, @
-  char *@var{suboptstr}, const MU_OPT *@var{subopts})
-This function parses the string @var{suboptstr} for suboptions. The
-possible suboptions are passed in @var{subopts}. @var{prog_name} should
-be the name the program was invoked as (usually @code{argv[0]}), and is
-used for error reporting.
+Normally, suboptions are parsed by @code{mu_parse_opts} from an argument
+to a regular option, using the @code{subopts} field. However, you may
+also parse suboptions in a user-specified string as well. Doing so is
+not too dissimilar from parsing regular options.
 
-Any commas found in @var{suboptstr} will be replaced with a null byte,
-so @var{suboptstr} must be writable. Note that this also means that you
-cannot call @code{mu_parse_subopts} more than once with the same
-@var{suboptstr} (unless you reset it). You may, however, call
-@code{mu_parse_subopts} with the same @var{subopts} and/or
-@var{prog_name}.
+@deftp{Data Type} MU_SUBOPT_CONTEXT
+This is an opaque context for parsing suboptions. It is allocated using
+@code{mu_subopt_context_new} and freed using @code{mu_opt_context_free}.
+@end deftp
 
-After calling this function, you should call @code{mu_free_subopts} on
-@var{subopts} (@pxref{Freeing Callback Data}).
+@deftypefun {MU_SUBOPT_CONTEXT *} mu_subopt_context_new @
+  (const char *@var{prog_name}, const char *@var{suboptstr},
+  const MU_OPT *@var{subopts})
 
-Please note: you shouldn't normally need to use this function unless you
-have strange suboption parsing needs, such as parsing a positional
-argument as suboptions. Instead, you should use the @code{subopts} field
-in a regular option. See above for more details.
+Allocate and return a new suboption parsing context. The name the
+program was invoked as should be passed in @var{prog_name} (normally
+@code{argv[0]}), and is used for error reporting.
+
+The suboptions will be parsed in @var{suboptstr}. A copy of
+@var{suboptstr} will be made, so you need not worry about it going out
+of scope or being modified (this copy will be freed by
+@code{mu_subopt_context_free}). The suboptions are specified in
+@var{subopts}.
+@end deftypefun
+
+@deftypefun int mu_subopt_context_free @
+  (MU_SUBOPT_CONTEXT *@var{context})
+Free the suboption context, @var{context}. Callback data is freed as for
+@code{mu_opt_context_free} (@pxref{Parsing Options and
+Environment}). Like @code{mu_opt_context_free},
+@code{mu_subopt_context_free} will return nonzero if any of the
+destructors returned nonzero, or zero if all destructors returned
+zero. Also like @code{mu_opt_context_free}, all destructors are called
+even if one or more of them return nonzero.
+@end deftypefun
+
+@deftypefun int mu_parse_subopts (MU_SUBOPT_CONTEXT *@var{context})
+Parse the suboptions given in @var{context}. Use
+@code{mu_subopt_context_new} (see above) to create the context. Zero is
+returned on success, or an error code on error (@pxref{Option Parsing
+Errors}).
+
+Note that you may not call this function more than once. To do so is an
+error and will be diagnosed.
 @end deftypefun
 
 The following example illustrates the use of suboptions:
@@ -2498,13 +2554,31 @@ Create a new option parsing context. @xref{Parsing Options and
 Environment}.
 @end deftypefun
 
-@deftypefun void mu_opt_context_xfree (MU_OPT_CONTEXT *@var{context})
-Free an option parsing context. @xref{Parsing Options and Environment}
-and @ref{Freeing Callback Data}.
+@deftypefun {MU_SUBOPT_CONTEXT *} mu_subopt_context_xnew @
+  (const char *@var{prog_name}, const char *@var{suboptstr}, @
+  const MU_OPT *@var{subopts})
+Create a new suboption parsing context. @xref{Parsing Suboptions}.
 @end deftypefun
 
-@deftypefun void mu_xfree_subopts (const MU_OPT *@var{subopts})
-Free callback data in @var{subopts}. @xref{Freeing Callback Data}.
+@deftypefun void mu_opt_context_xfree (MU_OPT_CONTEXT *@var{context})
+Free an option parsing context. @xref{Parsing Options and Environment}.
+@end deftypefun
+
+@deftypefun void mu_subopt_context_xfree @
+  (const MU_SUBOPT_CONTEXT *@var{context})
+Free a suboption parsing context. @xref{Parsing Suboptions}.
+@end deftypefun
+
+@deftypefun void mu_opt_context_xset_no_prefixes @
+  (MU_OPT_CONTEXT *@var{context}, @dots{})
+@deftypefunx void mu_opt_context_xset_no_prefix_array @
+  (MU_OPT_CONTEXT *@var{context}, char **@var{no_prefixes})
+@deftypefunx void mu_subopt_context_xset_no_prefixes @
+  (MU_SUBOPT_CONTEXT *@var{context}, @dots{})
+@deftypefunx void mu_subopt_context_xset_no_prefix_array @
+  (MU_SUBOPT_CONTEXT *@var{context}, char **@var{no_prefixes})
+Set alternative negation prefixes for option and suboption parsing
+contexts. @xref{Negation Prefixes}.
 @end deftypefun
 
 @deftypefun void mu_opt_context_xadd_options @
