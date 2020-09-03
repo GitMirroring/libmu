@@ -155,7 +155,7 @@ examples/$example.output.texi: examples/$example.run "\
     EXAMPLE_RULES_EXAMPLES="$EXAMPLE_RULES_EXAMPLES
 $example.output.texi: $example.run $example "\
 'run-example.sh
-	$(AM_V_GEN)./run-example.sh '"$example.run $example.output.texi"
+	$(AM_V_GEN)$(SHELL) run-example.sh '"$example.run $example.output.texi"
 done
 
 AC_SUBST([EXAMPLE_RULES_DOC])
