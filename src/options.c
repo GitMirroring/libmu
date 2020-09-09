@@ -4861,21 +4861,26 @@ static int write_out(char *out, size_t *index, size_t out_max,
 /*
  * Find an instance of any of `substrs' in `str'. `len' is the length
  * of `str', for efficiency. If no substrings are found, return zero;
- * otherwise return the length of the substring.
+ * otherwise return the length of the substring. If any of `substrs'
+ * are substrings of other strings in `substrs', match the longest
+ * one.
  */
 static size_t find_opt_or_var(const char *str, size_t len,
 			      char **substrs, int first, int flags) {
+  size_t max_len = 0;
+
   if (!substrs)
     return 0;
   for (char **substr = substrs; *substr; substr++) {
     const size_t sub_len = strlen(*substr);
-    if ((len == sub_len ||
+    if (sub_len > max_len &&
+	(len == sub_len ||
 	 (len > sub_len &&
 	  (flags & ARG_HELP || !is_word_char(str[sub_len])))) &&
 	!memcmp(str, *substr, sub_len))
-      return sub_len;
+      max_len = sub_len;
   }
-  return 0;
+  return max_len;
 }
 
 /*
