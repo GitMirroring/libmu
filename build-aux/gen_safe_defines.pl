@@ -219,7 +219,6 @@ while (<$in>) {
     $argstr = ", $argstr" if $argstr;
 
     # Now write the macro definition.
-    my $comma = $argstr ? ', ' : '';
     print $out "#define $func($argdef) _MU_SAFE_TR_NAME($func)" .
 	"(__FILE__, __LINE__, __func__$argstr)\n";
     $funcs_parsed++;
