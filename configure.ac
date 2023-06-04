@@ -206,7 +206,7 @@ AC_ARG_ENABLE([assert],
 
 	      [AS_IF([test "x$enableval" != xyes && test "x$enableval" != xno],
 	       [AC_MSG_ERROR(
-		[unsupported argument for --enable-assert: \`$enableval'])])],
+		[unsupported argument for --enable-assert: '$enableval'])])],
 
 	      [enable_assert=yes])
 
@@ -220,7 +220,7 @@ AC_ARG_ENABLE([Wall],
 
 	      [AS_IF([test "x$enableval" != xyes && test "x$enableval" != xno],
 	       [AC_MSG_ERROR(
-		[unsupported argument for --enable-Wall: \`$enableval'])])],
+		[unsupported argument for --enable-Wall: '$enableval'])])],
 
 	      [enable_Wall=yes])
 
@@ -244,7 +244,7 @@ AC_ARG_ENABLE([Werror],
 	      # our argument was either "yes" or "no"
 	      [AS_IF([test "x$enableval" != xyes -a "x$enableval" != xno],
 	       [AC_MSG_ERROR(
-		[unsupported argument for --enable-Werror: \`$enableval'])])])
+		[unsupported argument for --enable-Werror: '$enableval'])])])
 
 # Support for running self tests under Valgrind. Both Gnulib and the
 # Autoconf Archive have macros for this, but neither are quite
