@@ -785,8 +785,8 @@ MU_SUBOPT_CONTEXT *mu_subopt_context_new(const char *prog_name,
   context->subopts = malloc(size);
   if (!context->subopts) {
     errno_save = errno;
-    free(context);
     free(context->string);
+    free(context);
     errno = errno_save;
     return NULL;
   }
