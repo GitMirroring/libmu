@@ -19,7 +19,7 @@ dnl
 dnl You should have received a copy of the GNU General Public License
 dnl along with Mu.  If not, see <https://www.gnu.org/licenses/>.
 
-dnl AC_PREREQ([2.69])
+AC_PREREQ([2.71])
 AC_INIT([Mu], [0.0], [libmu-bug@nongnu.org],
 	[], [https://nongnu.org/libmu])
 AC_CONFIG_AUX_DIR([build-aux])
@@ -67,7 +67,6 @@ AC_SUBST([VERSION_INFO])
 
 # Checks for programs.
 AC_PROG_CC
-AC_PROG_CC_STDC
 
 # Make sure we have at least C99
 AS_IF([test "x$ac_cv_prog_cc_c99" = xno],
