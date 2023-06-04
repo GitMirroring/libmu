@@ -42,6 +42,8 @@ AM_EXTRA_RECURSIVE_TARGETS([examples check-no-valgrind
 			    check-valgrind installcheck-valgrind
 			    web-manual])
 
+m4_pattern_allow([^AM_V_GEN$])
+
 # Reconfigure when doc/examples/Makefile.am changes. This is because
 # we parse doc/examples/Makefile.am when configuring (search for
 # "Makefile.am" later in this file).
