@@ -104,14 +104,13 @@ int main(int argc, char **argv) {
 
   /* Parse the options. */
   ret = mu_parse_opts(context);
-  mu_opt_context_xfree(context);
-  if (MU_OPT_ERR(ret)) {
-    /* Error! If the error was an option parsing error, print a
-       usage message so the user knows how to use us properly. */
-    if (ret == MU_OPT_ERR_PARSE)
-      mu_format_help(stderr, context);
-    return 1;
-  }
 
-  return 0;
+  /* If there was an option parsing error, print a usage message so
+     the user knows how to use us properly. */
+  if (ret == MU_OPT_ERR_PARSE)
+    mu_format_help(stderr, context);
+
+  mu_opt_context_xfree(context);
+
+  return !!MU_OPT_ERR(ret);
 }
