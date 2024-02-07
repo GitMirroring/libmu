@@ -200,7 +200,7 @@ Mu includes option parsing capability. Mu can parse command line
 options; both short options (a single dash followed by a letter, e.g.,
 @option{-s}) and long options (two dashes followed by a multi-letter
 word, e.g., @option{--long}). Long options may also be specified with a
-single @samp{-} as long as the flag @code{MU_OPT_PERMUTE} is not set
+single @samp{-} as long as the flag @code{MU_OPT_BUNDLE} is not set
 (@pxref{Option Parsing Flags}).
 
 Mu also supports parsing the environment. @xref{Parsing the Environment}
