@@ -70,11 +70,9 @@ MAINTAINERCLEANFILES = $(EXAMPLE_TEXIS)
 $(srcdir)/run-example.sh.in: $(srcdir)/run-example.as
 	$(top_srcdir)/bootstrap.sh run-example
 
-# TODO: Installation of examples. The following (commented out) works,
-# but I don't want examples to be installed by default. It would be
-# best to have a rule, 'install-examples', to install the examples and
-# have the 'uninstall' rule uninstall the examples. Unfortunately, I'm
-# not sure how to do that in a non-hacky way.
+# Install examples.
+examplesdir = $(docdir)/examples
+dist_examples_DATA = README $(EXAMPLE_CS)
 
-# examplesdir = $(docdir)/examples
-# dist_examples_DATA = README $(EXAMPLE_CS)
+uninstall-hook:
+	if test -e $(examplesdir); then rmdir $(examplesdir); fi

@@ -52,3 +52,6 @@ web-manual-local: manual
 
 $(srcdir)/examples/run-example.sh.in: $(srcdir)/examples/run-example.as
 	cd examples && $(MAKE) $(AM_MAKEFLAGS) $(@:examples/%=%)
+
+uninstall-hook:
+	if test -e $(docdir); then rmdir $(docdir); fi
